@@ -1,15 +1,35 @@
 {
   "name": "mermaid-diagram-sysml",
   "version": "0.1.0",
-  "description": "External Mermaid diagram plugin for SysML v2 (sysml-beta) block definition diagrams.",
+  "description": "External Mermaid diagram plugin for SysML v2 (sysml-beta) block definition and internal block diagrams.",
+  "keywords": [
+    "mermaid",
+    "mermaid-diagram",
+    "sysml",
+    "sysml-v2",
+    "mbse",
+    "bdd",
+    "ibd",
+    "diagram"
+  ],
+  "author": "Ivan Mercedes (https://github.com/Draghonite)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Draghonite/mermaid-diagram-sysml.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Draghonite/mermaid-diagram-sysml/issues"
+  },
+  "homepage": "https://github.com/Draghonite/mermaid-diagram-sysml#readme",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
   },
-  "types": "./dist/index.d.ts",
   "files": [
     "dist"
   ],
@@ -17,10 +37,11 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "peerDependencies": {
-    "mermaid": "^11.0.0"
+    "mermaid": "^11.0.0 || ^12.0.0"
   },
   "dependencies": {
     "chevrotain": "^11.0.3",
