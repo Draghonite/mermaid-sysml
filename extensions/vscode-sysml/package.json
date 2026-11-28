@@ -1,0 +1,25 @@
+{
+  "name": "mermaid-diagram-sysml-preview",
+  "displayName": "SysML Mermaid Preview",
+  "description": "Renders sysml and sysml-beta fences in the VS Code Markdown preview with mermaid-diagram-sysml.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Visualization"],
+  "main": "./extension.js",
+  "type": "module",
+  "activationEvents": ["onLanguage:markdown"],
+  "contributes": {
+    "markdown.markdownItPlugins": true,
+    "markdown.previewScripts": [
+      {
+        "path": "./media/preview.js",
+        "type": "module"
+      }
+    ],
+    "markdown.previewStyles": ["./preview.css"]
+  }
+}

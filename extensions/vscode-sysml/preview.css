@@ -1,0 +1,10 @@
+.sysml-diagram {
+  margin: 1rem 0;
+  overflow-x: auto;
+}
+
+.sysml-diagram-error {
+  margin: 0.75rem 0 0;
+  white-space: pre-wrap;
+  color: var(--vscode-errorForeground, #9a3412);
+}
