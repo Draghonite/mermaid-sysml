@@ -15,12 +15,12 @@
   "author": "Ivan Mercedes (https://github.com/Draghonite)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Draghonite/mermaid-diagram-sysml.git"
+    "url": "git+https://github.com/Draghonite/mermaid-sysml.git"
   },
   "bugs": {
-    "url": "https://github.com/Draghonite/mermaid-diagram-sysml/issues"
+    "url": "https://github.com/Draghonite/mermaid-sysml/issues"
   },
-  "homepage": "https://github.com/Draghonite/mermaid-diagram-sysml#readme",
+  "homepage": "https://github.com/Draghonite/mermaid-sysml#readme",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
