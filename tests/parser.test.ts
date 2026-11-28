@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { sysmlDiagram } from '../src/index.js';
 import { parser } from '../src/parser/sysmlParser.js';
+import { sysmlDiagram } from '../src/index.js';
 import { SysmlDB } from '../src/sysmlDb.js';
+import { vehicleDefinitions } from '../src/vehicleDefinitions.js';
 
 const wrapped = `---
 title: Ignored frontmatter
@@ -150,5 +151,86 @@ describe('sysml diagram plugin', () => {
       { kind: 'connect', source: 'fuelCmd', target: 'torque' },
       { kind: 'connect', source: 'Vehicle.fuelReturn', target: 'Engine.torque' },
     ]);
+  });
+
+  it('parses the VehicleDefinitions package from Mermaid issue 6317', () => {
+    const db = new SysmlDB();
+    parser.parser!.yy = db;
+    expect(() => parser.parse(vehicleDefinitions)).not.toThrow();
+
+    expect(db.getPackages()).toEqual([
+      {
+        name: 'VehicleDefinitions',
+        doc: 'Example vehicle definitions model.',
+      },
+    ]);
+    expect(db.getImports()).toEqual([
+      { visibility: 'private', path: 'ScalarValues::*', packageName: 'VehicleDefinitions' },
+      { visibility: 'private', path: 'Quantities::*', packageName: 'VehicleDefinitions' },
+      { visibility: 'private', path: 'MeasurementReferences::*', packageName: 'VehicleDefinitions' },
+      { visibility: 'private', path: 'ISQ::*', packageName: 'VehicleDefinitions' },
+      { visibility: 'private', path: 'SI::*', packageName: 'VehicleDefinitions' },
+    ]);
+    expect(db.getPartDefs()).toEqual([
+      {
+        name: 'Vehicle',
+        packageName: 'VehicleDefinitions',
+      },
+      { name: 'Transmission', packageName: 'VehicleDefinitions' },
+      { name: 'AxleAssembly', packageName: 'VehicleDefinitions' },
+      { name: 'Axle', packageName: 'VehicleDefinitions' },
+      { name: 'Wheel', packageName: 'VehicleDefinitions' },
+      { name: 'Lugbolt', packageName: 'VehicleDefinitions' },
+    ]);
+    expect(db.getPortDefs()).toEqual([
+      {
+        name: 'DriveIF',
+        packageName: 'VehicleDefinitions',
+        flows: [{ direction: 'in', name: 'driveTorque', subsets: 'ISQ::torque' }],
+      },
+      {
+        name: 'AxleMountIF',
+        packageName: 'VehicleDefinitions',
+        flows: [{ direction: 'out', name: 'transferredTorque', subsets: 'ISQ::torque' }],
+      },
+      {
+        name: 'WheelHubIF',
+        packageName: 'VehicleDefinitions',
+        flows: [{ direction: 'in', name: 'appliedTorque', subsets: 'ISQ::torque' }],
+      },
+    ]);
+    expect(db.getInterfaceDefs()).toEqual([
+      {
+        name: 'Mounting',
+        packageName: 'VehicleDefinitions',
+        doc: 'The definition of the interface for mounting a Wheel to an Axle.',
+        ends: [
+          { name: 'axleMount', typeName: 'AxleMountIF' },
+          { name: 'hub', typeName: 'WheelHubIF' },
+        ],
+        flows: [{ source: 'axleMount.transferredTorque', target: 'hub.appliedTorque' }],
+      },
+    ]);
+    expect(db.getUsages()).toEqual([
+      { kind: 'attribute', name: 'mass', subsets: 'ISQ::mass', owner: 'Vehicle' },
+      {
+        kind: 'port',
+        name: 'leftMountingPoint',
+        typeName: 'AxleMountIF',
+        owner: 'Axle',
+        conjugate: false,
+      },
+      {
+        kind: 'port',
+        name: 'rightMountingPoint',
+        typeName: 'AxleMountIF',
+        owner: 'Axle',
+        conjugate: false,
+      },
+      { kind: 'port', name: 'hub', typeName: 'WheelHubIF', owner: 'Wheel', conjugate: false },
+      { kind: 'attribute', name: 'tighteningTorque', subsets: 'ISQ::torque', owner: 'Lugbolt' },
+    ]);
+    expect(db.resolvePortDef('AxleMountIF')?.name).toBe('AxleMountIF');
+    expect(db.resolvePortDef('WheelHubIF')?.flows[0]?.name).toBe('appliedTorque');
   });
 });

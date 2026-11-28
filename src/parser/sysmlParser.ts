@@ -4,6 +4,7 @@ import type { DiagramDB, ParserDefinition } from 'mermaid/dist/diagram-api/types
 import {
   SysmlDB,
   type SysmlAttributeUsage,
+  type SysmlFlowFeature,
   type SysmlPartUsage,
   type SysmlPortUsage,
 } from '../sysmlDb.js';
@@ -26,6 +27,12 @@ const LineComment = createToken({
   group: Lexer.SKIPPED,
 });
 
+const BlockComment = createToken({
+  name: 'BlockComment',
+  pattern: /\/\*([^*]|\*(?!\/))*\*\//,
+  line_breaks: true,
+});
+
 const Identifier = createToken({
   name: 'Identifier',
   pattern: /[A-Za-z_][A-Za-z0-9_]*/,
@@ -40,12 +47,24 @@ const SysmlBeta = keyword('SysmlBeta', /sysml-beta/);
 const Sysml = keyword('Sysml', /sysml/);
 const Attribute = keyword('Attribute', /attribute/);
 const Connect = keyword('Connect', /connect/);
+const Package = keyword('Package', /package/);
+const Import = keyword('Import', /import/);
+const Private = keyword('Private', /private/);
+const Public = keyword('Public', /public/);
+const Interface = keyword('Interface', /interface/);
+const Inout = keyword('Inout', /inout/);
+const In = createToken({ name: 'In', pattern: /in/, longer_alt: [Inout, Interface, Identifier] });
+const Out = keyword('Out', /out/);
 const Part = keyword('Part', /part/);
 const Port = keyword('Port', /port/);
 const Def = keyword('Def', /def/);
+const End = keyword('End', /end/);
+const Flow = keyword('Flow', /flow/);
+const Doc = keyword('Doc', /doc/);
 const To = keyword('To', /to/);
 const Title = keyword('Title', /title/);
 const Specializes = createToken({ name: 'Specializes', pattern: /:>/ });
+const DoubleColon = createToken({ name: 'DoubleColon', pattern: /::/ });
 const DotDot = createToken({ name: 'DotDot', pattern: /\.\./ });
 const NumberLiteral = createToken({ name: 'NumberLiteral', pattern: /[0-9]+(?:\.[0-9]+)?/ });
 const Tilde = createToken({ name: 'Tilde', pattern: /~/ });
@@ -63,16 +82,29 @@ const allTokens = [
   WhiteSpace,
   Comment,
   LineComment,
+  BlockComment,
   SysmlBeta,
   Sysml,
   Attribute,
   Connect,
+  Package,
+  Import,
+  Private,
+  Public,
+  Inout,
+  Interface,
+  In,
+  Out,
   Part,
   Port,
   Def,
+  End,
+  Flow,
+  Doc,
   To,
   Title,
   Specializes,
+  DoubleColon,
   DotDot,
   NumberLiteral,
   Tilde,
@@ -116,18 +148,48 @@ class SysmlCstParser extends CstParser {
       this.CONSUME(RBracket);
     });
 
-    const typeRef = this.RULE('typeRef', () => {
-      this.OPTION(() => this.CONSUME(Tilde));
+    const qualifiedName = this.RULE('qualifiedName', () => {
       this.CONSUME(Identifier);
-      this.OPTION2(() => this.SUBRULE(multiplicity));
+      this.MANY(() => {
+        this.CONSUME(DoubleColon);
+        this.CONSUME2(Identifier);
+      });
     });
 
-    const qualifiedName = this.RULE('qualifiedName', () => {
+    const featurePath = this.RULE('featurePath', () => {
       this.CONSUME(Identifier);
       this.MANY(() => {
         this.CONSUME(Dot);
         this.CONSUME2(Identifier);
       });
+    });
+
+    const typeRef = this.RULE('typeRef', () => {
+      this.OPTION(() => this.CONSUME(Tilde));
+      this.SUBRULE(qualifiedName);
+      this.OPTION2(() => this.SUBRULE(multiplicity));
+    });
+
+    const typedOrSubset = this.RULE('typedOrSubset', () => {
+      this.OR([
+        {
+          ALT: () => {
+            this.CONSUME(Colon);
+            this.SUBRULE(typeRef);
+          },
+        },
+        {
+          ALT: () => {
+            this.CONSUME(Specializes);
+            this.SUBRULE(qualifiedName);
+          },
+        },
+      ]);
+    });
+
+    const docStmt = this.RULE('docStmt', () => {
+      this.CONSUME(Doc);
+      this.CONSUME(BlockComment);
     });
 
     const partUsage = this.RULE('partUsage', () => {
@@ -154,9 +216,8 @@ class SysmlCstParser extends CstParser {
       this.CONSUME(Attribute);
       this.CONSUME(Identifier);
       this.OPTION(() => this.SUBRULE(multiplicity));
-      this.CONSUME(Colon);
-      this.SUBRULE(typeRef);
-      this.OPTION2(() => {
+      this.OPTION2(() => this.SUBRULE(typedOrSubset));
+      this.OPTION3(() => {
         this.CONSUME(Equals);
         this.OR([
           { ALT: () => this.CONSUME(NumberLiteral) },
@@ -168,14 +229,62 @@ class SysmlCstParser extends CstParser {
 
     const connectStmt = this.RULE('connectStmt', () => {
       this.CONSUME(Connect);
-      this.SUBRULE(qualifiedName);
+      this.SUBRULE(featurePath);
       this.CONSUME(To);
-      this.SUBRULE2(qualifiedName);
+      this.SUBRULE2(featurePath);
       this.CONSUME(Semi);
     });
 
-    const inner = this.RULE('inner', () => {
+    const flowFeature = this.RULE('flowFeature', () => {
       this.OR([
+        { ALT: () => this.CONSUME(Inout) },
+        { ALT: () => this.CONSUME(In) },
+        { ALT: () => this.CONSUME(Out) },
+      ]);
+      this.CONSUME(Identifier);
+      this.OPTION(() => this.SUBRULE(typedOrSubset));
+      this.CONSUME(Semi);
+    });
+
+    const endStmt = this.RULE('endStmt', () => {
+      this.CONSUME(End);
+      this.CONSUME(Identifier);
+      this.CONSUME(Colon);
+      this.SUBRULE(qualifiedName);
+      this.CONSUME(Semi);
+    });
+
+    const flowStmt = this.RULE('flowStmt', () => {
+      this.CONSUME(Flow);
+      this.SUBRULE(featurePath);
+      this.CONSUME(To);
+      this.SUBRULE2(featurePath);
+      this.CONSUME(Semi);
+    });
+
+    const importStmt = this.RULE('importStmt', () => {
+      this.OPTION(() => {
+        this.OR([
+          { ALT: () => this.CONSUME(Private) },
+          { ALT: () => this.CONSUME(Public) },
+        ]);
+      });
+      this.CONSUME(Import);
+      this.CONSUME(Identifier);
+      this.MANY(() => {
+        this.CONSUME(DoubleColon);
+        this.OR2([
+          { ALT: () => this.CONSUME(Star) },
+          { ALT: () => this.CONSUME2(Identifier) },
+        ]);
+      });
+      this.CONSUME(Semi);
+    });
+
+    const partMember = this.RULE('partMember', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(docStmt) },
+        { ALT: () => this.CONSUME(BlockComment) },
         { ALT: () => this.SUBRULE(partUsage) },
         { ALT: () => this.SUBRULE(portUsage) },
         { ALT: () => this.SUBRULE(attributeUsage) },
@@ -183,29 +292,106 @@ class SysmlCstParser extends CstParser {
       ]);
     });
 
-    const definitionBody = (ruleName: string, keyword: typeof Part): ((idx?: number) => CstNode) =>
-      this.RULE(ruleName, () => {
-        this.CONSUME(keyword);
-        this.CONSUME(Def);
-        this.CONSUME(Identifier);
-        this.OPTION(() => {
-          this.CONSUME(Specializes);
-          this.CONSUME2(Identifier);
-        });
-        this.OR([
-          {
-            ALT: () => {
-              this.CONSUME(LBrace);
-              this.MANY(() => this.SUBRULE(inner));
-              this.CONSUME(RBrace);
-            },
-          },
-          { ALT: () => this.CONSUME(Semi) },
-        ]);
-      });
+    const portMember = this.RULE('portMember', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(docStmt) },
+        { ALT: () => this.CONSUME(BlockComment) },
+        { ALT: () => this.SUBRULE(flowFeature) },
+      ]);
+    });
 
-    const partDef = definitionBody('partDef', Part);
-    const portDef = definitionBody('portDef', Port);
+    const interfaceMember = this.RULE('interfaceMember', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(docStmt) },
+        { ALT: () => this.CONSUME(BlockComment) },
+        { ALT: () => this.SUBRULE(endStmt) },
+        { ALT: () => this.SUBRULE(flowStmt) },
+      ]);
+    });
+
+    const partDef = this.RULE('partDef', () => {
+      this.CONSUME(Part);
+      this.CONSUME(Def);
+      this.CONSUME(Identifier);
+      this.OPTION(() => {
+        this.CONSUME(Specializes);
+        this.SUBRULE(qualifiedName);
+      });
+      this.OR([
+        {
+          ALT: () => {
+            this.CONSUME(LBrace);
+            this.MANY(() => this.SUBRULE(partMember));
+            this.CONSUME(RBrace);
+          },
+        },
+        { ALT: () => this.CONSUME(Semi) },
+      ]);
+    });
+
+    const portDef = this.RULE('portDef', () => {
+      this.CONSUME(Port);
+      this.CONSUME(Def);
+      this.CONSUME(Identifier);
+      this.OPTION(() => {
+        this.CONSUME(Specializes);
+        this.SUBRULE(qualifiedName);
+      });
+      this.OR([
+        {
+          ALT: () => {
+            this.CONSUME(LBrace);
+            this.MANY(() => this.SUBRULE(portMember));
+            this.CONSUME(RBrace);
+          },
+        },
+        { ALT: () => this.CONSUME(Semi) },
+      ]);
+    });
+
+    const interfaceDef = this.RULE('interfaceDef', () => {
+      this.CONSUME(Interface);
+      this.CONSUME(Def);
+      this.CONSUME(Identifier);
+      this.OPTION(() => {
+        this.CONSUME(Specializes);
+        this.SUBRULE(qualifiedName);
+      });
+      this.OR([
+        {
+          ALT: () => {
+            this.CONSUME(LBrace);
+            this.MANY(() => this.SUBRULE(interfaceMember));
+            this.CONSUME(RBrace);
+          },
+        },
+        { ALT: () => this.CONSUME(Semi) },
+      ]);
+    });
+
+    const packageMember = this.RULE('packageMember', () => {
+      this.OR([
+        { ALT: () => this.SUBRULE(docStmt) },
+        { ALT: () => this.CONSUME(BlockComment) },
+        { ALT: () => this.SUBRULE(importStmt) },
+        { ALT: () => this.SUBRULE(this.packageDecl) },
+        { ALT: () => this.SUBRULE(partDef) },
+        { ALT: () => this.SUBRULE(portDef) },
+        { ALT: () => this.SUBRULE(interfaceDef) },
+        { ALT: () => this.SUBRULE(partUsage) },
+        { ALT: () => this.SUBRULE(portUsage) },
+        { ALT: () => this.SUBRULE(attributeUsage) },
+        { ALT: () => this.SUBRULE(connectStmt) },
+      ]);
+    });
+
+    this.packageDecl = this.RULE('packageDecl', () => {
+      this.CONSUME(Package);
+      this.CONSUME(Identifier);
+      this.CONSUME(LBrace);
+      this.MANY(() => this.SUBRULE(packageMember));
+      this.CONSUME(RBrace);
+    });
 
     const titleStmt = this.RULE('titleStmt', () => {
       this.CONSUME(Title);
@@ -214,26 +400,25 @@ class SysmlCstParser extends CstParser {
 
     const statement = this.RULE('statement', () => {
       this.OR([
-        { ALT: () => this.SUBRULE(partDef) },
-        { ALT: () => this.SUBRULE(portDef) },
-        { ALT: () => this.SUBRULE(partUsage) },
-        { ALT: () => this.SUBRULE(portUsage) },
-        { ALT: () => this.SUBRULE(attributeUsage) },
-        { ALT: () => this.SUBRULE(connectStmt) },
         { ALT: () => this.SUBRULE(titleStmt) },
+        { ALT: () => this.SUBRULE(packageMember) },
       ]);
     });
 
     this.diagram = this.RULE('diagram', () => {
-      this.OR([
-        { ALT: () => this.CONSUME(SysmlBeta) },
-        { ALT: () => this.CONSUME(Sysml) },
-      ]);
+      this.OPTION(() => {
+        this.OR([
+          { ALT: () => this.CONSUME(SysmlBeta) },
+          { ALT: () => this.CONSUME(Sysml) },
+        ]);
+      });
       this.MANY(() => this.SUBRULE(statement));
     });
 
     this.performSelfAnalysis();
   }
+
+  private packageDecl!: (idx?: number) => CstNode;
 }
 
 const sysmlCstParser = new SysmlCstParser();
@@ -277,6 +462,28 @@ function multiplicityOf(node: CstNode | undefined): string | undefined {
   return text.length > 0 ? text : undefined;
 }
 
+function qualifiedNameOf(node: CstNode): string {
+  return childTokens(node, 'Identifier')
+    .map((token) => token.image)
+    .join('::');
+}
+
+function featurePathOf(node: CstNode): string {
+  return childTokens(node, 'Identifier')
+    .map((token) => token.image)
+    .join('.');
+}
+
+function docText(image: string): string {
+  const inner = image.replace(/^\/\*+/, '').replace(/\*+\/$/, '');
+  return inner
+    .split('\n')
+    .map((line) => line.replace(/^\s*\*\s?/, '').trim())
+    .filter((line) => line.length > 0)
+    .join('\n')
+    .trim();
+}
+
 interface ParsedType {
   typeName: string;
   conjugate: boolean;
@@ -284,18 +491,42 @@ interface ParsedType {
 }
 
 function parseTypeRef(node: CstNode): ParsedType {
+  const name = childNodes(node, 'qualifiedName')[0];
   return {
-    typeName: childTokens(node, 'Identifier')[0]?.image ?? '',
+    typeName: name ? qualifiedNameOf(name) : '',
     conjugate: childTokens(node, 'Tilde').length > 0,
     multiplicity: multiplicityOf(childNodes(node, 'multiplicity')[0]),
   };
 }
 
-function featureMultiplicity(node: CstNode, type: ParsedType | undefined): string | undefined {
-  return type?.multiplicity ?? multiplicityOf(childNodes(node, 'multiplicity')[0]);
+interface TypedFeature {
+  typeName?: string;
+  subsets?: string;
+  multiplicity?: string;
+  conjugate?: boolean;
 }
 
-function applyFeature<T extends { owner?: string; multiplicity?: string }>(
+function parseTypedOrSubset(node: CstNode | undefined, nameMultiplicity: string | undefined): TypedFeature {
+  if (!node) {
+    return { multiplicity: nameMultiplicity };
+  }
+  const typeNode = childNodes(node, 'typeRef')[0];
+  if (typeNode) {
+    const type = parseTypeRef(typeNode);
+    return {
+      typeName: type.typeName,
+      conjugate: type.conjugate,
+      multiplicity: type.multiplicity ?? nameMultiplicity,
+    };
+  }
+  const subsets = childNodes(node, 'qualifiedName')[0];
+  return {
+    subsets: subsets ? qualifiedNameOf(subsets) : undefined,
+    multiplicity: nameMultiplicity,
+  };
+}
+
+function applyOwner<T extends { owner?: string; multiplicity?: string }>(
   feature: T,
   owner: string | undefined,
   multiplicity: string | undefined,
@@ -310,14 +541,13 @@ function applyFeature<T extends { owner?: string; multiplicity?: string }>(
 }
 
 function partUsageFrom(node: CstNode, owner: string | undefined): SysmlPartUsage {
-  const typeNode = childNodes(node, 'typeRef')[0];
-  const type = typeNode ? parseTypeRef(typeNode) : { typeName: '', conjugate: false };
+  const type = parseTypeRef(childNodes(node, 'typeRef')[0] ?? node);
   const usage: SysmlPartUsage = {
     kind: 'part',
     name: childTokens(node, 'Identifier')[0]?.image ?? '',
     typeName: type.typeName,
   };
-  return applyFeature(usage, owner, featureMultiplicity(node, type));
+  return applyOwner(usage, owner, type.multiplicity ?? multiplicityOf(childNodes(node, 'multiplicity')[0]));
 }
 
 function portUsageFrom(node: CstNode, owner: string | undefined): SysmlPortUsage {
@@ -331,95 +561,286 @@ function portUsageFrom(node: CstNode, owner: string | undefined): SysmlPortUsage
   if (type?.typeName) {
     usage.typeName = type.typeName;
   }
-  return applyFeature(usage, owner, featureMultiplicity(node, type));
+  return applyOwner(usage, owner, type?.multiplicity ?? multiplicityOf(childNodes(node, 'multiplicity')[0]));
 }
 
 function attributeUsageFrom(node: CstNode, owner: string | undefined): SysmlAttributeUsage {
-  const typeNode = childNodes(node, 'typeRef')[0];
-  const type = typeNode ? parseTypeRef(typeNode) : { typeName: '', conjugate: false };
+  const typed = parseTypedOrSubset(
+    childNodes(node, 'typedOrSubset')[0],
+    multiplicityOf(childNodes(node, 'multiplicity')[0]),
+  );
   const identifiers = childTokens(node, 'Identifier');
   const value = childTokens(node, 'NumberLiteral')[0]?.image ?? identifiers[1]?.image;
   const usage: SysmlAttributeUsage = {
     kind: 'attribute',
     name: identifiers[0]?.image ?? '',
-    typeName: type.typeName,
   };
+  if (typed.typeName) {
+    usage.typeName = typed.typeName;
+  }
+  if (typed.subsets) {
+    usage.subsets = typed.subsets;
+  }
   if (value) {
     usage.value = value;
   }
-  return applyFeature(usage, owner, featureMultiplicity(node, type));
+  return applyOwner(usage, owner, typed.multiplicity);
 }
 
-function qualifiedNameOf(node: CstNode): string {
-  return childTokens(node, 'Identifier')
-    .map((token) => token.image)
-    .join('.');
+function flowFeatureFrom(node: CstNode): SysmlFlowFeature {
+  const direction = childTokens(node, 'Inout')[0]
+    ? 'inout'
+    : childTokens(node, 'Out')[0]
+      ? 'out'
+      : 'in';
+  const typed = parseTypedOrSubset(childNodes(node, 'typedOrSubset')[0], undefined);
+  return {
+    direction,
+    name: childTokens(node, 'Identifier')[0]?.image ?? '',
+    ...(typed.typeName ? { typeName: typed.typeName } : {}),
+    ...(typed.subsets ? { subsets: typed.subsets } : {}),
+  };
 }
 
-function collectUsage(node: CstNode, db: SysmlDB, owner: string | undefined): boolean {
-  const part = childNodes(node, 'partUsage')[0];
-  if (part) {
-    db.addUsage(partUsageFrom(part, owner));
-    return true;
-  }
-  const port = childNodes(node, 'portUsage')[0];
-  if (port) {
-    db.addUsage(portUsageFrom(port, owner));
-    return true;
-  }
-  const attribute = childNodes(node, 'attributeUsage')[0];
-  if (attribute) {
-    db.addUsage(attributeUsageFrom(attribute, owner));
-    return true;
-  }
-  const connection = childNodes(node, 'connectStmt')[0];
-  if (connection) {
-    const names = childNodes(connection, 'qualifiedName');
-    db.addConnection({
-      source: names[0] ? qualifiedNameOf(names[0]) : '',
-      target: names[1] ? qualifiedNameOf(names[1]) : '',
-    });
-    return true;
-  }
-  return false;
+function specializesOf(node: CstNode): string | undefined {
+  const name = childNodes(node, 'qualifiedName')[0];
+  return name ? qualifiedNameOf(name) : undefined;
 }
 
-function collectDefinition(node: CstNode, kind: 'part' | 'port', db: SysmlDB): void {
-  const identifiers = childTokens(node, 'Identifier');
-  const name = identifiers[0]?.image ?? '';
-  const specializes = identifiers[1]?.image;
-  db.addDefinition({
-    kind,
+function docsOf(members: CstNode[]): string | undefined {
+  const docs = members
+    .map((member) => childNodes(member, 'docStmt')[0] ?? (member.name === 'docStmt' ? member : undefined))
+    .filter((node): node is CstNode => Boolean(node))
+    .map((node) => docText(childTokens(node, 'BlockComment')[0]?.image ?? ''));
+  return docs.length > 0 ? docs.join('\n') : undefined;
+}
+
+function collectPartMembers(node: CstNode, db: SysmlDB, owner: string): void {
+  for (const member of childNodes(node, 'partMember')) {
+    const part = childNodes(member, 'partUsage')[0];
+    if (part) {
+      db.addUsage(partUsageFrom(part, owner));
+      continue;
+    }
+    const port = childNodes(member, 'portUsage')[0];
+    if (port) {
+      db.addUsage(portUsageFrom(port, owner));
+      continue;
+    }
+    const attribute = childNodes(member, 'attributeUsage')[0];
+    if (attribute) {
+      db.addUsage(attributeUsageFrom(attribute, owner));
+      continue;
+    }
+    const connection = childNodes(member, 'connectStmt')[0];
+    if (connection) {
+      const paths = childNodes(connection, 'featurePath');
+      db.addConnection({
+        source: paths[0] ? featurePathOf(paths[0]) : '',
+        target: paths[1] ? featurePathOf(paths[1]) : '',
+      });
+    }
+  }
+}
+
+function collectPartDef(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
+  const name = childTokens(node, 'Identifier')[0]?.image ?? '';
+  const members = childNodes(node, 'partMember');
+  collectPartMembers(node, db, name);
+  db.addPartDef({
     name,
-    ...(specializes ? { specializes } : {}),
+    ...(specializesOf(node) ? { specializes: specializesOf(node) } : {}),
+    ...(docsOf(members) ? { doc: docsOf(members) } : {}),
+    ...(packageName ? { packageName } : {}),
   });
-  for (const inner of childNodes(node, 'inner')) {
-    collectUsage(inner, db, name);
+}
+
+function collectPortDef(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
+  const name = childTokens(node, 'Identifier')[0]?.image ?? '';
+  const members = childNodes(node, 'portMember');
+  const flows = members
+    .map((member) => childNodes(member, 'flowFeature')[0])
+    .filter((feature): feature is CstNode => Boolean(feature))
+    .map(flowFeatureFrom);
+  db.addPortDef({
+    name,
+    flows,
+    ...(specializesOf(node) ? { specializes: specializesOf(node) } : {}),
+    ...(docsOf(members) ? { doc: docsOf(members) } : {}),
+    ...(packageName ? { packageName } : {}),
+  });
+}
+
+function collectInterfaceDef(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
+  const name = childTokens(node, 'Identifier')[0]?.image ?? '';
+  const members = childNodes(node, 'interfaceMember');
+  const ends = members
+    .map((member) => childNodes(member, 'endStmt')[0])
+    .filter((end): end is CstNode => Boolean(end))
+    .map((end) => ({
+      name: childTokens(end, 'Identifier')[0]?.image ?? '',
+      typeName: qualifiedNameOf(childNodes(end, 'qualifiedName')[0] ?? end),
+    }));
+  const flows = members
+    .map((member) => childNodes(member, 'flowStmt')[0])
+    .filter((flow): flow is CstNode => Boolean(flow))
+    .map((flow) => {
+      const paths = childNodes(flow, 'featurePath');
+      return {
+        source: paths[0] ? featurePathOf(paths[0]) : '',
+        target: paths[1] ? featurePathOf(paths[1]) : '',
+      };
+    });
+  db.addInterfaceDef({
+    name,
+    ends,
+    flows,
+    ...(specializesOf(node) ? { specializes: specializesOf(node) } : {}),
+    ...(docsOf(members) ? { doc: docsOf(members) } : {}),
+    ...(packageName ? { packageName } : {}),
+  });
+}
+
+function collectImport(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
+  const visibility = childTokens(node, 'Private')[0] ? 'private' : childTokens(node, 'Public')[0] ? 'public' : undefined;
+  const path = tokensInOrder(node)
+    .filter((token) => ['Identifier', 'DoubleColon', 'Star'].includes(token.tokenType.name))
+    .map((token) => token.image)
+    .join('');
+  db.addImport({
+    path,
+    ...(visibility ? { visibility } : {}),
+    ...(packageName ? { packageName } : {}),
+  });
+}
+
+function collectPackage(node: CstNode, db: SysmlDB, parent: string | undefined): void {
+  const name = childTokens(node, 'Identifier')[0]?.image ?? '';
+  const members = childNodes(node, 'packageMember');
+  for (const member of members) {
+    const nested = childNodes(member, 'packageDecl')[0];
+    if (nested) {
+      collectPackage(nested, db, name);
+      continue;
+    }
+    const partDef = childNodes(member, 'partDef')[0];
+    if (partDef) {
+      collectPartDef(partDef, db, name);
+      continue;
+    }
+    const portDef = childNodes(member, 'portDef')[0];
+    if (portDef) {
+      collectPortDef(portDef, db, name);
+      continue;
+    }
+    const interfaceDef = childNodes(member, 'interfaceDef')[0];
+    if (interfaceDef) {
+      collectInterfaceDef(interfaceDef, db, name);
+      continue;
+    }
+    const imported = childNodes(member, 'importStmt')[0];
+    if (imported) {
+      collectImport(imported, db, name);
+      continue;
+    }
+    const part = childNodes(member, 'partUsage')[0];
+    if (part) {
+      db.addUsage(partUsageFrom(part, undefined));
+      continue;
+    }
+    const port = childNodes(member, 'portUsage')[0];
+    if (port) {
+      db.addUsage(portUsageFrom(port, undefined));
+      continue;
+    }
+    const attribute = childNodes(member, 'attributeUsage')[0];
+    if (attribute) {
+      db.addUsage(attributeUsageFrom(attribute, undefined));
+      continue;
+    }
+    const connection = childNodes(member, 'connectStmt')[0];
+    if (connection) {
+      const paths = childNodes(connection, 'featurePath');
+      db.addConnection({
+        source: paths[0] ? featurePathOf(paths[0]) : '',
+        target: paths[1] ? featurePathOf(paths[1]) : '',
+      });
+    }
+  }
+  db.addPackage({
+    name,
+    ...(docsOf(members) ? { doc: docsOf(members) } : {}),
+    ...(parent ? { parent } : {}),
+  });
+}
+
+function collectStatement(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
+  const title = childNodes(node, 'titleStmt')[0];
+  if (title) {
+    db.setDiagramTitle(
+      childTokens(title, 'Identifier')
+        .map((token) => token.image)
+        .join(' '),
+    );
+    return;
+  }
+  const packaged = childNodes(node, 'packageMember')[0];
+  if (!packaged) {
+    return;
+  }
+  const packageDecl = childNodes(packaged, 'packageDecl')[0];
+  if (packageDecl) {
+    collectPackage(packageDecl, db, packageName);
+    return;
+  }
+  const partDef = childNodes(packaged, 'partDef')[0];
+  if (partDef) {
+    collectPartDef(partDef, db, packageName);
+    return;
+  }
+  const portDef = childNodes(packaged, 'portDef')[0];
+  if (portDef) {
+    collectPortDef(portDef, db, packageName);
+    return;
+  }
+  const interfaceDef = childNodes(packaged, 'interfaceDef')[0];
+  if (interfaceDef) {
+    collectInterfaceDef(interfaceDef, db, packageName);
+    return;
+  }
+  const imported = childNodes(packaged, 'importStmt')[0];
+  if (imported) {
+    collectImport(imported, db, packageName);
+    return;
+  }
+  const part = childNodes(packaged, 'partUsage')[0];
+  if (part) {
+    db.addUsage(partUsageFrom(part, undefined));
+    return;
+  }
+  const port = childNodes(packaged, 'portUsage')[0];
+  if (port) {
+    db.addUsage(portUsageFrom(port, undefined));
+    return;
+  }
+  const attribute = childNodes(packaged, 'attributeUsage')[0];
+  if (attribute) {
+    db.addUsage(attributeUsageFrom(attribute, undefined));
+    return;
+  }
+  const connection = childNodes(packaged, 'connectStmt')[0];
+  if (connection) {
+    const paths = childNodes(connection, 'featurePath');
+    db.addConnection({
+      source: paths[0] ? featurePathOf(paths[0]) : '',
+      target: paths[1] ? featurePathOf(paths[1]) : '',
+    });
   }
 }
 
 function collectDiagram(node: CstNode, db: SysmlDB): void {
   for (const statement of childNodes(node, 'statement')) {
-    const title = childNodes(statement, 'titleStmt')[0];
-    if (title) {
-      db.setDiagramTitle(
-        childTokens(title, 'Identifier')
-          .map((token) => token.image)
-          .join(' '),
-      );
-      continue;
-    }
-    const partDef = childNodes(statement, 'partDef')[0];
-    if (partDef) {
-      collectDefinition(partDef, 'part', db);
-      continue;
-    }
-    const portDef = childNodes(statement, 'portDef')[0];
-    if (portDef) {
-      collectDefinition(portDef, 'port', db);
-      continue;
-    }
-    collectUsage(statement, db, undefined);
+    collectStatement(statement, db, undefined);
   }
 }
 

@@ -1,10 +1,63 @@
 import type { DiagramDB } from 'mermaid/dist/diagram-api/types.js';
 
-/** A `part def` or `port def`. Definitions are the classifiers a BDD draws as blocks. */
+/** A `part def` or `port def` in source order, used by the existing BDD relationship API. */
 export interface SysmlDefinition {
   kind: 'part' | 'port';
   name: string;
   specializes?: string;
+}
+
+export interface SysmlPackage {
+  name: string;
+  doc?: string;
+  parent?: string;
+}
+
+export interface SysmlImport {
+  path: string;
+  visibility?: 'private' | 'public';
+  packageName?: string;
+}
+
+export interface SysmlPartDef {
+  name: string;
+  specializes?: string;
+  doc?: string;
+  packageName?: string;
+}
+
+export interface SysmlFlowFeature {
+  direction: 'in' | 'out' | 'inout';
+  name: string;
+  typeName?: string;
+  subsets?: string;
+}
+
+export interface SysmlPortDef {
+  name: string;
+  specializes?: string;
+  doc?: string;
+  packageName?: string;
+  flows: SysmlFlowFeature[];
+}
+
+export interface SysmlInterfaceEnd {
+  name: string;
+  typeName: string;
+}
+
+export interface SysmlInterfaceFlow {
+  source: string;
+  target: string;
+}
+
+export interface SysmlInterfaceDef {
+  name: string;
+  specializes?: string;
+  doc?: string;
+  packageName?: string;
+  ends: SysmlInterfaceEnd[];
+  flows: SysmlInterfaceFlow[];
 }
 
 interface SysmlFeature {
@@ -15,10 +68,27 @@ interface SysmlFeature {
   multiplicity?: string;
 }
 
-/** A `part` usage. Composition is inferred when `typeName` names a `part def`. */
+/** A `connect` or `interface ... connect` edge. Endpoints are dotted paths. */
+export interface SysmlConnectionUsage {
+  source: string;
+  target: string;
+  name?: string;
+  /** Interface definition, rendered as `: Mounting`. */
+  interfaceDef?: string;
+}
+
+/**
+ * A `part` usage. A body makes it a compound container; a semicolon leaves it a leaf.
+ * Composition is inferred when `typeName` names a `part def`.
+ */
 export interface SysmlPartUsage extends SysmlFeature {
   kind: 'part';
   typeName: string;
+  packageName?: string;
+  children?: SysmlPartUsage[];
+  attributes?: SysmlAttributeUsage[];
+  ports?: SysmlPortUsage[];
+  connections?: SysmlConnectionUsage[];
 }
 
 /** A `port` usage. `conjugate` is set by the `~Type` form. */
@@ -28,19 +98,25 @@ export interface SysmlPortUsage extends SysmlFeature {
   conjugate: boolean;
 }
 
-/** An `attribute` usage. `value` is the optional initializer shown in the values compartment. */
+/** An `attribute` usage. `subsets` is set by `:>`, `typeName` by `:`, `redefines` by `redefines`. */
 export interface SysmlAttributeUsage extends SysmlFeature {
   kind: 'attribute';
-  typeName: string;
+  typeName?: string;
+  subsets?: string;
+  redefines?: string;
   value?: string;
+  /** Unit identifier inside the value bracket, for example `kg` in `1750 [kg]`. */
+  unit?: string;
 }
 
 export type SysmlUsage = SysmlPartUsage | SysmlPortUsage | SysmlAttributeUsage;
 
-/** A `connect a to b` edge. Endpoints may be bare or qualified (`Owner.port`). */
+/** A `connect a to b` edge. Endpoints may be bare or dotted (`a.b.c`). */
 export interface SysmlConnection {
   source: string;
   target: string;
+  name?: string;
+  interfaceDef?: string;
 }
 
 export interface SysmlRelationship {
@@ -52,22 +128,80 @@ export interface SysmlRelationship {
 }
 
 /**
- * Per-render SysML model. Definitions and usages stay in separate collections so a
- * later IBD view can reuse the same database. Mermaid constructs a new instance
- * for every render.
+ * Per-render SysML model. Packages, imports, and the three definition kinds stay
+ * in separate collections. Mermaid constructs a new instance for every render.
  */
 export class SysmlDB implements DiagramDB {
-  private definitions: SysmlDefinition[] = [];
+  private packages: SysmlPackage[] = [];
+  private imports: SysmlImport[] = [];
+  private partDefs: SysmlPartDef[] = [];
+  private portDefs: SysmlPortDef[] = [];
+  private interfaceDefs: SysmlInterfaceDef[] = [];
+  private orderedDefs: SysmlDefinition[] = [];
   private usages: SysmlUsage[] = [];
   private connections: SysmlConnection[] = [];
   private title = '';
 
-  addDefinition(definition: SysmlDefinition): void {
-    this.definitions.push(copyDefinition(definition));
+  addPackage(pkg: SysmlPackage): void {
+    this.packages.push(copyPackage(pkg));
   }
 
+  getPackages(): SysmlPackage[] {
+    return this.packages.map(copyPackage);
+  }
+
+  addImport(statement: SysmlImport): void {
+    this.imports.push(copyImport(statement));
+  }
+
+  getImports(): SysmlImport[] {
+    return this.imports.map(copyImport);
+  }
+
+  addPartDef(definition: SysmlPartDef): void {
+    this.partDefs.push(copyPartDef(definition));
+    this.orderedDefs.push(toOrdered(definition, 'part'));
+  }
+
+  getPartDefs(): SysmlPartDef[] {
+    return this.partDefs.map(copyPartDef);
+  }
+
+  addPortDef(definition: SysmlPortDef): void {
+    this.portDefs.push(copyPortDef(definition));
+    this.orderedDefs.push(toOrdered(definition, 'port'));
+  }
+
+  getPortDefs(): SysmlPortDef[] {
+    return this.portDefs.map(copyPortDef);
+  }
+
+  addInterfaceDef(definition: SysmlInterfaceDef): void {
+    this.interfaceDefs.push(copyInterfaceDef(definition));
+  }
+
+  getInterfaceDefs(): SysmlInterfaceDef[] {
+    return this.interfaceDefs.map(copyInterfaceDef);
+  }
+
+  /** Part and port definitions in source order. */
   getDefinitions(): SysmlDefinition[] {
-    return this.definitions.map(copyDefinition);
+    return this.orderedDefs.map((definition) => ({ ...definition }));
+  }
+
+  /**
+   * Find a port definition by simple or qualified name. Safe to call after the
+   * whole text is parsed, so a usage may appear before its definition.
+   */
+  resolvePortDef(reference: string): SysmlPortDef | undefined {
+    const simple = reference.includes('::') ? reference.slice(reference.lastIndexOf('::') + 2) : reference;
+    const found = this.portDefs.find(
+      (definition) =>
+        definition.name === reference ||
+        definition.name === simple ||
+        (definition.packageName ? `${definition.packageName}::${definition.name}` === reference : false),
+    );
+    return found ? copyPortDef(found) : undefined;
   }
 
   addUsage(usage: SysmlUsage): void {
@@ -79,11 +213,30 @@ export class SysmlDB implements DiagramDB {
   }
 
   addConnection(connection: SysmlConnection): void {
-    this.connections.push({ source: connection.source, target: connection.target });
+    this.connections.push(copyConnection(connection));
   }
 
   getConnections(): SysmlConnection[] {
-    return this.connections.map((connection) => ({ ...connection }));
+    return this.connections.map(copyConnection);
+  }
+
+  /** Package-level part usages, including nested children and synthesized ports. */
+  getRootPartUsages(): SysmlPartUsage[] {
+    return this.usages
+      .filter((usage): usage is SysmlPartUsage => usage.kind === 'part' && usage.owner === undefined)
+      .map(copyPartUsage);
+  }
+
+  /**
+   * Add boundary ports that a connector names but the usage body does not redeclare,
+   * when that port is declared on the referenced part definition.
+   */
+  finalize(): void {
+    for (const usage of this.usages) {
+      if (usage.kind === 'part') {
+        synthesizeBoundaryPorts(usage, this.usages);
+      }
+    }
   }
 
   /**
@@ -91,12 +244,10 @@ export class SysmlDB implements DiagramDB {
    * part usage's type is a part definition owned by another part definition.
    */
   getRelationships(): SysmlRelationship[] {
-    const partDefs = new Set(
-      this.definitions.filter((definition) => definition.kind === 'part').map((definition) => definition.name),
-    );
+    const partDefNames = new Set(this.partDefs.map((definition) => definition.name));
     const relationships: SysmlRelationship[] = [];
 
-    for (const definition of this.definitions) {
+    for (const definition of this.orderedDefs) {
       if (!definition.specializes) {
         continue;
       }
@@ -108,7 +259,7 @@ export class SysmlDB implements DiagramDB {
     }
 
     for (const usage of this.usages) {
-      if (usage.kind !== 'part' || !usage.owner || !partDefs.has(usage.typeName)) {
+      if (usage.kind !== 'part' || !usage.owner || !partDefNames.has(usage.typeName)) {
         continue;
       }
       relationships.push({
@@ -140,42 +291,185 @@ export class SysmlDB implements DiagramDB {
   }
 
   clear(): void {
-    this.definitions = [];
+    this.packages = [];
+    this.imports = [];
+    this.partDefs = [];
+    this.portDefs = [];
+    this.interfaceDefs = [];
+    this.orderedDefs = [];
     this.usages = [];
     this.connections = [];
     this.title = '';
   }
 }
 
-function copyDefinition(definition: SysmlDefinition): SysmlDefinition {
-  return {
-    kind: definition.kind,
-    name: definition.name,
-    ...(definition.specializes ? { specializes: definition.specializes } : {}),
+function synthesizeBoundaryPorts(part: SysmlPartUsage, usages: SysmlUsage[]): void {
+  for (const child of part.children ?? []) {
+    synthesizeBoundaryPorts(child, usages);
+  }
+  for (const connection of part.connections ?? []) {
+    ensureBoundaryPort(part, connection.source, usages);
+    ensureBoundaryPort(part, connection.target, usages);
+  }
+}
+
+function ensureBoundaryPort(scope: SysmlPartUsage, path: string, usages: SysmlUsage[]): void {
+  const segments = path.split('.');
+  if (segments.length < 2) {
+    return;
+  }
+  let current = scope;
+  for (const segment of segments.slice(0, -1)) {
+    const next = current.children?.find((child) => child.name === segment);
+    if (!next) {
+      return;
+    }
+    current = next;
+  }
+  const portName = segments[segments.length - 1] ?? '';
+  if (!portName || current.ports?.some((port) => port.name === portName)) {
+    return;
+  }
+  const declared = usages.find(
+    (usage): usage is SysmlPortUsage =>
+      usage.kind === 'port' && usage.owner === current.typeName && usage.name === portName,
+  );
+  if (!declared) {
+    return;
+  }
+  const port: SysmlPortUsage = {
+    kind: 'port',
+    name: declared.name,
+    conjugate: declared.conjugate,
+    owner: current.name,
   };
+  if (declared.typeName) {
+    port.typeName = declared.typeName;
+  }
+  if (declared.multiplicity) {
+    port.multiplicity = declared.multiplicity;
+  }
+  current.ports = [...(current.ports ?? []), port];
+}
+
+function defined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter((entry) => entry[1] !== undefined)) as T;
+}
+
+function copyPackage(pkg: SysmlPackage): SysmlPackage {
+  return defined({ name: pkg.name, doc: pkg.doc, parent: pkg.parent });
+}
+
+function copyImport(statement: SysmlImport): SysmlImport {
+  return defined({
+    path: statement.path,
+    visibility: statement.visibility,
+    packageName: statement.packageName,
+  });
+}
+
+function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
+  return defined({
+    name: definition.name,
+    specializes: definition.specializes,
+    doc: definition.doc,
+    packageName: definition.packageName,
+  });
+}
+
+function copyFlow(flow: SysmlFlowFeature): SysmlFlowFeature {
+  return defined({
+    direction: flow.direction,
+    name: flow.name,
+    typeName: flow.typeName,
+    subsets: flow.subsets,
+  });
+}
+
+function copyPortDef(definition: SysmlPortDef): SysmlPortDef {
+  return defined({
+    name: definition.name,
+    specializes: definition.specializes,
+    doc: definition.doc,
+    packageName: definition.packageName,
+    flows: definition.flows.map(copyFlow),
+  });
+}
+
+function copyInterfaceDef(definition: SysmlInterfaceDef): SysmlInterfaceDef {
+  return defined({
+    name: definition.name,
+    specializes: definition.specializes,
+    doc: definition.doc,
+    packageName: definition.packageName,
+    ends: definition.ends.map((end) => ({ ...end })),
+    flows: definition.flows.map((flow) => ({ ...flow })),
+  });
+}
+
+function toOrdered(definition: { name: string; specializes?: string }, kind: 'part' | 'port'): SysmlDefinition {
+  return defined({ kind, name: definition.name, specializes: definition.specializes });
+}
+
+function copyConnection(connection: SysmlConnection): SysmlConnection {
+  return defined({
+    source: connection.source,
+    target: connection.target,
+    name: connection.name,
+    interfaceDef: connection.interfaceDef,
+  });
+}
+
+function copyPort(usage: SysmlPortUsage): SysmlPortUsage {
+  return defined({
+    kind: 'port',
+    name: usage.name,
+    owner: usage.owner,
+    multiplicity: usage.multiplicity,
+    conjugate: usage.conjugate,
+    typeName: usage.typeName,
+  });
+}
+
+function copyAttribute(usage: SysmlAttributeUsage): SysmlAttributeUsage {
+  return defined({
+    kind: 'attribute',
+    name: usage.name,
+    owner: usage.owner,
+    multiplicity: usage.multiplicity,
+    typeName: usage.typeName,
+    subsets: usage.subsets,
+    redefines: usage.redefines,
+    value: usage.value,
+    unit: usage.unit,
+  });
+}
+
+function present<T>(items: T[] | undefined): T[] | undefined {
+  return items && items.length > 0 ? items : undefined;
+}
+
+function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
+  return defined({
+    kind: 'part',
+    name: usage.name,
+    typeName: usage.typeName,
+    owner: usage.owner,
+    multiplicity: usage.multiplicity,
+    packageName: usage.packageName,
+    children: present(usage.children?.map(copyPartUsage)),
+    attributes: present(usage.attributes?.map(copyAttribute)),
+    ports: present(usage.ports?.map(copyPort)),
+    connections: present(usage.connections?.map(copyConnection)),
+  });
 }
 
 function copyUsage(usage: SysmlUsage): SysmlUsage {
-  const feature: SysmlFeature = {
-    name: usage.name,
-    ...(usage.owner ? { owner: usage.owner } : {}),
-    ...(usage.multiplicity ? { multiplicity: usage.multiplicity } : {}),
-  };
   if (usage.kind === 'part') {
-    return { ...feature, kind: 'part', typeName: usage.typeName };
+    return copyPartUsage(usage);
   }
   if (usage.kind === 'port') {
-    return {
-      ...feature,
-      kind: 'port',
-      conjugate: usage.conjugate,
-      ...(usage.typeName ? { typeName: usage.typeName } : {}),
-    };
+    return copyPort(usage);
   }
-  return {
-    ...feature,
-    kind: 'attribute',
-    typeName: usage.typeName,
-    ...(usage.value ? { value: usage.value } : {}),
-  };
+  return copyAttribute(usage);
 }

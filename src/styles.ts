@@ -31,6 +31,8 @@ export function styles(theme: SysmlThemeVariables = {}): string {
   const header = pick(theme.primaryColor, pick(theme.nodeBkg, pick(theme.tertiaryColor, 'transparent')));
   const body = pick(theme.secondaryColor, pick(theme.mainBkg, pick(theme.background, 'transparent')));
   const border = pick(theme.primaryBorderColor, pick(theme.nodeBorder, pick(theme.lineColor, 'currentColor')));
+  const line = pick(theme.lineColor, border);
+  const muted = pick(theme.lineColor, text);
 
   return `
     .sysml-diagram-title {
@@ -44,28 +46,43 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke: ${border};
       stroke-width: 1.5;
     }
+    .sysml-block-empty {
+      fill: ${header};
+    }
     .sysml-block-header {
       fill: ${header};
       stroke: none;
     }
     .sysml-compartment-divider {
-      stroke: ${border};
+      stroke: ${line};
       stroke-width: 1;
     }
-    .sysml-block-stereotype {
+    .sysml-block-stereotype,
+    .sysml-package-stereotype {
       font-family: ${fontFamily};
       font-size: 11px;
+      fill: ${muted};
+    }
+    .sysml-block-name,
+    .sysml-package-name {
+      font-family: ${fontFamily};
+      font-size: 14px;
+      font-weight: 700;
       fill: ${text};
     }
-    .sysml-block-name {
+    .sysml-usage-name {
       font-family: ${fontFamily};
-      font-size: ${fontSize};
-      font-weight: 600;
+      font-size: 14px;
+      font-weight: 700;
       fill: ${text};
+    }
+    .sysml-usage-underline {
+      stroke: ${text};
+      stroke-width: 1;
     }
     .sysml-compartment-label {
       font-family: ${fontFamily};
-      font-size: 11px;
+      font-size: 10px;
       font-style: italic;
       fill: ${text};
     }
@@ -79,15 +96,48 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke: ${border};
       stroke-width: 1.5;
     }
+    .sysml-port-arrow {
+      fill: none;
+      stroke: ${border};
+      stroke-width: 1.25;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
     .sysml-port-label {
       font-family: ${fontFamily};
       font-size: 12px;
+      fill: ${text};
+    }
+    .sysml-package {
+      fill: ${pick(theme.background, pick(theme.mainBkg, 'transparent'))};
+      stroke: ${border};
+      stroke-width: 1.5;
+    }
+    .sysml-package-tab {
+      fill: ${header};
+      stroke: ${border};
+      stroke-width: 1.5;
+    }
+    .sysml-package-doc {
+      font-family: ${fontFamily};
+      font-size: 12px;
+      font-style: italic;
       fill: ${text};
     }
     .sysml-edge {
       fill: none;
       stroke: ${border};
       stroke-width: 1.5;
+    }
+    .sysml-edge-end {
+      fill: none;
+    }
+    .sysml-open-arrow {
+      fill: none;
+      stroke: ${border};
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
     .sysml-edge-label {
       font-family: ${fontFamily};
