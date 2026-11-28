@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parser } from '../src/parser/sysmlParser.js';
 import { sysmlDiagram } from '../src/index.js';
 import { SysmlDB } from '../src/sysmlDb.js';
-import { vehicleDefinitions } from '../src/vehicleDefinitions.js';
+import { vehicleDefinitions } from './vehicleDefinitions.js';
 import { bindMermaidConfig, sysmlNotation } from '../src/sysmlConfig.js';
 
 const wrapped = `---
