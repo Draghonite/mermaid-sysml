@@ -4,6 +4,7 @@ import type { DiagramDB, ParserDefinition } from 'mermaid/dist/diagram-api/types
 import {
   SysmlDB,
   type SysmlAttributeUsage,
+  type SysmlConnection,
   type SysmlFlowFeature,
   type SysmlPartUsage,
   type SysmlPortUsage,
@@ -65,6 +66,7 @@ const To = keyword('To', /to/);
 const Title = keyword('Title', /title/);
 const Bdd = keyword('Bdd', /bdd/);
 const Ibd = keyword('Ibd', /ibd/);
+const Redefines = keyword('Redefines', /redefines/);
 const Specializes = createToken({ name: 'Specializes', pattern: /:>/ });
 const DoubleColon = createToken({ name: 'DoubleColon', pattern: /::/ });
 const DotDot = createToken({ name: 'DotDot', pattern: /\.\./ });
@@ -107,6 +109,7 @@ const allTokens = [
   Title,
   Bdd,
   Ibd,
+  Redefines,
   Specializes,
   DoubleColon,
   DotDot,
@@ -202,7 +205,16 @@ class SysmlCstParser extends CstParser {
       this.OPTION(() => this.SUBRULE(multiplicity));
       this.CONSUME(Colon);
       this.SUBRULE(typeRef);
-      this.CONSUME(Semi);
+      this.OR([
+        { ALT: () => this.CONSUME(Semi) },
+        {
+          ALT: () => {
+            this.CONSUME(LBrace);
+            this.MANY(() => this.SUBRULE(this.partMember));
+            this.CONSUME(RBrace);
+          },
+        },
+      ]);
     });
 
     const portUsage = this.RULE('portUsage', () => {
@@ -222,16 +234,37 @@ class SysmlCstParser extends CstParser {
       this.OPTION(() => this.SUBRULE(multiplicity));
       this.OPTION2(() => this.SUBRULE(typedOrSubset));
       this.OPTION3(() => {
+        this.CONSUME(Redefines);
+        this.CONSUME2(Identifier);
+      });
+      this.OPTION4(() => {
         this.CONSUME(Equals);
         this.OR([
           { ALT: () => this.CONSUME(NumberLiteral) },
-          { ALT: () => this.CONSUME2(Identifier) },
+          { ALT: () => this.CONSUME3(Identifier) },
         ]);
+        this.OPTION5(() => {
+          this.CONSUME(LBracket);
+          this.CONSUME4(Identifier);
+          this.CONSUME(RBracket);
+        });
       });
       this.CONSUME(Semi);
     });
 
     const connectStmt = this.RULE('connectStmt', () => {
+      this.CONSUME(Connect);
+      this.SUBRULE(featurePath);
+      this.CONSUME(To);
+      this.SUBRULE2(featurePath);
+      this.CONSUME(Semi);
+    });
+
+    const interfaceUsage = this.RULE('interfaceUsage', () => {
+      this.CONSUME(Interface);
+      this.CONSUME(Identifier);
+      this.CONSUME(Colon);
+      this.SUBRULE(qualifiedName);
       this.CONSUME(Connect);
       this.SUBRULE(featurePath);
       this.CONSUME(To);
@@ -285,7 +318,7 @@ class SysmlCstParser extends CstParser {
       this.CONSUME(Semi);
     });
 
-    const partMember = this.RULE('partMember', () => {
+    this.partMember = this.RULE('partMember', () => {
       this.OR([
         { ALT: () => this.SUBRULE(docStmt) },
         { ALT: () => this.CONSUME(BlockComment) },
@@ -293,6 +326,7 @@ class SysmlCstParser extends CstParser {
         { ALT: () => this.SUBRULE(portUsage) },
         { ALT: () => this.SUBRULE(attributeUsage) },
         { ALT: () => this.SUBRULE(connectStmt) },
+        { ALT: () => this.SUBRULE(interfaceUsage) },
       ]);
     });
 
@@ -325,7 +359,7 @@ class SysmlCstParser extends CstParser {
         {
           ALT: () => {
             this.CONSUME(LBrace);
-            this.MANY(() => this.SUBRULE(partMember));
+            this.MANY(() => this.SUBRULE(this.partMember));
             this.CONSUME(RBrace);
           },
         },
@@ -386,6 +420,7 @@ class SysmlCstParser extends CstParser {
         { ALT: () => this.SUBRULE(portUsage) },
         { ALT: () => this.SUBRULE(attributeUsage) },
         { ALT: () => this.SUBRULE(connectStmt) },
+        { ALT: () => this.SUBRULE(interfaceUsage) },
       ]);
     });
 
@@ -429,6 +464,7 @@ class SysmlCstParser extends CstParser {
   }
 
   private packageDecl!: (idx?: number) => CstNode;
+  private partMember!: (idx?: number) => CstNode;
 }
 
 const sysmlCstParser = new SysmlCstParser();
@@ -550,6 +586,18 @@ function applyOwner<T extends { owner?: string; multiplicity?: string }>(
   return feature;
 }
 
+function connectionFrom(node: CstNode): SysmlConnection {
+  const paths = childNodes(node, 'featurePath');
+  const typeNode = childNodes(node, 'qualifiedName')[0];
+  const name = childTokens(node, 'Identifier')[0]?.image;
+  return {
+    source: paths[0] ? featurePathOf(paths[0]) : '',
+    target: paths[1] ? featurePathOf(paths[1]) : '',
+    ...(name ? { name } : {}),
+    ...(typeNode ? { interfaceDef: qualifiedNameOf(typeNode) } : {}),
+  };
+}
+
 function partUsageFrom(node: CstNode, owner: string | undefined): SysmlPartUsage {
   const type = parseTypeRef(childNodes(node, 'typeRef')[0] ?? node);
   const usage: SysmlPartUsage = {
@@ -557,6 +605,43 @@ function partUsageFrom(node: CstNode, owner: string | undefined): SysmlPartUsage
     name: childTokens(node, 'Identifier')[0]?.image ?? '',
     typeName: type.typeName,
   };
+  const children: SysmlPartUsage[] = [];
+  const attributes: SysmlAttributeUsage[] = [];
+  const ports: SysmlPortUsage[] = [];
+  const connections: SysmlConnection[] = [];
+  for (const member of childNodes(node, 'partMember')) {
+    const nested = childNodes(member, 'partUsage')[0];
+    if (nested) {
+      children.push(partUsageFrom(nested, usage.name));
+      continue;
+    }
+    const port = childNodes(member, 'portUsage')[0];
+    if (port) {
+      ports.push(portUsageFrom(port, usage.name));
+      continue;
+    }
+    const attribute = childNodes(member, 'attributeUsage')[0];
+    if (attribute) {
+      attributes.push(attributeUsageFrom(attribute, usage.name));
+      continue;
+    }
+    const connection = childNodes(member, 'connectStmt')[0] ?? childNodes(member, 'interfaceUsage')[0];
+    if (connection) {
+      connections.push(connectionFrom(connection));
+    }
+  }
+  if (children.length > 0) {
+    usage.children = children;
+  }
+  if (attributes.length > 0) {
+    usage.attributes = attributes;
+  }
+  if (ports.length > 0) {
+    usage.ports = ports;
+  }
+  if (connections.length > 0) {
+    usage.connections = connections;
+  }
   return applyOwner(usage, owner, type.multiplicity ?? multiplicityOf(childNodes(node, 'multiplicity')[0]));
 }
 
@@ -580,7 +665,15 @@ function attributeUsageFrom(node: CstNode, owner: string | undefined): SysmlAttr
     multiplicityOf(childNodes(node, 'multiplicity')[0]),
   );
   const identifiers = childTokens(node, 'Identifier');
-  const value = childTokens(node, 'NumberLiteral')[0]?.image ?? identifiers[1]?.image;
+  const redefines = childTokens(node, 'Redefines').length > 0;
+  let cursor = 1;
+  const redefined = redefines ? identifiers[cursor++]?.image : undefined;
+  const number = childTokens(node, 'NumberLiteral')[0]?.image;
+  const value = number ?? identifiers[cursor]?.image;
+  if (!number && value) {
+    cursor += 1;
+  }
+  const unit = childTokens(node, 'LBracket').length > 0 ? identifiers[cursor]?.image : undefined;
   const usage: SysmlAttributeUsage = {
     kind: 'attribute',
     name: identifiers[0]?.image ?? '',
@@ -591,8 +684,14 @@ function attributeUsageFrom(node: CstNode, owner: string | undefined): SysmlAttr
   if (typed.subsets) {
     usage.subsets = typed.subsets;
   }
+  if (redefined) {
+    usage.redefines = redefined;
+  }
   if (value) {
     usage.value = value;
+  }
+  if (unit) {
+    usage.unit = unit;
   }
   return applyOwner(usage, owner, typed.multiplicity);
 }
@@ -642,13 +741,9 @@ function collectPartMembers(node: CstNode, db: SysmlDB, owner: string): void {
       db.addUsage(attributeUsageFrom(attribute, owner));
       continue;
     }
-    const connection = childNodes(member, 'connectStmt')[0];
+    const connection = childNodes(member, 'connectStmt')[0] ?? childNodes(member, 'interfaceUsage')[0];
     if (connection) {
-      const paths = childNodes(connection, 'featurePath');
-      db.addConnection({
-        source: paths[0] ? featurePathOf(paths[0]) : '',
-        target: paths[1] ? featurePathOf(paths[1]) : '',
-      });
+      db.addConnection(connectionFrom(connection));
     }
   }
 }
@@ -755,7 +850,9 @@ function collectPackage(node: CstNode, db: SysmlDB, parent: string | undefined):
     }
     const part = childNodes(member, 'partUsage')[0];
     if (part) {
-      db.addUsage(partUsageFrom(part, undefined));
+      const usage = partUsageFrom(part, undefined);
+      usage.packageName = name;
+      db.addUsage(usage);
       continue;
     }
     const port = childNodes(member, 'portUsage')[0];
@@ -768,13 +865,9 @@ function collectPackage(node: CstNode, db: SysmlDB, parent: string | undefined):
       db.addUsage(attributeUsageFrom(attribute, undefined));
       continue;
     }
-    const connection = childNodes(member, 'connectStmt')[0];
+    const connection = childNodes(member, 'connectStmt')[0] ?? childNodes(member, 'interfaceUsage')[0];
     if (connection) {
-      const paths = childNodes(connection, 'featurePath');
-      db.addConnection({
-        source: paths[0] ? featurePathOf(paths[0]) : '',
-        target: paths[1] ? featurePathOf(paths[1]) : '',
-      });
+      db.addConnection(connectionFrom(connection));
     }
   }
   db.addPackage({
@@ -838,13 +931,9 @@ function collectStatement(node: CstNode, db: SysmlDB, packageName: string | unde
     db.addUsage(attributeUsageFrom(attribute, undefined));
     return;
   }
-  const connection = childNodes(packaged, 'connectStmt')[0];
+  const connection = childNodes(packaged, 'connectStmt')[0] ?? childNodes(packaged, 'interfaceUsage')[0];
   if (connection) {
-    const paths = childNodes(connection, 'featurePath');
-    db.addConnection({
-      source: paths[0] ? featurePathOf(paths[0]) : '',
-      target: paths[1] ? featurePathOf(paths[1]) : '',
-    });
+    db.addConnection(connectionFrom(connection));
   }
 }
 
@@ -874,6 +963,7 @@ export function parseSysml(text: string, db: SysmlDB): void {
   }
 
   collectDiagram(cst, db);
+  db.finalize();
 }
 
 /**

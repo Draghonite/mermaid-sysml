@@ -46,6 +46,14 @@ interface BoxModel {
   ports: SysmlPortUsage[];
   /** Flow direction for port-def squares, keyed by feature name. */
   flowDirections: Record<string, SysmlFlowFeature['direction']>;
+  headerHeight: number;
+  eastPad: number;
+  /** Underlined `name : Type` header used by internal block diagrams. */
+  usage: boolean;
+  /** Compound usage whose frame size comes from the ELK layout. */
+  compound: boolean;
+  typeName?: string;
+  multiplicity?: string;
 }
 
 interface LayoutEdge {
@@ -165,7 +173,11 @@ function boxFrom(
     width: visualWidth + westPad + eastPad,
     visualWidth,
     westPad,
+    eastPad,
     height: Math.max(HEADER_HEIGHT + body, portHeight),
+    headerHeight: HEADER_HEIGHT,
+    usage: false,
+    compound: false,
     compartments: compartments.filter((compartment) => compartment.lines.length > 0),
     ports,
     flowDirections: {},
@@ -247,6 +259,133 @@ function buildBoxes(
     );
   }
   return boxes;
+}
+
+const USAGE_HEADER_HEIGHT = HEADER_PAD + NAME_SIZE + HEADER_PAD;
+
+function attributeLine(attribute: SysmlAttributeUsage): string {
+  const type = attribute.subsets ? ` :> ${attribute.subsets}` : attribute.typeName ? ` : ${attribute.typeName}` : '';
+  const redefines = attribute.redefines ? ` redefines ${attribute.redefines}` : '';
+  const value = attribute.value ? ` = ${attribute.value}` : '';
+  const unit = attribute.unit ? ` [${attribute.unit}]` : '';
+  return `${attribute.name}${type}${redefines}${value}${unit}`;
+}
+
+function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
+  const title = `${usage.name} : ${usage.typeName}${usage.multiplicity ? ` [${usage.multiplicity}]` : ''}`;
+  const attributeLines = (usage.attributes ?? []).map(attributeLine);
+  const compartments = attributeLines.length > 0 ? [{ caption: 'attributes', lines: attributeLines }] : [];
+  const ports = usage.ports ?? [];
+  let westPad = 0;
+  let eastPad = 0;
+  ports.forEach((port, index) => {
+    const span = labelWidth(portLabel(port)) + PORT_SIZE;
+    if (index % 2 === 0) {
+      eastPad = Math.max(eastPad, span);
+    } else {
+      westPad = Math.max(westPad, span);
+    }
+  });
+  const lines = [title, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
+  const visualWidth = Math.max(168, ...lines.map(textWidth));
+  const body = compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0);
+  const compound = (usage.children?.length ?? 0) > 0;
+  const portHeight = ports.length <= 2 ? USAGE_HEADER_HEIGHT : 16 + ports.length * (PORT_SIZE + 10);
+  return {
+    id,
+    kind: 'part',
+    name: usage.name,
+    typeName: usage.typeName,
+    ...(usage.multiplicity ? { multiplicity: usage.multiplicity } : {}),
+    ...(usage.packageName ? { packageName: usage.packageName } : {}),
+    usage: true,
+    compound,
+    headerHeight: USAGE_HEADER_HEIGHT,
+    width: visualWidth + westPad + eastPad,
+    visualWidth,
+    westPad,
+    eastPad,
+    height: Math.max(USAGE_HEADER_HEIGHT + body, portHeight),
+    compartments,
+    ports,
+    flowDirections: {},
+  };
+}
+
+function nestedPortId(usage: SysmlPartUsage, path: string, id: string): string | undefined {
+  const segments = path.split('.');
+  if (segments.length < 2) {
+    return undefined;
+  }
+  let current = usage;
+  let currentId = id;
+  for (const segment of segments.slice(0, -1)) {
+    const next = current.children?.find((child) => child.name === segment);
+    if (!next) {
+      return undefined;
+    }
+    current = next;
+    currentId = `${currentId}/${segment}`;
+  }
+  const portName = segments[segments.length - 1] ?? '';
+  if (!current.ports?.some((port) => port.name === portName)) {
+    return undefined;
+  }
+  return portElementId(currentId, portName);
+}
+
+function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: BoxModel[], edges: LayoutEdge[]): ElkNode {
+  const id = parentId ? `${parentId}/${usage.name}` : usage.name;
+  const box = usageBox(usage, id);
+  boxes.push(box);
+  const children = (usage.children ?? []).map((child) => usageNode(child, id, boxes, edges));
+  const owned: LayoutEdge[] = [];
+  (usage.connections ?? []).forEach((connection, index) => {
+    const source = nestedPortId(usage, connection.source, id);
+    const target = nestedPortId(usage, connection.target, id);
+    if (!source || !target) {
+      return;
+    }
+    const label = connection.interfaceDef ? `: ${connection.interfaceDef}` : connection.name;
+    const edge: LayoutEdge = {
+      id: `${id}.wire.${index}`,
+      kind: 'connect',
+      sources: [source],
+      targets: [target],
+      ...(label ? { label } : {}),
+    };
+    owned.push(edge);
+    edges.push(edge);
+  });
+  const padTop =
+    box.headerHeight + box.compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0) + 12;
+  const node: ElkNode = {
+    id,
+    layoutOptions: {
+      'elk.algorithm': 'layered',
+      'elk.direction': 'DOWN',
+      'elk.edgeRouting': 'ORTHOGONAL',
+      'elk.portConstraints': 'FIXED_SIDE',
+      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+      'elk.padding': `[top=${padTop},left=${box.westPad + 20},bottom=18,right=${box.eastPad + 20}]`,
+      'elk.spacing.nodeNode': '40',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '56',
+      'elk.spacing.edgeNode': '24',
+    },
+    ports: box.ports.map((port, index) => ({
+      id: portElementId(id, port.name),
+      width: PORT_SIZE,
+      height: PORT_SIZE,
+      layoutOptions: { 'elk.port.side': index % 2 === 0 ? 'EAST' : 'WEST' },
+    })),
+    ...(children.length > 0 ? { children } : {}),
+    ...(owned.length > 0 ? { edges: owned.map(elkEdge) } : {}),
+  };
+  if (!box.compound) {
+    node.width = box.width;
+    node.height = box.height;
+  }
+  return node;
 }
 
 function portElementId(owner: string, name: string): string {
@@ -428,6 +567,12 @@ function collectLayout(
   const box = boxes.get(node.id);
   if (box) {
     placed.nodes.push({ box, elk: { ...node, x, y }, x, y });
+    for (const edge of node.edges ?? []) {
+      placed.edges.push({ edge: edge as ElkExtendedEdge, ox: x, oy: y });
+    }
+    for (const child of node.children ?? []) {
+      collectLayout(child, x, y, boxes, packages, placed);
+    }
   }
 }
 
@@ -515,8 +660,9 @@ function visualPortPoint(node: ElkNode, box: BoxModel, port: ElkPort): ElkPoint 
   const index = box.ports.findIndex((candidate) => portElementId(box.id, candidate.name) === port.id);
   const side = index % 2 === 0 ? 'e' : 'w';
   const y = (node.y ?? 0) + (port.y ?? 0) + (port.height ?? PORT_SIZE) / 2;
-  const x = side === 'e' ? (node.x ?? 0) + box.westPad + box.visualWidth : (node.x ?? 0) + box.westPad;
-  return { x, y };
+  const left = (node.x ?? 0) + (box.compound ? 0 : box.westPad);
+  const right = left + (box.compound ? (node.width ?? box.visualWidth) : box.visualWidth);
+  return { x: side === 'e' ? right : left, y };
 }
 
 function containsPoint(node: ElkNode, point: ElkPoint): boolean {
@@ -585,43 +731,66 @@ export const renderer: DiagramRenderer = {
 
     const usages = db.getUsages();
     const notation = sysmlNotation();
-    const boxes = buildBoxes(
-      notation,
-      db.getPartDefs(),
-      db.getPortDefs(),
-      db.getInterfaceDefs(),
-      usages.filter((usage): usage is SysmlPartUsage => usage.kind === 'part'),
-      usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
-      usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
-    );
-    const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
-    const edges = layoutEdges(db.getRelationships(), boxes, ports, db.getInterfaceDefs(), (reference) =>
-      db.resolvePortDef(reference),
-    );
+    const rootUsages = db.getViewKind() === 'ibd' ? db.getRootPartUsages() : [];
     const packages = db.getPackages();
     const title = db.getDiagramTitle();
-    const loose = boxes.filter((box) => !box.packageName);
-    const looseIds = new Set(loose.map((box) => box.id));
-    const graph: ElkNode = {
-      id: 'sysml-bdd',
-      layoutOptions: {
-        'elk.algorithm': 'layered',
-        'elk.direction': 'DOWN',
-        'elk.edgeRouting': 'ORTHOGONAL',
-        'elk.spacing.nodeNode': '48',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '72',
-        'elk.spacing.edgeNode': '28',
-        'elk.spacing.edgeEdge': '20',
-        'elk.padding': '[top=12,left=16,bottom=12,right=16]',
-      },
-      children: [
-        ...packages.filter((pkg) => !pkg.parent).map((pkg) => packageNode(pkg, boxes, edges, packages)),
-        ...loose.map(defNode),
-      ],
-      edges: edges
-        .filter((edge) => edge.sources.every((source) => looseIds.has(source)) && edge.targets.every((target) => looseIds.has(target)))
-        .map(elkEdge),
-    };
+    let boxes: BoxModel[];
+    let edges: LayoutEdge[];
+    let graph: ElkNode;
+    if (rootUsages.length > 0) {
+      boxes = [];
+      edges = [];
+      graph = {
+        id: 'sysml-ibd',
+        layoutOptions: {
+          'elk.algorithm': 'layered',
+          'elk.direction': 'DOWN',
+          'elk.edgeRouting': 'ORTHOGONAL',
+          'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+          'elk.spacing.nodeNode': '48',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '64',
+          'elk.spacing.edgeNode': '24',
+          'elk.padding': '[top=12,left=16,bottom=12,right=16]',
+        },
+        children: rootUsages.map((usage) => usageNode(usage, undefined, boxes, edges)),
+      };
+    } else {
+      boxes = buildBoxes(
+        notation,
+        db.getPartDefs(),
+        db.getPortDefs(),
+        db.getInterfaceDefs(),
+        usages.filter((usage): usage is SysmlPartUsage => usage.kind === 'part'),
+        usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
+        usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
+      );
+      const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
+      edges = layoutEdges(db.getRelationships(), boxes, ports, db.getInterfaceDefs(), (reference) =>
+        db.resolvePortDef(reference),
+      );
+      const loose = boxes.filter((box) => !box.packageName);
+      const looseIds = new Set(loose.map((box) => box.id));
+      graph = {
+        id: 'sysml-bdd',
+        layoutOptions: {
+          'elk.algorithm': 'layered',
+          'elk.direction': 'DOWN',
+          'elk.edgeRouting': 'ORTHOGONAL',
+          'elk.spacing.nodeNode': '48',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '72',
+          'elk.spacing.edgeNode': '28',
+          'elk.spacing.edgeEdge': '20',
+          'elk.padding': '[top=12,left=16,bottom=12,right=16]',
+        },
+        children: [
+          ...packages.filter((pkg) => !pkg.parent).map((pkg) => packageNode(pkg, boxes, edges, packages)),
+          ...loose.map(defNode),
+        ],
+        edges: edges
+          .filter((edge) => edge.sources.every((source) => looseIds.has(source)) && edge.targets.every((target) => looseIds.has(target)))
+          .map(elkEdge),
+      };
+    }
 
     const elk = new Elk();
     const laidOut = await elk.layout(graph);
@@ -642,6 +811,10 @@ export const renderer: DiagramRenderer = {
     const portAnchors = new Map<string, ElkPoint>();
     const portNodes = new Map<string, ElkNode>();
     for (const placedNode of placed.nodes) {
+      if (placedNode.box.compound) {
+        placedNode.box.westPad = 0;
+        placedNode.box.visualWidth = placedNode.elk.width ?? placedNode.box.visualWidth;
+      }
       for (const port of placedNode.elk.ports ?? []) {
         portAnchors.set(port.id, visualPortPoint(placedNode.elk, placedNode.box, port));
         portNodes.set(port.id, placedNode.elk);
@@ -716,9 +889,10 @@ export const renderer: DiagramRenderer = {
     heading.append('tspan').text(headerRest);
     const canvas = root.append('g').attr('transform', `translate(${contentX},${contentY})`);
     const nodeById = new Map(placed.nodes.map((placedNode) => [placedNode.box.id, placedNode]));
-    const edgeLayer = canvas.append('g').attr('class', 'sysml-edges');
     const nodeLayer = canvas.append('g').attr('class', 'sysml-nodes');
+    const edgeLayer = canvas.append('g').attr('class', 'sysml-edges');
     const markerLayer = canvas.append('g').attr('class', 'sysml-markers');
+    const portLayer = canvas.append('g').attr('class', 'sysml-ports');
 
     for (const placedEdge of placed.edges) {
       const laidEdge = placedEdge.edge;
@@ -824,8 +998,8 @@ export const renderer: DiagramRenderer = {
       const nodeHeight = node.height ?? box.height;
       const block = nodeLayer.append('g').attr('class', 'sysml-block').attr('transform', `translate(${x},${y})`);
       const body = block.append('g');
-      const visualX = box.westPad;
-      const visualWidth = box.visualWidth;
+      const visualX = box.compound ? 0 : box.westPad;
+      const visualWidth = box.compound ? (node.width ?? box.visualWidth) : box.visualWidth;
       body
         .append('rect')
         .attr('class', 'sysml-block-frame')
@@ -834,24 +1008,34 @@ export const renderer: DiagramRenderer = {
         .attr('height', nodeHeight)
         .attr('rx', 0);
       const centerX = visualX + visualWidth / 2;
-      const blockTitle = box.specializes ? `${box.name} :> ${box.specializes}` : box.name;
-      appendClassifierHeader(body, centerX, guillemet(keywordOf(box.kind, notation)), blockTitle, false);
+      const blockTitle = box.usage
+        ? `${box.name}${box.typeName ? ` : ${box.typeName}` : ''}${box.multiplicity ? ` [${box.multiplicity}]` : ''}`
+        : box.specializes
+          ? `${box.name} :> ${box.specializes}`
+          : box.name;
+      appendClassifierHeader(
+        body,
+        centerX,
+        box.usage ? undefined : guillemet(keywordOf(box.kind, notation)),
+        blockTitle,
+        box.usage,
+      );
       if (box.compartments.length > 0) {
         body
           .append('line')
           .attr('class', 'sysml-compartment-divider')
           .attr('x1', visualX)
           .attr('x2', visualX + visualWidth)
-          .attr('y1', HEADER_HEIGHT)
-          .attr('y2', HEADER_HEIGHT);
+          .attr('y1', box.headerHeight)
+          .attr('y2', box.headerHeight);
       }
 
-      let cursor = HEADER_HEIGHT;
+      let cursor = box.headerHeight;
       const drawCompartment = (caption: string, lines: string[]): void => {
         if (lines.length === 0) {
           return;
         }
-        if (cursor !== HEADER_HEIGHT) {
+        if (cursor !== box.headerHeight) {
           body
             .append('line')
             .attr('class', 'sysml-compartment-divider')
@@ -884,6 +1068,7 @@ export const renderer: DiagramRenderer = {
       if (box.kind !== 'part') {
         continue;
       }
+      const portGroup = portLayer.append('g').attr('transform', `translate(${x},${y})`);
       for (const port of node.ports ?? []) {
         const usage = box.ports.find((candidate) => portElementId(box.id, candidate.name) === port.id);
         if (!usage) {
@@ -893,7 +1078,7 @@ export const renderer: DiagramRenderer = {
         const side = index % 2 === 0 ? 'e' : 'w';
         const cy = (port.y ?? 0) + (port.height ?? PORT_SIZE) / 2;
         const cx = side === 'e' ? visualX + visualWidth : visualX;
-        block
+        portGroup
           .append('rect')
           .attr('class', 'sysml-port')
           .attr('x', cx - PORT_SIZE / 2)
@@ -902,9 +1087,9 @@ export const renderer: DiagramRenderer = {
           .attr('height', PORT_SIZE);
         const direction = boundaryDirection(db, usage);
         if (direction) {
-          block.append('path').attr('class', 'sysml-port-arrow').attr('d', directionGlyph(cx, cy, direction, side));
+          portGroup.append('path').attr('class', 'sysml-port-arrow').attr('d', directionGlyph(cx, cy, direction, side));
         }
-        block
+        portGroup
           .append('text')
           .attr('class', 'sysml-port-label')
           .attr('x', side === 'e' ? cx + PORT_SIZE / 2 + 4 : cx - PORT_SIZE / 2 - 4)
