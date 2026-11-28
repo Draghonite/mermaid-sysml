@@ -2,14 +2,30 @@ import mermaid from 'mermaid';
 import { sysmlDiagram } from '../src/index.js';
 
 const sample = `sysml-beta
-title Vehicle Assembly
-part def Vehicle {
-  part engine : Engine;
-  port fuelCmd;
-}
-part def Engine {
-  port torque;
-}
+    title Vehicle Assembly
+    port def FuelCmd;
+    port def Torque;
+
+    part def Vehicle {
+        attribute mass : Real = 1400;
+        part engine : Engine[1];
+        part wheels : Wheel[4];
+        port fuelCmd : FuelCmd;
+        port fuelReturn : ~FuelCmd;
+    }
+
+    part def Engine {
+        attribute displacement : Real[1];
+        port torque : Torque;
+    }
+
+    part def Wheel {
+        port axle;
+    }
+
+    part def SportsCar :> Vehicle;
+
+    connect fuelCmd to torque;
 `;
 
 const registered = new Set(mermaid.getRegisteredDiagramsMetadata?.().map((entry) => entry.id) ?? []);

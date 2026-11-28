@@ -63,10 +63,46 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-weight: 600;
       fill: ${text};
     }
+    .sysml-compartment-label {
+      font-family: ${fontFamily};
+      font-size: 11px;
+      font-style: italic;
+      fill: ${text};
+    }
     .sysml-item {
       font-family: ${fontFamily};
       font-size: 14px;
       fill: ${text};
+    }
+    .sysml-port {
+      fill: ${header};
+      stroke: ${border};
+      stroke-width: 1.5;
+    }
+    .sysml-port-label {
+      font-family: ${fontFamily};
+      font-size: 12px;
+      fill: ${text};
+    }
+    .sysml-edge {
+      fill: none;
+      stroke: ${border};
+      stroke-width: 1.5;
+    }
+    .sysml-edge-label {
+      font-family: ${fontFamily};
+      font-size: 12px;
+      fill: ${text};
+    }
+    .sysml-composition-diamond {
+      fill: ${text};
+      stroke: ${border};
+      stroke-width: 1;
+    }
+    .sysml-specialization-triangle {
+      fill: ${pick(theme.background, pick(theme.mainBkg, body))};
+      stroke: ${border};
+      stroke-width: 1.5;
     }
   `;
 }

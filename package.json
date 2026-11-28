@@ -24,7 +24,8 @@
   },
   "dependencies": {
     "chevrotain": "^11.0.3",
-    "d3": "^7.9.0"
+    "d3": "^7.9.0",
+    "elkjs": "^0.10.2"
   },
   "devDependencies": {
     "mermaid": "^11.0.0",
