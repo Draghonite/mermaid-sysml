@@ -63,6 +63,8 @@ const Flow = keyword('Flow', /flow/);
 const Doc = keyword('Doc', /doc/);
 const To = keyword('To', /to/);
 const Title = keyword('Title', /title/);
+const Bdd = keyword('Bdd', /bdd/);
+const Ibd = keyword('Ibd', /ibd/);
 const Specializes = createToken({ name: 'Specializes', pattern: /:>/ });
 const DoubleColon = createToken({ name: 'DoubleColon', pattern: /::/ });
 const DotDot = createToken({ name: 'DotDot', pattern: /\.\./ });
@@ -103,6 +105,8 @@ const allTokens = [
   Doc,
   To,
   Title,
+  Bdd,
+  Ibd,
   Specializes,
   DoubleColon,
   DotDot,
@@ -411,6 +415,12 @@ class SysmlCstParser extends CstParser {
           { ALT: () => this.CONSUME(SysmlBeta) },
           { ALT: () => this.CONSUME(Sysml) },
         ]);
+        this.OPTION2(() => {
+          this.OR2([
+            { ALT: () => this.CONSUME(Bdd) },
+            { ALT: () => this.CONSUME(Ibd) },
+          ]);
+        });
       });
       this.MANY(() => this.SUBRULE(statement));
     });
@@ -839,6 +849,7 @@ function collectStatement(node: CstNode, db: SysmlDB, packageName: string | unde
 }
 
 function collectDiagram(node: CstNode, db: SysmlDB): void {
+  db.setViewKind(childTokens(node, 'Ibd').length > 0 ? 'ibd' : 'bdd');
   for (const statement of childNodes(node, 'statement')) {
     collectStatement(statement, db, undefined);
   }

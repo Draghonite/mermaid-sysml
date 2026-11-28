@@ -2,6 +2,7 @@ import { select, type Selection } from 'd3';
 import type { ElkEdgeSection, ElkExtendedEdge, ElkNode, ElkPoint, ElkPort } from 'elkjs';
 import Elk from 'elkjs/lib/elk.bundled.js';
 import type { DiagramRenderer } from 'mermaid/dist/diagram-api/types.js';
+import { sysmlNotation, type SysmlNotation } from './sysmlConfig.js';
 import {
   SysmlDB,
   type SysmlAttributeUsage,
@@ -23,7 +24,7 @@ const GUILLEMET_OPEN = '\u00AB';
 const GUILLEMET_CLOSE = '\u00BB';
 const ROW_HEIGHT = 18;
 const COMPARTMENT_PAD = 8;
-const PORT_SIZE = 16;
+const PORT_SIZE = 12;
 const MARKER_SIZE = 14;
 
 interface BoxCompartment {
@@ -72,6 +73,18 @@ function flowLine(flow: SysmlFlowFeature): string {
   return `${flow.direction} ${featureText(flow.name, flow.typeName, undefined, flow.subsets)}`;
 }
 
+function boundaryDirection(db: SysmlDB, port: SysmlPortUsage): SysmlFlowFeature['direction'] | undefined {
+  if (!port.typeName) {
+    return undefined;
+  }
+  const definition = db.resolvePortDef(port.typeName.replace(/^~/, ''));
+  const first = definition?.flows[0]?.direction;
+  if (!definition || !first) {
+    return undefined;
+  }
+  return definition.flows.every((flow) => flow.direction === first) ? first : 'inout';
+}
+
 function portLabel(port: SysmlPortUsage): string {
   const mult = port.multiplicity ? ` [${port.multiplicity}]` : '';
   if (!port.typeName) {
@@ -89,7 +102,16 @@ function labelWidth(text: string): number {
   return Math.ceil(text.length * 6.8) + 8;
 }
 
-function keywordOf(kind: BoxModel['kind']): string {
+function keywordOf(kind: BoxModel['kind'], notation: SysmlNotation): string {
+  if (notation === 'cameo') {
+    if (kind === 'port') {
+      return 'flowSpecification';
+    }
+    if (kind === 'interface') {
+      return 'interface';
+    }
+    return 'block';
+  }
   if (kind === 'port') {
     return 'port def';
   }
@@ -117,10 +139,10 @@ function boxFrom(
   packageName: string | undefined,
   compartments: BoxCompartment[],
   ports: SysmlPortUsage[],
-  flowDirections: Record<string, SysmlFlowFeature['direction']> = {},
+  notation: SysmlNotation,
 ): BoxModel {
   const nameLine = specializes ? `${name} :> ${specializes}` : name;
-  const lines = [guillemet(keywordOf(kind)), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
+  const lines = [guillemet(keywordOf(kind, notation)), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
   let westPad = 0;
   let eastPad = 0;
   ports.forEach((port, index) => {
@@ -146,11 +168,12 @@ function boxFrom(
     height: Math.max(HEADER_HEIGHT + body, portHeight),
     compartments: compartments.filter((compartment) => compartment.lines.length > 0),
     ports,
-    flowDirections,
+    flowDirections: {},
   };
 }
 
 function buildBoxes(
+  notation: SysmlNotation,
   partDefs: SysmlPartDef[],
   portDefs: SysmlPortDef[],
   interfaceDefs: SysmlInterfaceDef[],
@@ -186,6 +209,7 @@ function buildBoxes(
           },
         ],
         owned(portUsages),
+        notation,
       ),
     );
   }
@@ -197,13 +221,8 @@ function buildBoxes(
         definition.specializes,
         definition.packageName,
         [{ caption: 'flows', lines: definition.flows.map(flowLine) }],
-        definition.flows.map((flow) => ({
-          kind: 'port' as const,
-          name: flow.name,
-          conjugate: false,
-          ...(flow.subsets || flow.typeName ? { typeName: flow.subsets ?? flow.typeName } : {}),
-        })),
-        Object.fromEntries(definition.flows.map((flow) => [flow.name, flow.direction])),
+        [],
+        notation,
       ),
     );
   }
@@ -223,6 +242,7 @@ function buildBoxes(
           },
         ],
         [],
+        notation,
       ),
     );
   }
@@ -336,8 +356,7 @@ function packageNode(pkg: SysmlPackage, boxes: BoxModel[], edges: LayoutEdge[], 
     ...packages.filter((child) => child.parent === pkg.name).map((child) => packageNode(child, boxes, edges, packages)),
   ];
   const ids = new Set(children.map((child) => child.id));
-  const docLines = pkg.doc ? pkg.doc.split('\n').length : 0;
-  const topPad = HEADER_HEIGHT + 14 + docLines * 16;
+  const topPad = 24;
   return {
     id: `pkg:${pkg.name}`,
     layoutOptions: {
@@ -565,7 +584,9 @@ export const renderer: DiagramRenderer = {
     host.querySelectorAll(':scope > g').forEach((node) => node.remove());
 
     const usages = db.getUsages();
+    const notation = sysmlNotation();
     const boxes = buildBoxes(
+      notation,
       db.getPartDefs(),
       db.getPortDefs(),
       db.getInterfaceDefs(),
@@ -579,7 +600,6 @@ export const renderer: DiagramRenderer = {
     );
     const packages = db.getPackages();
     const title = db.getDiagramTitle();
-    const titleHeight = title ? 36 : 0;
     const loose = boxes.filter((box) => !box.packageName);
     const looseIds = new Set(loose.map((box) => box.id));
     const graph: ElkNode = {
@@ -641,60 +661,60 @@ export const renderer: DiagramRenderer = {
     width = Math.max(width + 24, 80);
     height = Math.max(height + 16, 40);
 
+    const rootPackage = packages.find((pkg) => !pkg.parent) ?? packages[0];
+    const summary = title || rootPackage?.doc?.split('\n')[0] || '';
+    const viewKind = db.getViewKind();
+    const headerRest = `${rootPackage ? ` [package] ${rootPackage.name}` : ''}${summary ? ` [${summary}]` : ''}`;
+    const cut = 16;
+    const tabHeight = 28;
+    const tabWidth = Math.max(180, labelWidth(`${viewKind}${headerRest}`) + 28 + cut);
+    const contentX = 20;
+    const contentY = tabHeight + 16;
+    const frameWidth = Math.max(width + contentX + 20, tabWidth + 28);
+    const frameHeight = height + contentY + 20;
+    const markerId = `${id}-sysml-end`;
+    svg
+      .append('defs')
+      .append('marker')
+      .attr('id', markerId)
+      .attr('viewBox', '0 0 10 10')
+      .attr('refX', 10)
+      .attr('refY', 5)
+      .attr('markerWidth', 9)
+      .attr('markerHeight', 9)
+      .attr('orient', 'auto')
+      .attr('markerUnits', 'userSpaceOnUse')
+      .append('path')
+      .attr('class', 'sysml-arrowhead')
+      .attr('d', 'M0,0 L10,5 L0,10 Z');
+
     const root = svg.append('g').attr('class', 'sysml-root');
-    if (title) {
-      root.append('text').attr('class', 'sysml-diagram-title').attr('x', 16).attr('y', 24).text(title);
-      svg.attr('aria-label', title);
+    if (summary) {
+      svg.attr('aria-label', `${viewKind} ${summary}`);
     }
     svg.attr('role', 'img');
-    const canvas = root.append('g').attr('transform', `translate(0,${titleHeight})`);
-    const packageLayer = canvas.append('g').attr('class', 'sysml-packages');
-    for (const pkg of placed.packages) {
-      const tabWidth = Math.min(
-        Math.max(textWidth(pkg.name), textWidth(guillemet('package')), 120),
-        Math.max(pkg.width, 120),
+    const frame = root.append('g').attr('class', 'sysml-frame');
+    frame
+      .append('rect')
+      .attr('class', 'sysml-diagram-frame')
+      .attr('width', frameWidth)
+      .attr('height', frameHeight)
+      .attr('rx', 0);
+    frame
+      .append('polygon')
+      .attr('class', 'sysml-diagram-header')
+      .attr(
+        'points',
+        `0,0 ${tabWidth},0 ${tabWidth},${tabHeight - cut} ${tabWidth - cut},${tabHeight} 0,${tabHeight}`,
       );
-      const tabHeight = HEADER_HEIGHT;
-      const mid = pkg.x + tabWidth / 2;
-      packageLayer
-        .append('rect')
-        .attr('class', 'sysml-package')
-        .attr('x', pkg.x)
-        .attr('y', pkg.y + tabHeight - 1)
-        .attr('width', pkg.width)
-        .attr('height', Math.max(pkg.height - tabHeight, 8))
-        .attr('rx', 4);
-      packageLayer
-        .append('rect')
-        .attr('class', 'sysml-package-tab')
-        .attr('x', pkg.x)
-        .attr('y', pkg.y)
-        .attr('width', tabWidth)
-        .attr('height', tabHeight)
-        .attr('rx', 4);
-      packageLayer
-        .append('text')
-        .attr('class', 'sysml-package-stereotype')
-        .attr('x', mid)
-        .attr('y', pkg.y + HEADER_PAD + STEREOTYPE_SIZE)
-        .attr('text-anchor', 'middle')
-        .text(guillemet('package'));
-      packageLayer
-        .append('text')
-        .attr('class', 'sysml-package-name')
-        .attr('x', mid)
-        .attr('y', pkg.y + HEADER_PAD + STEREOTYPE_SIZE + 4 + NAME_SIZE)
-        .attr('text-anchor', 'middle')
-        .text(pkg.name);
-      pkg.doc?.split('\n').forEach((line, index) => {
-        packageLayer
-          .append('text')
-          .attr('class', 'sysml-package-doc')
-          .attr('x', pkg.x + 16)
-          .attr('y', pkg.y + tabHeight + 16 + index * 16)
-          .text(line);
-      });
-    }
+    const heading = frame
+      .append('text')
+      .attr('class', 'sysml-diagram-heading')
+      .attr('x', 12)
+      .attr('y', 18);
+    heading.append('tspan').attr('class', 'sysml-diagram-kind').text(viewKind);
+    heading.append('tspan').text(headerRest);
+    const canvas = root.append('g').attr('transform', `translate(${contentX},${contentY})`);
     const nodeById = new Map(placed.nodes.map((placedNode) => [placedNode.box.id, placedNode]));
     const edgeLayer = canvas.append('g').attr('class', 'sysml-edges');
     const nodeLayer = canvas.append('g').attr('class', 'sysml-nodes');
@@ -766,21 +786,24 @@ export const renderer: DiagramRenderer = {
         const tip = points[points.length - 1];
         const prev = points[points.length - 2];
         if (tip && prev) {
-          const neck = moveToward(tip, prev, 16);
-          drawn = [...points.slice(0, -1), neck];
-          markerLayer.append('path').attr('class', 'sysml-open-arrow').attr('d', openArrow(tip, prev, 16));
+          const outside = moveToward(tip, prev, 2);
+          points[points.length - 1] = outside;
+          drawn = points;
           if (meta.role) {
             const { vx, vy } = axis(prev, tip);
             markerLayer
               .append('text')
               .attr('class', 'sysml-edge-label')
-              .attr('x', tip.x + vx * 10 + 6)
-              .attr('y', tip.y + vy * 10 - 4)
+              .attr('x', outside.x + vx * 12 + 4)
+              .attr('y', outside.y + vy * 12 - 6)
               .text(meta.role);
           }
         }
       }
-      edgeLayer.append('path').attr('class', `sysml-edge sysml-edge-${meta.kind}`).attr('d', pathOf(drawn));
+      const edgePath = edgeLayer.append('path').attr('class', `sysml-edge sysml-edge-${meta.kind}`).attr('d', pathOf(drawn));
+      if (meta.kind === 'end') {
+        edgePath.attr('marker-end', `url(#${markerId})`);
+      }
       const label = laidEdge.labels?.[0];
       if (meta.label) {
         const fallback = drawn[Math.floor(drawn.length / 2)] ?? origin;
@@ -801,29 +824,18 @@ export const renderer: DiagramRenderer = {
       const nodeHeight = node.height ?? box.height;
       const block = nodeLayer.append('g').attr('class', 'sysml-block').attr('transform', `translate(${x},${y})`);
       const body = block.append('g');
-      const framed = box.compartments.length > 0;
       const visualX = box.westPad;
       const visualWidth = box.visualWidth;
       body
         .append('rect')
-        .attr('class', framed ? 'sysml-block-frame' : 'sysml-block-frame sysml-block-empty')
+        .attr('class', 'sysml-block-frame')
         .attr('x', visualX)
         .attr('width', visualWidth)
         .attr('height', nodeHeight)
-        .attr('rx', 4);
-      if (framed) {
-        body
-          .append('rect')
-          .attr('class', 'sysml-block-header')
-          .attr('x', visualX + 1.5)
-          .attr('y', 1.5)
-          .attr('width', Math.max(visualWidth - 3, 0))
-          .attr('height', HEADER_HEIGHT - 1.5)
-          .attr('rx', 3);
-      }
+        .attr('rx', 0);
       const centerX = visualX + visualWidth / 2;
-      const title = box.specializes ? `${box.name} :> ${box.specializes}` : box.name;
-      appendClassifierHeader(body, centerX, guillemet(keywordOf(box.kind)), title, false);
+      const blockTitle = box.specializes ? `${box.name} :> ${box.specializes}` : box.name;
+      appendClassifierHeader(body, centerX, guillemet(keywordOf(box.kind, notation)), blockTitle, false);
       if (box.compartments.length > 0) {
         body
           .append('line')
@@ -851,8 +863,9 @@ export const renderer: DiagramRenderer = {
         body
           .append('text')
           .attr('class', 'sysml-compartment-label')
-          .attr('x', visualX + 10)
+          .attr('x', visualX + visualWidth / 2)
           .attr('y', cursor + 13)
+          .attr('text-anchor', 'middle')
           .text(caption);
         lines.forEach((line, index) => {
           body
@@ -868,6 +881,9 @@ export const renderer: DiagramRenderer = {
         drawCompartment(compartment.caption, compartment.lines);
       }
 
+      if (box.kind !== 'part') {
+        continue;
+      }
       for (const port of node.ports ?? []) {
         const usage = box.ports.find((candidate) => portElementId(box.id, candidate.name) === port.id);
         if (!usage) {
@@ -884,7 +900,7 @@ export const renderer: DiagramRenderer = {
           .attr('y', cy - PORT_SIZE / 2)
           .attr('width', PORT_SIZE)
           .attr('height', PORT_SIZE);
-        const direction = box.flowDirections[usage.name];
+        const direction = boundaryDirection(db, usage);
         if (direction) {
           block.append('path').attr('class', 'sysml-port-arrow').attr('d', directionGlyph(cx, cy, direction, side));
         }
@@ -908,7 +924,7 @@ export const renderer: DiagramRenderer = {
       const boxHeight = Math.max(bounds.height + pad * 2, 40);
       svg.attr('width', boxWidth).attr('height', boxHeight).attr('viewBox', `${boxX} ${boxY} ${boxWidth} ${boxHeight}`);
     } else {
-      svg.attr('width', width).attr('height', height + titleHeight).attr('viewBox', `0 0 ${width} ${height + titleHeight}`);
+      svg.attr('width', frameWidth).attr('height', frameHeight).attr('viewBox', `0 0 ${frameWidth} ${frameHeight}`);
     }
   },
 };

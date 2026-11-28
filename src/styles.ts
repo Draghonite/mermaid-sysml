@@ -41,17 +41,28 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-weight: 600;
       fill: ${text};
     }
-    .sysml-block-frame {
-      fill: ${body};
+    .sysml-diagram-frame {
+      fill: ${pick(theme.background, pick(theme.mainBkg, '#ffffff'))};
       stroke: ${border};
       stroke-width: 1.5;
     }
-    .sysml-block-empty {
-      fill: ${header};
+    .sysml-diagram-header {
+      fill: ${pick(theme.background, pick(theme.mainBkg, '#ffffff'))};
+      stroke: ${border};
+      stroke-width: 1.5;
     }
-    .sysml-block-header {
-      fill: ${header};
-      stroke: none;
+    .sysml-diagram-heading {
+      font-family: ${fontFamily};
+      font-size: 14px;
+      fill: ${text};
+    }
+    .sysml-diagram-kind {
+      font-weight: 700;
+    }
+    .sysml-block-frame {
+      fill: ${pick(theme.background, pick(theme.mainBkg, body))};
+      stroke: ${border};
+      stroke-width: 1.5;
     }
     .sysml-compartment-divider {
       stroke: ${line};
@@ -85,6 +96,7 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-size: 10px;
       font-style: italic;
       fill: ${text};
+      text-anchor: middle;
     }
     .sysml-item {
       font-family: ${fontFamily};
@@ -92,7 +104,7 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       fill: ${text};
     }
     .sysml-port {
-      fill: ${header};
+      fill: ${pick(theme.background, pick(theme.mainBkg, header))};
       stroke: ${border};
       stroke-width: 1.5;
     }
@@ -132,12 +144,9 @@ export function styles(theme: SysmlThemeVariables = {}): string {
     .sysml-edge-end {
       fill: none;
     }
-    .sysml-open-arrow {
-      fill: none;
-      stroke: ${border};
-      stroke-width: 1.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
+    .sysml-arrowhead {
+      fill: ${border};
+      stroke: none;
     }
     .sysml-edge-label {
       font-family: ${fontFamily};

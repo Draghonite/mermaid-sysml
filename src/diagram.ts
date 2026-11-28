@@ -1,6 +1,7 @@
 import type { DiagramDefinition } from 'mermaid/dist/diagram-api/types.js';
 import { parser } from './parser/sysmlParser.js';
 import { styles } from './styles.js';
+import { bindMermaidConfig } from './sysmlConfig.js';
 import { SysmlDB } from './sysmlDb.js';
 import { renderer } from './sysmlRenderer.js';
 
@@ -15,4 +16,7 @@ export const diagram: DiagramDefinition = {
   },
   renderer,
   styles,
+  injectUtils(_log, _setLogLevel, _getConfig) {
+    bindMermaidConfig(() => _getConfig?.() as { sysml?: { notation?: string } } | undefined);
+  },
 };

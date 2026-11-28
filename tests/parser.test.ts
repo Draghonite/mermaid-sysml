@@ -3,6 +3,7 @@ import { parser } from '../src/parser/sysmlParser.js';
 import { sysmlDiagram } from '../src/index.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 import { vehicleDefinitions } from '../src/vehicleDefinitions.js';
+import { bindMermaidConfig, sysmlNotation } from '../src/sysmlConfig.js';
 
 const wrapped = `---
 title: Ignored frontmatter
@@ -232,5 +233,31 @@ describe('sysml diagram plugin', () => {
     ]);
     expect(db.resolvePortDef('AxleMountIF')?.name).toBe('AxleMountIF');
     expect(db.resolvePortDef('WheelHubIF')?.flows[0]?.name).toBe('appliedTorque');
+    expect(db.getViewKind()).toBe('bdd');
+  });
+
+  it('reads bdd and ibd view kinds after the diagram keyword', () => {
+    const ibd = new SysmlDB();
+    parser.parser!.yy = ibd;
+    parser.parse('sysml-beta ibd\npart def Axle;');
+    expect(ibd.getViewKind()).toBe('ibd');
+
+    const explicit = new SysmlDB();
+    parser.parser!.yy = explicit;
+    parser.parse('sysml bdd\npart def Axle;');
+    expect(explicit.getViewKind()).toBe('bdd');
+
+    const omitted = new SysmlDB();
+    parser.parser!.yy = omitted;
+    parser.parse('sysml-beta\npart def Axle;');
+    expect(omitted.getViewKind()).toBe('bdd');
+  });
+
+  it('defaults notation to sysmlv2 and honors cameo config', () => {
+    bindMermaidConfig(() => undefined);
+    expect(sysmlNotation()).toBe('sysmlv2');
+    bindMermaidConfig(() => ({ sysml: { notation: 'cameo' } }));
+    expect(sysmlNotation()).toBe('cameo');
+    bindMermaidConfig(() => undefined);
   });
 });

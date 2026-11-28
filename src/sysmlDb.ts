@@ -1,4 +1,5 @@
 import type { DiagramDB } from 'mermaid/dist/diagram-api/types.js';
+import type { SysmlViewKind } from './sysmlConfig.js';
 
 /** A `part def` or `port def` in source order, used by the existing BDD relationship API. */
 export interface SysmlDefinition {
@@ -141,6 +142,7 @@ export class SysmlDB implements DiagramDB {
   private usages: SysmlUsage[] = [];
   private connections: SysmlConnection[] = [];
   private title = '';
+  private viewKind: SysmlViewKind = 'bdd';
 
   addPackage(pkg: SysmlPackage): void {
     this.packages.push(copyPackage(pkg));
@@ -290,6 +292,15 @@ export class SysmlDB implements DiagramDB {
     return this.title;
   }
 
+  /** `bdd` when the header omits a view kind. */
+  setViewKind(kind: SysmlViewKind): void {
+    this.viewKind = kind;
+  }
+
+  getViewKind(): SysmlViewKind {
+    return this.viewKind;
+  }
+
   clear(): void {
     this.packages = [];
     this.imports = [];
@@ -300,6 +311,7 @@ export class SysmlDB implements DiagramDB {
     this.usages = [];
     this.connections = [];
     this.title = '';
+    this.viewKind = 'bdd';
   }
 }
 

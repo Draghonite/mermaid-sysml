@@ -2,7 +2,7 @@ import mermaid from 'mermaid';
 import { sysmlDiagram } from '../src/index.js';
 import { vehicleDefinitions } from '../src/vehicleDefinitions.js';
 
-const sample = `sysml-beta
+const sample = `sysml-beta bdd
 ${vehicleDefinitions}`;
 
 const registered = new Set(mermaid.getRegisteredDiagramsMetadata?.().map((entry) => entry.id) ?? []);
