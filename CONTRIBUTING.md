@@ -1,4 +1,4 @@
-# Contributing to `mermaid-diagram-sysml`
+# Contributing to `mermaid-sysml`
 
 Thank you for helping bring first-class SysML v2 diagram support to Mermaid!
 

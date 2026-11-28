@@ -1,4 +1,4 @@
-# mermaid-diagram-sysml
+# mermaid-sysml
 
 An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.registerExternalDiagrams`) providing **SysML v2** (`sysml-beta`) diagramming support—built with a [Chevrotain](https://chevrotain.io/) parser and [ELK](https://github.com/kieler/elkjs) hierarchical layout engine.
 
@@ -22,7 +22,7 @@ An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.register
 ## Installation
 
 ```bash
-npm install mermaid mermaid-diagram-sysml
+npm install mermaid mermaid-sysml
 ```
 
 ## Quick Start
@@ -31,7 +31,7 @@ Register `sysmlDiagram` before calling `mermaid.run()` or `mermaid.render()`:
 
 ```ts
 import mermaid from 'mermaid';
-import { sysmlDiagram } from 'mermaid-diagram-sysml';
+import { sysmlDiagram } from 'mermaid-sysml';
 
 mermaid.initialize({ startOnLoad: false });
 await mermaid.registerExternalDiagrams([sysmlDiagram]);
