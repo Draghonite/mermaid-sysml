@@ -40,7 +40,7 @@ await mermaid.run();
 
 ## Example: Block Definition Diagram (`bdd`)
 
-```mermaid
+```sysml
 sysml-beta bdd
 package VehicleDefinitions {
 	doc
