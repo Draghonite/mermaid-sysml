@@ -639,13 +639,13 @@ function generalizationTriangle(tip: ElkPoint, away: ElkPoint, size: number): st
 }
 
 /** Open arrowhead whose tip is `tip` and whose wings trail back toward `away`. */
-function openArrow(tip: ElkPoint, away: ElkPoint, size: number): string {
-  const { ux, uy, vx, vy } = axis(tip, away);
-  const base = { x: tip.x + ux * size, y: tip.y + uy * size };
-  const left = { x: base.x + vx * size * 0.45, y: base.y + vy * size * 0.45 };
-  const right = { x: base.x - vx * size * 0.45, y: base.y - vy * size * 0.45 };
-  return `M${left.x},${left.y} L${tip.x},${tip.y} L${right.x},${right.y}`;
-}
+// function openArrow(tip: ElkPoint, away: ElkPoint, size: number): string {
+//   const { ux, uy, vx, vy } = axis(tip, away);
+//   const base = { x: tip.x + ux * size, y: tip.y + uy * size };
+//   const left = { x: base.x + vx * size * 0.45, y: base.y + vy * size * 0.45 };
+//   const right = { x: base.x - vx * size * 0.45, y: base.y - vy * size * 0.45 };
+//   return `M${left.x},${left.y} L${tip.x},${tip.y} L${right.x},${right.y}`;
+// }
 
 function directionGlyph(cx: number, cy: number, direction: 'in' | 'out' | 'inout', side: 'e' | 'w'): string {
   const inward = side === 'e' ? { x: -1, y: 0 } : { x: 1, y: 0 };
