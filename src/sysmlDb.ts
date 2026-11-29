@@ -3,7 +3,7 @@ import type { SysmlViewKind } from './sysmlConfig.js';
 
 /** A `part def` or `port def` in source order, used by the existing BDD relationship API. */
 export interface SysmlDefinition {
-  kind: 'part' | 'port';
+  kind: 'part' | 'port' | 'enum';
   name: string;
   specializes?: string;
 }
@@ -40,6 +40,14 @@ export interface SysmlPortDef {
   doc?: string;
   packageName?: string;
   flows: SysmlFlowFeature[];
+}
+
+export interface SysmlEnumDef {
+  name: string;
+  specializes?: string;
+  doc?: string;
+  packageName?: string;
+  literals: string[];
 }
 
 export interface SysmlInterfaceEnd {
@@ -138,6 +146,7 @@ export class SysmlDB implements DiagramDB {
   private partDefs: SysmlPartDef[] = [];
   private portDefs: SysmlPortDef[] = [];
   private interfaceDefs: SysmlInterfaceDef[] = [];
+  private enumDefs: SysmlEnumDef[] = [];
   private orderedDefs: SysmlDefinition[] = [];
   private usages: SysmlUsage[] = [];
   private connections: SysmlConnection[] = [];
@@ -184,6 +193,15 @@ export class SysmlDB implements DiagramDB {
 
   getInterfaceDefs(): SysmlInterfaceDef[] {
     return this.interfaceDefs.map(copyInterfaceDef);
+  }
+
+  addEnumDef(definition: SysmlEnumDef): void {
+    this.enumDefs.push(copyEnumDef(definition));
+    this.orderedDefs.push(toOrdered(definition, 'enum'));
+  }
+
+  getEnumDefs(): SysmlEnumDef[] {
+    return this.enumDefs.map(copyEnumDef);
   }
 
   /** Part and port definitions in source order. */
@@ -307,6 +325,7 @@ export class SysmlDB implements DiagramDB {
     this.partDefs = [];
     this.portDefs = [];
     this.interfaceDefs = [];
+    this.enumDefs = [];
     this.orderedDefs = [];
     this.usages = [];
     this.connections = [];
@@ -419,7 +438,17 @@ function copyInterfaceDef(definition: SysmlInterfaceDef): SysmlInterfaceDef {
   });
 }
 
-function toOrdered(definition: { name: string; specializes?: string }, kind: 'part' | 'port'): SysmlDefinition {
+function copyEnumDef(definition: SysmlEnumDef): SysmlEnumDef {
+  return defined({
+    name: definition.name,
+    specializes: definition.specializes,
+    doc: definition.doc,
+    packageName: definition.packageName,
+    literals: [...definition.literals],
+  });
+}
+
+function toOrdered(definition: { name: string; specializes?: string }, kind: 'part' | 'port' | 'enum'): SysmlDefinition {
   return defined({ kind, name: definition.name, specializes: definition.specializes });
 }
 
