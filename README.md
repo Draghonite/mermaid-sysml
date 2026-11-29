@@ -13,7 +13,7 @@ An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.register
 - **Configurable Stereotype Notation:** Switch between native SysML v2 keyword stereotypes (`«part def»`, `«port def»`, `«interface def»`) and SysML v1 / Cameo labels (`«block»`, `«flowSpecification»`, `«interface»`).
 - **Rich SysML v2 Textual Syntax:**
   - `package`, `doc /* ... */`, and `import` (`private` / `public`, `::*` wildcards)
-  - `part def`, `port def` (`in` / `out` / `inout` flows), and `interface def` (`end` roles and `flow` bindings)
+  - `part def`, `port def` (`in` / `out` / `inout` flows), `enum def`, and `interface def` (`end` roles and `flow` bindings)
   - Attributes with typing (`:`), subsetting (`:>`), `redefines`, default values, and units (`= 1750 [kg]`)
   - Multiplicities (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) and specialization (`:>`)
   - Hierarchical `part` usages, boundary ports, implicit port resolution from `part def`, and `connect` / `interface ... connect` routing

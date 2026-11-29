@@ -14,6 +14,7 @@ import {
   type SysmlPortDef,
   type SysmlPortUsage,
   type SysmlRelationship,
+  type SysmlEnumDef,
 } from './sysmlDb.js';
 
 const HEADER_PAD = 10;
@@ -34,7 +35,7 @@ interface BoxCompartment {
 
 interface BoxModel {
   id: string;
-  kind: 'part' | 'port' | 'interface';
+  kind: 'part' | 'port' | 'interface' | 'enum';
   name: string;
   specializes?: string;
   packageName?: string;
@@ -115,6 +116,9 @@ function keywordOf(kind: BoxModel['kind'], notation: SysmlNotation): string {
     if (kind === 'port') {
       return 'flowSpecification';
     }
+    if (kind === 'enum') {
+      return 'enumeration';
+    }
     if (kind === 'interface') {
       return 'interface';
     }
@@ -122,6 +126,9 @@ function keywordOf(kind: BoxModel['kind'], notation: SysmlNotation): string {
   }
   if (kind === 'port') {
     return 'port def';
+  }
+  if (kind === 'enum') {
+    return 'enum def';
   }
   if (kind === 'interface') {
     return 'interface def';
@@ -189,6 +196,7 @@ function buildBoxes(
   partDefs: SysmlPartDef[],
   portDefs: SysmlPortDef[],
   interfaceDefs: SysmlInterfaceDef[],
+  enumDefs: SysmlEnumDef[],
   partUsages: SysmlPartUsage[],
   attributeUsages: SysmlAttributeUsage[],
   portUsages: SysmlPortUsage[],
@@ -252,6 +260,22 @@ function buildBoxes(
             caption: 'flows',
             lines: definition.flows.map((flow) => `${flow.source} → ${flow.target}`),
           },
+        ],
+        [],
+        notation,
+      ),
+    );
+  }
+  for (const definition of enumDefs) {
+    boxes.push(
+      boxFrom(
+        'enum',
+        definition.name,
+        definition.specializes,
+        definition.packageName,
+        [
+          ...(definition.doc ? [{ caption: 'doc', lines: [definition.doc] }] : []),
+          { caption: 'literals', lines: definition.literals },
         ],
         [],
         notation,
@@ -760,6 +784,7 @@ export const renderer: DiagramRenderer = {
         db.getPartDefs(),
         db.getPortDefs(),
         db.getInterfaceDefs(),
+        db.getEnumDefs(),
         usages.filter((usage): usage is SysmlPartUsage => usage.kind === 'part'),
         usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
         usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),

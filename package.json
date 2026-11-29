@@ -36,6 +36,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json",
+    "build:vscode": "npx vite build --config extensions/vscode-sysml/vite.config.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run typecheck && npm run build && npm test"
