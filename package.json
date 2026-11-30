@@ -40,6 +40,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json",
     "build:vscode": "npx vite build --config extensions/vscode-sysml/vite.config.ts",
+    "install:local": "npm --prefix extensions/vscode-sysml run install:local",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc -p tsconfig.json --noEmit",

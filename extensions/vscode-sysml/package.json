@@ -1,7 +1,7 @@
 {
   "name": "mermaid-sysml-preview",
   "displayName": "SysML Mermaid Preview",
-  "description": "Renders sysml and sysml-beta fences in the VS Code Markdown preview with mermaid-sysml.",
+  "description": "Renders sysml and sysml-beta fences in the VS Code Markdown preview and previews standalone .sysml files with mermaid-sysml.",
   "version": "0.1.0",
   "publisher": "draghonite",
   "repository": {
@@ -12,11 +12,54 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Visualization"],
+  "categories": ["Programming Languages", "Visualization"],
   "main": "./extension.js",
   "type": "module",
-  "activationEvents": ["onLanguage:markdown"],
+  "activationEvents": [
+    "onLanguage:markdown",
+    "onLanguage:sysml"
+  ],
+  "scripts": {
+    "build": "npx vite build",
+    "watch": "npx vite build --watch",
+    "package": "npm run build && npx @vscode/vsce package --no-dependencies",
+    "install:local": "npm run package && code --install-extension mermaid-sysml-preview-0.1.0.vsix --force"
+  },
   "contributes": {
+    "languages": [
+      {
+        "id": "sysml",
+        "aliases": ["SysML v2", "sysml"],
+        "extensions": [".sysml"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "sysml",
+        "scopeName": "source.sysml",
+        "path": "./syntaxes/sysml.tmLanguage.json",
+        "embeddedLanguages": {
+          "source.sysml": "sysml"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "sysml.previewToSide",
+        "title": "SysML: Open Preview to the Side",
+        "icon": "$(open-preview)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "sysml.previewToSide",
+          "when": "resourceExtname == .sysml",
+          "group": "navigation"
+        }
+      ]
+    },
     "markdown.markdownItPlugins": true,
     "markdown.previewScripts": [
       {
