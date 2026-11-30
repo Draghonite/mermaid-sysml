@@ -121,12 +121,12 @@ port def AxleMountIF {
 ```mermaid
 sysml-beta bdd
 package TransmissionTypes {
-	enum def GearPosition {
-		doc /* Standard automatic transmission selector states. */
-		park;
-		reverse;
-		neutral;
-		drive;
-	}
+  enum def GearPosition {
+    doc /* Standard automatic transmission selector states. */
+    park;
+    reverse;
+    neutral;
+    drive;
+  }
 }
 ```
