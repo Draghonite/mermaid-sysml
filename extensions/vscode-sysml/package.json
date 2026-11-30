@@ -3,7 +3,11 @@
   "displayName": "SysML Mermaid Preview",
   "description": "Renders sysml and sysml-beta fences in the VS Code Markdown preview with mermaid-sysml.",
   "version": "0.1.0",
-  "publisher": "local",
+  "publisher": "draghonite",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Draghonite/mermaid-sysml.git"
+  },
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"

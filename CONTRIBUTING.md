@@ -20,7 +20,8 @@ dev/
 ├── index.html              # Dev sandbox host
 └── main.ts                 # Markdown + Mermaid live preview harness
 tests/                      # Vitest parser & SVG snapshot/regression suites
-vscode-extension/           # Companion VS Code Markdown preview extension
+extensions/
+├── vscode-sysml/           # Companion VS Code Markdown preview extension
 ```
 
 ## Adding a New SysML v2 Construct

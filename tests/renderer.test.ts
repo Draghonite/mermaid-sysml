@@ -92,4 +92,40 @@ describe('sysmlRenderer edge cases', () => {
     const db = new SysmlDB();
     await expect(renderer.draw('', 'non-existent-host', '11.0.0', { db } as never)).resolves.toBeUndefined();
   });
+
+  it('renders port multiplicities, leaf IBD usages, and skips unresolved IBD connections', async () => {
+    const source = `
+      sysml-beta ibd
+      part system : System {
+        part subA : SubSystem {
+          port outPort : DataIF[2];
+        }
+        part subB : SubSystem {
+          port inPort : ~DataIF[2];
+        }
+        part leaf : LeafPart;
+        interface link : DataLink connect subA.outPort to subB.inPort;
+        connect subA.missingPort to subB.inPort;
+        connect invalidPath to subB.inPort;
+        connect missingChild.outPort to subB.inPort;
+      }
+    `;
+
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
+
+    const host = createHost('renderer-ibd-edges');
+    try {
+      await renderer.draw(source, host.id, '11.0.0', { db } as never);
+      const text = host.textContent ?? '';
+      expect(text).toContain('outPort : DataIF [2]');
+      expect(text).toContain('inPort : ~DataIF [2]');
+      expect(text).toContain('leaf : LeafPart');
+      expect(text).toContain(': DataLink');
+    } finally {
+      host.remove();
+      bindMermaidConfig(() => undefined);
+    }
+  });
 });
