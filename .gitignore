@@ -3,3 +3,4 @@ dist/
 .vite/
 *.tsbuildinfo
 coverage/
+extensions/vscode-sysml/*.vsix
