@@ -21,6 +21,11 @@ let naturalWidth = 0;
 let naturalHeight = 0;
 
 function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
+  if (/<!(?:DOCTYPE|ENTITY)\b/i.test(svgMarkup)) {
+    container.replaceChildren();
+    return null;
+  }
+
   const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
   const svgEl = doc.documentElement;
   if (!(svgEl instanceof SVGSVGElement)) {
@@ -31,7 +36,10 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
   svgEl.querySelectorAll('script, foreignObject').forEach((el) => el.remove());
   for (const el of [svgEl, ...svgEl.querySelectorAll('*')]) {
     for (const attr of [...el.attributes]) {
-      if (/^on/i.test(attr.name) || (/^(href|xlink:href)$/i.test(attr.name) && /^\s*javascript:/i.test(attr.value))) {
+      if (
+        /^on/i.test(attr.name) ||
+        (/^(href|xlink:href)$/i.test(attr.name) && /^\s*javascript:/i.test(attr.value))
+      ) {
         el.removeAttribute(attr.name);
       }
     }
