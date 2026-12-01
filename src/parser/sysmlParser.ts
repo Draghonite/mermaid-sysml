@@ -55,7 +55,7 @@ const Public = keyword('Public', /public/);
 const Interface = keyword('Interface', /interface/);
 const Inout = keyword('Inout', /inout/);
 const In = createToken({ name: 'In', pattern: /in/, longer_alt: [Inout, Interface, Identifier] });
-const Out = keyword('Out', /out/);
+const Out = createToken({ name: 'Out', pattern: /out/, longer_alt: Identifier });
 const Part = keyword('Part', /part/);
 const Port = keyword('Port', /port/);
 const Def = keyword('Def', /def/);
@@ -68,12 +68,14 @@ const Bdd = keyword('Bdd', /bdd/);
 const Ibd = keyword('Ibd', /ibd/);
 const Redefines = keyword('Redefines', /redefines/);
 const Enum = keyword('Enum', /enum/);
+const SpecializesKeyword = keyword('SpecializesKeyword', /specializes/);
 const Specializes = createToken({ name: 'Specializes', pattern: /:>/ });
 const DoubleColon = createToken({ name: 'DoubleColon', pattern: /::/ });
 const DotDot = createToken({ name: 'DotDot', pattern: /\.\./ });
 const NumberLiteral = createToken({ name: 'NumberLiteral', pattern: /[0-9]+(?:\.[0-9]+)?/ });
 const Tilde = createToken({ name: 'Tilde', pattern: /~/ });
 const Colon = createToken({ name: 'Colon', pattern: /:/ });
+const Comma = createToken({ name: 'Comma', pattern: /,/ });
 const Semi = createToken({ name: 'Semi', pattern: /;/ });
 const LBrace = createToken({ name: 'LBrace', pattern: /\{/ });
 const RBrace = createToken({ name: 'RBrace', pattern: /\}/ });
@@ -112,12 +114,14 @@ const allTokens = [
   Ibd,
   Redefines,
   Enum,
+  SpecializesKeyword,
   Specializes,
   DoubleColon,
   DotDot,
   NumberLiteral,
   Tilde,
   Colon,
+  Comma,
   Semi,
   LBrace,
   RBrace,
@@ -165,11 +169,32 @@ class SysmlCstParser extends CstParser {
       });
     });
 
+    const specializesClause = this.RULE('specializesClause', () => {
+      this.OR([
+        { ALT: () => this.CONSUME(Specializes) },
+        { ALT: () => this.CONSUME(SpecializesKeyword) },
+      ]);
+      this.SUBRULE(qualifiedName);
+      this.MANY(() => {
+        this.CONSUME(Comma);
+        this.SUBRULE2(qualifiedName);
+      });
+    });
+
+    const memberName = this.RULE('memberName', () => {
+      this.OR([
+        { ALT: () => this.CONSUME(Identifier) },
+        { ALT: () => this.CONSUME(In) },
+        { ALT: () => this.CONSUME(Out) },
+        { ALT: () => this.CONSUME(Inout) },
+      ]);
+    });
+
     const featurePath = this.RULE('featurePath', () => {
-      this.CONSUME(Identifier);
+      this.SUBRULE(memberName);
       this.MANY(() => {
         this.CONSUME(Dot);
-        this.CONSUME2(Identifier);
+        this.SUBRULE2(memberName);
       });
     });
 
@@ -221,7 +246,7 @@ class SysmlCstParser extends CstParser {
 
     const portUsage = this.RULE('portUsage', () => {
       this.CONSUME(Port);
-      this.CONSUME(Identifier);
+      this.SUBRULE(memberName);
       this.OPTION(() => this.SUBRULE(multiplicity));
       this.OPTION2(() => {
         this.CONSUME(Colon);
@@ -353,10 +378,7 @@ class SysmlCstParser extends CstParser {
       this.CONSUME(Part);
       this.CONSUME(Def);
       this.CONSUME(Identifier);
-      this.OPTION(() => {
-        this.CONSUME(Specializes);
-        this.SUBRULE(qualifiedName);
-      });
+      this.OPTION(() => this.SUBRULE(specializesClause));
       this.OR([
         {
           ALT: () => {
@@ -373,10 +395,7 @@ class SysmlCstParser extends CstParser {
       this.CONSUME(Port);
       this.CONSUME(Def);
       this.CONSUME(Identifier);
-      this.OPTION(() => {
-        this.CONSUME(Specializes);
-        this.SUBRULE(qualifiedName);
-      });
+      this.OPTION(() => this.SUBRULE(specializesClause));
       this.OR([
         {
           ALT: () => {
@@ -393,10 +412,7 @@ class SysmlCstParser extends CstParser {
       this.CONSUME(Interface);
       this.CONSUME(Def);
       this.CONSUME(Identifier);
-      this.OPTION(() => {
-        this.CONSUME(Specializes);
-        this.SUBRULE(qualifiedName);
-      });
+      this.OPTION(() => this.SUBRULE(specializesClause));
       this.OR([
         {
           ALT: () => {
@@ -410,37 +426,34 @@ class SysmlCstParser extends CstParser {
     });
 
     const enumMember = this.RULE('enumMember', () => {
-        this.OR([
-            { ALT: () => this.SUBRULE(docStmt) },
-            { ALT: () => this.CONSUME(BlockComment) },
-            {
-              ALT: () => {
-                this.OPTION(() => this.CONSUME(Enum));
-                this.CONSUME(Identifier);
-                this.CONSUME(Semi);
-              }
-            }
-        ]);
+      this.OR([
+        { ALT: () => this.SUBRULE(docStmt) },
+        { ALT: () => this.CONSUME(BlockComment) },
+        {
+          ALT: () => {
+            this.OPTION(() => this.CONSUME(Enum));
+            this.CONSUME(Identifier);
+            this.CONSUME(Semi);
+          },
+        },
+      ]);
     });
 
     const enumDef = this.RULE('enumDef', () => {
-        this.CONSUME(Enum);
-        this.CONSUME(Def);
-        this.CONSUME(Identifier);
-        this.OPTION(() => {
-          this.CONSUME(Specializes);
-          this.SUBRULE(qualifiedName);
-        });
-        this.OR([
-            {
-              ALT: () => {
-                this.CONSUME(LBrace);
-                this.MANY(() => this.SUBRULE(enumMember));
-                this.CONSUME(RBrace);
-              },
-            },
-            { ALT: () => this.CONSUME(Semi) },
-        ]);
+      this.CONSUME(Enum);
+      this.CONSUME(Def);
+      this.CONSUME(Identifier);
+      this.OPTION(() => this.SUBRULE(specializesClause));
+      this.OR([
+        {
+          ALT: () => {
+            this.CONSUME(LBrace);
+            this.MANY(() => this.SUBRULE(enumMember));
+            this.CONSUME(RBrace);
+          },
+        },
+        { ALT: () => this.CONSUME(Semi) },
+      ]);
     });
 
     const packageMember = this.RULE('packageMember', () => {
@@ -551,9 +564,13 @@ function qualifiedNameOf(node: CstNode): string {
     .join('::');
 }
 
+function memberNameOf(node: CstNode): string {
+  return tokensInOrder(node)[0]?.image ?? '';
+}
+
 function featurePathOf(node: CstNode): string {
-  return childTokens(node, 'Identifier')
-    .map((token) => token.image)
+  return childNodes(node, 'memberName')
+    .map(memberNameOf)
     .join('.');
 }
 
@@ -685,9 +702,10 @@ function partUsageFrom(node: CstNode, owner: string | undefined): SysmlPartUsage
 function portUsageFrom(node: CstNode, owner: string | undefined): SysmlPortUsage {
   const typeNode = childNodes(node, 'typeRef')[0];
   const type = typeNode ? parseTypeRef(typeNode) : undefined;
+  const nameNode = childNodes(node, 'memberName')[0];
   const usage: SysmlPortUsage = {
     kind: 'port',
-    name: childTokens(node, 'Identifier')[0]?.image ?? '',
+    name: nameNode ? memberNameOf(nameNode) : '',
     conjugate: type?.conjugate ?? false,
   };
   if (type?.typeName) {
@@ -748,9 +766,15 @@ function flowFeatureFrom(node: CstNode): SysmlFlowFeature {
   };
 }
 
-function specializesOf(node: CstNode): string | undefined {
-  const name = childNodes(node, 'qualifiedName')[0];
-  return name ? qualifiedNameOf(name) : undefined;
+function specializesOf(node: CstNode): string[] | undefined {
+  const clause = childNodes(node, 'specializesClause')[0];
+  if (!clause) {
+    return undefined;
+  }
+  const names = childNodes(clause, 'qualifiedName')
+    .map(qualifiedNameOf)
+    .filter((name) => name.length > 0);
+  return names.length > 0 ? names : undefined;
 }
 
 function docsOf(members: CstNode[]): string | undefined {
@@ -788,11 +812,13 @@ function collectPartMembers(node: CstNode, db: SysmlDB, owner: string): void {
 function collectPartDef(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
   const name = childTokens(node, 'Identifier')[0]?.image ?? '';
   const members = childNodes(node, 'partMember');
+  const specializes = specializesOf(node);
+  const doc = docsOf(members);
   collectPartMembers(node, db, name);
   db.addPartDef({
     name,
-    ...(specializesOf(node) ? { specializes: specializesOf(node) } : {}),
-    ...(docsOf(members) ? { doc: docsOf(members) } : {}),
+    ...(specializes ? { specializes } : {}),
+    ...(doc ? { doc } : {}),
     ...(packageName ? { packageName } : {}),
   });
 }
@@ -800,6 +826,8 @@ function collectPartDef(node: CstNode, db: SysmlDB, packageName: string | undefi
 function collectPortDef(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
   const name = childTokens(node, 'Identifier')[0]?.image ?? '';
   const members = childNodes(node, 'portMember');
+  const specializes = specializesOf(node);
+  const doc = docsOf(members);
   const flows = members
     .map((member) => childNodes(member, 'flowFeature')[0])
     .filter((feature): feature is CstNode => Boolean(feature))
@@ -807,8 +835,8 @@ function collectPortDef(node: CstNode, db: SysmlDB, packageName: string | undefi
   db.addPortDef({
     name,
     flows,
-    ...(specializesOf(node) ? { specializes: specializesOf(node) } : {}),
-    ...(docsOf(members) ? { doc: docsOf(members) } : {}),
+    ...(specializes ? { specializes } : {}),
+    ...(doc ? { doc } : {}),
     ...(packageName ? { packageName } : {}),
   });
 }
@@ -816,6 +844,8 @@ function collectPortDef(node: CstNode, db: SysmlDB, packageName: string | undefi
 function collectEnumDef(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
   const name = childTokens(node, 'Identifier')[0]?.image ?? '';
   const members = childNodes(node, 'enumMember');
+  const specializes = specializesOf(node);
+  const doc = docsOf(members);
   const literals = members
     .map((member) => childTokens(member, 'Identifier')[0]?.image)
     .filter((literal): literal is string => Boolean(literal));
@@ -823,8 +853,8 @@ function collectEnumDef(node: CstNode, db: SysmlDB, packageName: string | undefi
   db.addEnumDef({
     name,
     literals,
-    ...(specializesOf(node) ? { specializes: specializesOf(node) } : {}),
-    ...(docsOf(members) ? { doc: docsOf(members) } : {}),
+    ...(specializes ? { specializes } : {}),
+    ...(doc ? { doc } : {}),
     ...(packageName ? { packageName } : {}),
   });
 }
@@ -832,6 +862,8 @@ function collectEnumDef(node: CstNode, db: SysmlDB, packageName: string | undefi
 function collectInterfaceDef(node: CstNode, db: SysmlDB, packageName: string | undefined): void {
   const name = childTokens(node, 'Identifier')[0]?.image ?? '';
   const members = childNodes(node, 'interfaceMember');
+  const specializes = specializesOf(node);
+  const doc = docsOf(members);
   const ends = members
     .map((member) => childNodes(member, 'endStmt')[0])
     .filter((end): end is CstNode => Boolean(end))
@@ -853,8 +885,8 @@ function collectInterfaceDef(node: CstNode, db: SysmlDB, packageName: string | u
     name,
     ends,
     flows,
-    ...(specializesOf(node) ? { specializes: specializesOf(node) } : {}),
-    ...(docsOf(members) ? { doc: docsOf(members) } : {}),
+    ...(specializes ? { specializes } : {}),
+    ...(doc ? { doc } : {}),
     ...(packageName ? { packageName } : {}),
   });
 }

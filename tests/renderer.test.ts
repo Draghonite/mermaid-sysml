@@ -49,6 +49,8 @@ describe('sysmlRenderer edge cases', () => {
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
       const text = host.textContent ?? '';
+      expect(text).toContain('OuterPkg');
+      expect(text).toContain('InnerPkg');
       expect(text).toContain('Controller');
       expect(text).toContain('values');
       expect(text).toContain('maxTemp = 85');
@@ -56,9 +58,39 @@ describe('sysmlRenderer edge cases', () => {
       expect(text).toContain('p1 : MixedPortIF');
       expect(text).toContain('p2 : ~MixedPortIF');
       expect(text).toContain('p3');
+      expect(host.querySelectorAll('.sysml-package')).toHaveLength(2);
       expect(host.querySelectorAll('.sysml-port')).toHaveLength(4);
       expect(host.querySelectorAll('.sysml-port-arrow')).toHaveLength(3);
-      expect(host.querySelectorAll('.sysml-edge-connect')).toHaveLength(0);
+      expect(host.querySelectorAll('.sysml-edge-connect')).toHaveLength(2);
+    } finally {
+      host.remove();
+      bindMermaidConfig(() => undefined);
+    }
+  });
+
+  it('renders multi-supertype specialization and cross-package generalization triangles', async () => {
+    const source = `
+      sysml-beta bdd
+      package BasePkg {
+        part def GasVehicle;
+        part def ElectricVehicle;
+      }
+      package DerivedPkg {
+        part def Hybrid specializes BasePkg::GasVehicle, BasePkg::ElectricVehicle;
+      }
+    `;
+
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
+
+    const host = createHost('renderer-multi-specializes');
+    try {
+      await renderer.draw(source, host.id, '11.0.0', { db } as never);
+      const text = host.textContent ?? '';
+      expect(text).toContain('Hybrid :> BasePkg::GasVehicle, BasePkg::ElectricVehicle');
+      expect(host.querySelectorAll('.sysml-package')).toHaveLength(2);
+      expect(host.querySelectorAll('.sysml-specialization-triangle')).toHaveLength(2);
     } finally {
       host.remove();
       bindMermaidConfig(() => undefined);

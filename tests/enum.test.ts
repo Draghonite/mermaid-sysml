@@ -30,7 +30,7 @@ describe('enum def', () => {
     expect(enums).toHaveLength(2);
     expect(enums[1]).toEqual({
       name: 'GearPosition',
-      specializes: 'TransmissionMode',
+      specializes: ['TransmissionMode'],
       doc: 'Standard automatic transmission selector states.',
       packageName: 'TransmissionTypes',
       literals: ['park', 'reverse', 'neutral', 'drive'],
