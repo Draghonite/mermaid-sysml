@@ -20,29 +20,102 @@ let currentZoom = 1;
 let naturalWidth = 0;
 let naturalHeight = 0;
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ALLOWED_SVG_TAGS = new Set([
+  'svg', 'g', 'defs', 'style', 'marker', 'path', 'rect', 'circle',
+  'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'title', 'desc',
+]);
+
 function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
-  const doc = new DOMParser().parseFromString(svgMarkup, 'text/html');
-  const svgEl = doc.body.querySelector('svg');
-  if (!(svgEl instanceof SVGSVGElement)) {
+  const rootMatch = /<svg\b([^>]*)>([\s\S]*)<\/svg>/i.exec(svgMarkup);
+  if (!rootMatch) {
     container.replaceChildren();
     return null;
   }
 
-  svgEl.querySelectorAll('script, foreignObject').forEach((el) => el.remove());
-  for (const el of [svgEl, ...svgEl.querySelectorAll('*')]) {
-    for (const attr of [...el.attributes]) {
-      if (
-        /^on/i.test(attr.name) ||
-        (/^(href|xlink:href)$/i.test(attr.name) && /^\s*javascript:/i.test(attr.value))
-      ) {
-        el.removeAttribute(attr.name);
+  const stack: Element[] = [];
+  const tokenRe = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>|([^<]+)/g;
+  const attrRe = /([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
+
+  let rootSvg: SVGSVGElement | null = null;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRe.exec(svgMarkup)) !== null) {
+    const [, closeTag, openTag, rawAttrs, selfClose, textNode] = match;
+
+    if (closeTag) {
+      if (stack.length > 0 && stack[stack.length - 1].tagName.toLowerCase() === closeTag.toLowerCase()) {
+        stack.pop();
+      }
+      continue;
+    }
+
+    if (openTag) {
+      const tag = openTag.toLowerCase();
+      if (!ALLOWED_SVG_TAGS.has(tag)) {
+        continue;
+      }
+      const el = document.createElementNS(SVG_NS, openTag);
+      if (rawAttrs) {
+        attrRe.lastIndex = 0;
+        let attrMatch: RegExpExecArray | null;
+        while ((attrMatch = attrRe.exec(rawAttrs)) !== null) {
+          const [, name, dqVal, sqVal] = attrMatch;
+          const val = dqVal ?? sqVal ?? '';
+          if (
+            /^on/i.test(name) ||
+            (/^(href|xlink:href)$/i.test(name) && /^\s*javascript:/i.test(val))
+          ) {
+            continue;
+          }
+          el.setAttribute(
+            name,
+            val
+              .replace(/&lt;/g, '<')
+              .replace(/&gt;/g, '>')
+              .replace(/&quot;/g, '"')
+              .replace(/&#39;/g, "'")
+              .replace(/&amp;/g, '&'),
+          );
+        }
+      }
+
+      if (!rootSvg && tag === 'svg') {
+        rootSvg = el as SVGSVGElement;
+      } else if (stack.length > 0) {
+        stack[stack.length - 1].appendChild(el);
+      }
+
+      if (!selfClose) {
+        stack.push(el);
+      }
+      continue;
+    }
+
+    if (textNode && stack.length > 0) {
+      const parent = stack[stack.length - 1];
+      if (parent.tagName.toLowerCase() === 'style') {
+        const cleanCss = textNode.replace(/<\/?style[^>]*>/gi, '').replace(/expression\s*\(|javascript:/gi, '');
+        parent.appendChild(document.createTextNode(cleanCss));
+      } else {
+        const decoded = textNode
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/&amp;/g, '&');
+        parent.appendChild(document.createTextNode(decoded));
       }
     }
   }
 
-  const imported = document.importNode(svgEl, true);
-  container.replaceChildren(imported);
-  return imported;
+  if (!rootSvg) {
+    container.replaceChildren();
+    return null;
+  }
+
+  container.replaceChildren(rootSvg);
+  return rootSvg;
 }
 
 function notationOf(source: string): 'cameo' | 'sysmlv2' {
