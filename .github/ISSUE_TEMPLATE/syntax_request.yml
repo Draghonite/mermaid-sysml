@@ -1,0 +1,27 @@
+name: SysML v2 Syntax / Diagram Request
+description: Propose support for a new SysML v2 construct (e.g., state def, action def, requirement def)
+title: "[Syntax]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: construct
+    attributes:
+      label: SysML v2 Construct / View
+      placeholder: "e.g., state def / State Machine Diagram (stm)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: spec_example
+    attributes:
+      label: OMG SysML v2 Textual Notation Example
+      description: Provide a valid SysML v2 textual snippet illustrating the syntax and compartments/edges to render.
+      render: sysml
+    validations:
+      required: true
+
+  - type: textarea
+    id: visual_notes
+    attributes:
+      label: Expected Visual Layout (SysML v2 & Cameo)
+      description: Describe expected stereotypes (e.g., «state def»), compartments, or edge markers.

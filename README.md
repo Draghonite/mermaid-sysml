@@ -1,5 +1,9 @@
 # mermaid-sysml
 
+[![CI](https://github.com/Draghonite/mermaid-sysml/actions/workflows/ci.yml/badge.svg)](https://github.com/Draghonite/mermaid-sysml/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Draghonite/mermaid-sysml/actions/workflows/codeql.yml/badge.svg)](https://github.com/Draghonite/mermaid-sysml/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.registerExternalDiagrams`) providing **SysML v2** (`sysml-beta`) diagramming support—built with a [Chevrotain](https://chevrotain.io/) parser and [ELK](https://github.com/kieler/elkjs) hierarchical layout engine.
 
 > Created in support of [mermaid-js/mermaid#6317](https://github.com/mermaid-js/mermaid/issues/6317).
@@ -17,7 +21,7 @@ An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.register
   - Attributes with typing (`:`), subsetting (`:>`), `redefines`, default values, and units (`= 1750 [kg]`)
   - Multiplicities (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) and specialization (`:>`)
   - Hierarchical `part` usages, boundary ports, implicit port resolution from `part def`, and `connect` / `interface ... connect` routing
-- **VS Code Markdown Preview Extension:** Includes a lightweight companion extension in `vscode-extension/` to render `sysml-beta` blocks natively in VS Code's Markdown preview.
+- **VS Code Markdown Preview Extension:** Includes a lightweight companion extension in `extensions/vscode-sysml/` to render `sysml-beta` blocks natively in VS Code's Markdown preview.
 
 ## Installation
 
@@ -40,42 +44,42 @@ await mermaid.run();
 
 ## Example: Block Definition Diagram (`bdd`)
 
-```mermaid
+```sysml
 sysml-beta bdd
 package VehicleDefinitions {
-	doc
-	/*
-	 * Example vehicle definitions model.
-	 */
+  doc
+  /*
+   * Example vehicle definitions model.
+   */
 
-	private import ScalarValues::*;
-	private import ISQ::*;
+  private import ScalarValues::*;
+  private import ISQ::*;
 
-	part def Vehicle {
-		attribute mass :> ISQ::mass;
-	}
-	part def Axle {
-		port leftMountingPoint: AxleMountIF;
-		port rightMountingPoint: AxleMountIF;
-	}
-	part def Wheel {
-		port hub: WheelHubIF;
-	}
+  part def Vehicle {
+    attribute mass :> ISQ::mass;
+  }
+  part def Axle {
+    port leftMountingPoint: AxleMountIF;
+    port rightMountingPoint: AxleMountIF;
+  }
+  part def Wheel {
+    port hub: WheelHubIF;
+  }
 
-	port def AxleMountIF {
-		out transferredTorque :> ISQ::torque;
-	}
-	port def WheelHubIF {
-		in appliedTorque :> ISQ::torque;
-	}
+  port def AxleMountIF {
+    out transferredTorque :> ISQ::torque;
+  }
+  port def WheelHubIF {
+    in appliedTorque :> ISQ::torque;
+  }
 
-	interface def Mounting {
-		doc /* The definition of the interface for mounting a Wheel to an Axle. */
-		end axleMount: AxleMountIF;
-		end hub: WheelHubIF;
+  interface def Mounting {
+    doc /* The definition of the interface for mounting a Wheel to an Axle. */
+    end axleMount: AxleMountIF;
+    end hub: WheelHubIF;
 
-		flow axleMount.transferredTorque to hub.appliedTorque;
-	}
+    flow axleMount.transferredTorque to hub.appliedTorque;
+  }
 }
 ```
 

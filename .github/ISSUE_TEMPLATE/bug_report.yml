@@ -1,0 +1,45 @@
+name: Bug Report
+description: Report a parser error, layout glitch, or rendering bug in a SysML v2 diagram
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the expected behavior versus what actually rendered or threw an error.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagram
+    attributes:
+      label: Minimal SysML v2 Diagram Snippet
+      description: Paste the smallest `sysml-beta` snippet that reproduces the issue.
+      render: sysml
+      value: |
+        sysml-beta bdd
+        package Example {
+          part def Vehicle;
+        }
+    validations:
+      required: true
+
+  - type: dropdown
+    id: notation
+    attributes:
+      label: Notation Mode
+      options:
+        - sysmlv2 (default)
+        - cameo
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment & Versions
+      description: Mermaid version, mermaid-sysml version, and host (Browser, Vite, or VS Code extension).
+      placeholder: "e.g., mermaid@11.4.0, mermaid-sysml@0.1.0, VS Code 1.96"
+    validations:
+      required: true
