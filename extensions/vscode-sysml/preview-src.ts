@@ -26,6 +26,15 @@ const ALLOWED_SVG_TAGS = new Set([
   'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'title', 'desc',
 ]);
 
+function decodeEntities(raw: string): string {
+  return raw
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
 function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
   const rootMatch = /<svg\b([^>]*)>([\s\S]*)<\/svg>/i.exec(svgMarkup);
   if (!rootMatch) {
@@ -61,22 +70,14 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
         let attrMatch: RegExpExecArray | null;
         while ((attrMatch = attrRe.exec(rawAttrs)) !== null) {
           const [, name, dqVal, sqVal] = attrMatch;
-          const val = dqVal ?? sqVal ?? '';
-          if (
-            /^on/i.test(name) ||
-            (/^(href|xlink:href)$/i.test(name) && /^\s*javascript:/i.test(val))
-          ) {
+          const val = decodeEntities(dqVal ?? sqVal ?? '');
+          if (/^on/i.test(name)) {
             continue;
           }
-          el.setAttribute(
-            name,
-            val
-              .replace(/&lt;/g, '<')
-              .replace(/&gt;/g, '>')
-              .replace(/&quot;/g, '"')
-              .replace(/&#39;/g, "'")
-              .replace(/&amp;/g, '&'),
-          );
+          if (/^(?:href|xlink:href)$/i.test(name) && !/^#[A-Za-z_][\w.-]*$/.test(val.trim())) {
+            continue;
+          }
+          el.setAttribute(name, val);
         }
       }
 
@@ -95,16 +96,10 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
     if (textNode && stack.length > 0) {
       const parent = stack[stack.length - 1];
       if (parent.tagName.toLowerCase() === 'style') {
-        const cleanCss = textNode.replace(/<\/?style[^>]*>/gi, '').replace(/expression\s*\(|javascript:/gi, '');
+        const cleanCss = textNode.replace(/</g, '').replace(/expression\s*\(|(?:javascript|vbscript|data):/gi, '');
         parent.appendChild(document.createTextNode(cleanCss));
       } else {
-        const decoded = textNode
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"')
-          .replace(/&#39;/g, "'")
-          .replace(/&amp;/g, '&');
-        parent.appendChild(document.createTextNode(decoded));
+        parent.appendChild(document.createTextNode(decodeEntities(textNode)));
       }
     }
   }
