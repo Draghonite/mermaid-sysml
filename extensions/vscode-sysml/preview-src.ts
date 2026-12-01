@@ -3,17 +3,253 @@ import type { MermaidConfig } from 'mermaid';
 import { sysmlDiagram } from '../../src/index.ts';
 import { isSysmlSource } from './fence.js';
 
+interface SysmlRenderMessage {
+  type: 'render';
+  code: string;
+}
+
+declare function acquireVsCodeApi(): {
+  postMessage(message: unknown): void;
+};
+
+let vscodeApi: { postMessage(message: unknown): void } | undefined;
+
 let registered: Promise<void> | undefined;
+let zoomMode: 'fit' | 'manual' = 'fit';
+let currentZoom = 1;
+let naturalWidth = 0;
+let naturalHeight = 0;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ALLOWED_SVG_TAGS = new Set([
+  'svg', 'g', 'defs', 'style', 'marker', 'path', 'rect', 'circle',
+  'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'title', 'desc',
+]);
+
+function decodeEntities(raw: string): string {
+  return raw
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
+  const rootMatch = /<svg\b([^>]*)>([\s\S]*)<\/svg>/i.exec(svgMarkup);
+  if (!rootMatch) {
+    container.replaceChildren();
+    return null;
+  }
+
+  const stack: Element[] = [];
+  const tokenRe = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>|([^<]+)/g;
+  const attrRe = /([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
+
+  let rootSvg: SVGSVGElement | null = null;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRe.exec(svgMarkup)) !== null) {
+    const [, closeTag, openTag, rawAttrs, selfClose, textNode] = match;
+
+    if (closeTag) {
+      if (stack.length > 0 && stack[stack.length - 1].tagName.toLowerCase() === closeTag.toLowerCase()) {
+        stack.pop();
+      }
+      continue;
+    }
+
+    if (openTag) {
+      const tag = openTag.toLowerCase();
+      if (!ALLOWED_SVG_TAGS.has(tag)) {
+        continue;
+      }
+      const el = document.createElementNS(SVG_NS, openTag);
+      if (rawAttrs) {
+        attrRe.lastIndex = 0;
+        let attrMatch: RegExpExecArray | null;
+        while ((attrMatch = attrRe.exec(rawAttrs)) !== null) {
+          const [, name, dqVal, sqVal] = attrMatch;
+          const val = decodeEntities(dqVal ?? sqVal ?? '');
+          if (/^on/i.test(name)) {
+            continue;
+          }
+          if (/^(?:href|xlink:href)$/i.test(name) && !/^#[A-Za-z_][\w.-]*$/.test(val.trim())) {
+            continue;
+          }
+          el.setAttribute(name, val);
+        }
+      }
+
+      if (!rootSvg && tag === 'svg') {
+        rootSvg = el as SVGSVGElement;
+      } else if (stack.length > 0) {
+        stack[stack.length - 1].appendChild(el);
+      }
+
+      if (!selfClose) {
+        stack.push(el);
+      }
+      continue;
+    }
+
+    if (textNode && stack.length > 0) {
+      const parent = stack[stack.length - 1];
+      if (parent.tagName.toLowerCase() === 'style') {
+        const cleanCss = textNode.replace(/</g, '').replace(/expression\s*\(|(?:javascript|vbscript|data):/gi, '');
+        parent.appendChild(document.createTextNode(cleanCss));
+      } else {
+        parent.appendChild(document.createTextNode(decodeEntities(textNode)));
+      }
+    }
+  }
+
+  if (!rootSvg) {
+    container.replaceChildren();
+    return null;
+  }
+
+  container.replaceChildren(rootSvg);
+  return rootSvg;
+}
 
 function notationOf(source: string): 'cameo' | 'sysmlv2' {
   return /%%\s*notation:\s*cameo\b/.test(source) ? 'cameo' : 'sysmlv2';
 }
 
+function normalizeStandaloneSource(rawCode: string): string {
+  const trimmed = rawCode.trim();
+  if (!trimmed) {
+    return '';
+  }
+  return isSysmlSource(trimmed) ? trimmed : `sysml\n${trimmed}`;
+}
+
 async function ensureRegistered(): Promise<void> {
   if (!registered) {
-    registered = mermaid.registerExternalDiagrams([sysmlDiagram], { lazyLoad: false }).then(() => undefined);
+    registered = mermaid
+      .registerExternalDiagrams([sysmlDiagram], { lazyLoad: false })
+      .then(() => undefined);
   }
   await registered;
+}
+
+function measureSvg(svg: SVGSVGElement): void {
+  const viewBox = svg.viewBox?.baseVal;
+  if (viewBox && viewBox.width > 0 && viewBox.height > 0) {
+    naturalWidth = viewBox.width;
+    naturalHeight = viewBox.height;
+    return;
+  }
+  const rect = svg.getBoundingClientRect();
+  naturalWidth = rect.width || 800;
+  naturalHeight = rect.height || 600;
+}
+
+function applyZoom(): void {
+  const viewport = document.getElementById('sysml-viewport');
+  const root = document.getElementById('sysml-preview-root');
+  const label = document.getElementById('sysml-zoom-label');
+  const svg = root?.querySelector('svg');
+  if (!viewport || !svg || !naturalWidth || !naturalHeight) {
+    return;
+  }
+
+  let scale = currentZoom;
+  if (zoomMode === 'fit') {
+    const availW = Math.max(viewport.clientWidth - 48, 100);
+    const availH = Math.max(viewport.clientHeight - 68, 100);
+    scale = Math.min(availW / naturalWidth, availH / naturalHeight, 1);
+    currentZoom = scale;
+  }
+
+  svg.style.width = `${Math.round(naturalWidth * scale)}px`;
+  svg.style.height = `${Math.round(naturalHeight * scale)}px`;
+  svg.style.maxWidth = 'none';
+
+  if (label) {
+    label.textContent =
+      zoomMode === 'fit' ? 'Fit' : `${Math.round(scale * 100)}%`;
+  }
+}
+
+function setManualZoom(nextZoom: number): void {
+  zoomMode = 'manual';
+  currentZoom = Math.min(Math.max(nextZoom, 0.1), 5);
+  applyZoom();
+}
+
+function setupStandaloneControls(): void {
+  const viewport = document.getElementById('sysml-viewport');
+  if (!viewport) {
+    return;
+  }
+
+  document.getElementById('sysml-zoom-in')?.addEventListener('click', () => {
+    setManualZoom(currentZoom * 1.25);
+  });
+  document.getElementById('sysml-zoom-out')?.addEventListener('click', () => {
+    setManualZoom(currentZoom / 1.25);
+  });
+  document.getElementById('sysml-zoom-reset')?.addEventListener('click', () => {
+    setManualZoom(1);
+  });
+  document.getElementById('sysml-zoom-fit')?.addEventListener('click', () => {
+    zoomMode = 'fit';
+    applyZoom();
+  });
+
+  viewport.addEventListener(
+    'wheel',
+    (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+        setManualZoom(currentZoom * factor);
+      }
+    },
+    { passive: false }
+  );
+
+  let isDragging = false;
+  let startX = 0;
+  let startY = 0;
+  let scrollLeft = 0;
+  let scrollTop = 0;
+
+  viewport.addEventListener('mousedown', (event: MouseEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    isDragging = true;
+    startX = event.clientX;
+    startY = event.clientY;
+    scrollLeft = viewport.scrollLeft;
+    scrollTop = viewport.scrollTop;
+    viewport.classList.add('dragging');
+  });
+
+  window.addEventListener('mousemove', (event: MouseEvent) => {
+    if (!isDragging) {
+      return;
+    }
+    viewport.scrollLeft = scrollLeft - (event.clientX - startX);
+    viewport.scrollTop = scrollTop - (event.clientY - startY);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isDragging) {
+      return;
+    }
+    isDragging = false;
+    viewport.classList.remove('dragging');
+  });
+
+  window.addEventListener('resize', () => {
+    if (zoomMode === 'fit') {
+      applyZoom();
+    }
+  });
 }
 
 async function renderBlock(block: HTMLElement): Promise<void> {
@@ -35,7 +271,7 @@ async function renderBlock(block: HTMLElement): Promise<void> {
     } as MermaidConfig);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
-    block.innerHTML = svg;
+    mountSvg(block, svg);
     block.dataset.sysmlState = 'done';
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -45,6 +281,74 @@ async function renderBlock(block: HTMLElement): Promise<void> {
     item.textContent = message;
     block.append(item);
     block.dataset.sysmlState = 'done';
+  }
+}
+
+function setStandaloneError(message: string | null): void {
+  const banner = document.getElementById('sysml-error-banner');
+  const root = document.getElementById('sysml-preview-root');
+  if (!banner || !root) {
+    return;
+  }
+  if (message) {
+    banner.textContent = message;
+    banner.classList.add('visible');
+    if (root.querySelector('svg')) {
+      root.classList.add('stale');
+    }
+  } else {
+    banner.textContent = '';
+    banner.classList.remove('visible');
+    root.classList.remove('stale');
+  }
+}
+
+async function renderStandalone(rawCode: string): Promise<void> {
+  const root = document.getElementById('sysml-preview-root');
+  const viewport = document.getElementById('sysml-viewport');
+  if (!root) {
+    return;
+  }
+
+  const source = normalizeStandaloneSource(rawCode);
+  if (!source) {
+    setStandaloneError(null);
+    root.replaceChildren();
+    const empty = document.createElement('p');
+    empty.style.opacity = '0.6';
+    empty.textContent = 'Empty .sysml file';
+    root.append(empty);
+    return;
+  }
+
+  const savedScrollLeft = viewport?.scrollLeft ?? 0;
+  const savedScrollTop = viewport?.scrollTop ?? 0;
+
+  try {
+    await ensureRegistered();
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme: 'default',
+      sysml: { notation: notationOf(source) },
+    } as MermaidConfig);
+    const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
+    const { svg } = await mermaid.render(id, source);
+    setStandaloneError(null);
+    const svgEl = mountSvg(root, svg);
+    if (svgEl) {
+      measureSvg(svgEl);
+      applyZoom();
+    }
+    if (viewport) {
+      requestAnimationFrame(() => {
+        viewport.scrollLeft = savedScrollLeft;
+        viewport.scrollTop = savedScrollTop;
+      });
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    setStandaloneError(message);
   }
 }
 
@@ -70,5 +374,23 @@ function schedule(): void {
   });
 }
 
+window.addEventListener('message', (event: MessageEvent<SysmlRenderMessage>) => {
+  const msg = event.data;
+  if (event.source === window.parent && msg && msg.type === 'render') {
+    void renderStandalone(msg.code);
+  }
+});
+
+if (document.getElementById('sysml-preview-root')) {
+  if (typeof acquireVsCodeApi === 'function') {
+    vscodeApi = acquireVsCodeApi();
+  }
+  setupStandaloneControls();
+  vscodeApi?.postMessage({ type: 'ready' });
+}
+
+window.addEventListener('vscode.markdown.updateContent', schedule);
 schedule();
-new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+if (document.body) {
+  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+}

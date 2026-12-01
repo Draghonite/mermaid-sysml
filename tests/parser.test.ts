@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parser } from '../src/parser/sysmlParser.js';
+import { parser, parseSysml } from '../src/parser/sysmlParser.js';
 import { sysmlDiagram } from '../src/index.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 import { vehicleDefinitions } from './vehicleDefinitions.js';
@@ -259,5 +259,109 @@ describe('sysml diagram plugin', () => {
     bindMermaidConfig(() => ({ sysml: { notation: 'cameo' } }));
     expect(sysmlNotation()).toBe('cameo');
     bindMermaidConfig(() => undefined);
+  });
+
+  it('handles top-level definitions, public imports, inout flows, and identifier attribute values', () => {
+    const db = new SysmlDB();
+    parseSysml(
+      `
+      sysml-beta bdd
+      public import ScalarValues::*;
+      port def SignalIF {
+        inout bus : Signal;
+      }
+      interface def SignalLink :> SignalIF {
+        end src : SignalIF;
+        end dst : SignalIF;
+        flow src.bus to dst.bus;
+      }
+      enum def State {
+        idle;
+        active;
+      }
+      part def Node {
+        attribute mode : State = active;
+      }
+      part rootNode : Node;
+      port rootPort : SignalIF;
+      attribute rootAttr : Real = 10;
+      `,
+      db,
+    );
+
+    expect(db.getImports()).toContainEqual({ visibility: 'public', path: 'ScalarValues::*' });
+    expect(db.getPortDefs()[0]?.flows).toEqual([{ direction: 'inout', name: 'bus', typeName: 'Signal' }]);
+    expect(db.getInterfaceDefs()[0]).toMatchObject({ name: 'SignalLink', specializes: 'SignalIF' });
+    expect(db.getEnumDefs()[0]?.name).toBe('State');
+    expect(db.getUsages()).toContainEqual({
+      kind: 'attribute',
+      name: 'mode',
+      typeName: 'State',
+      owner: 'Node',
+      value: 'active',
+    });
+  });
+
+  it('covers attribute redefines, part-def connections, and package-level usages and connections', () => {
+    const db = new SysmlDB();
+    parseSysml(
+      `
+      sysml-beta bdd
+      package OpsPkg {
+        part def Unit {
+          attribute mass : Real redefines baseMass = 50 [kg];
+          port p1 : SignalIF;
+          port p2 : SignalIF;
+          connect p1 to p2;
+        }
+        part pkgUnit : Unit;
+        port pkgPort : SignalIF;
+        attribute pkgAttr : Real = 5;
+        connect pkgUnit.p1 to pkgPort;
+      }
+      `,
+      db,
+    );
+
+    expect(db.getUsages()).toContainEqual({
+      kind: 'attribute',
+      name: 'mass',
+      typeName: 'Real',
+      redefines: 'baseMass',
+      value: '50',
+      unit: 'kg',
+      owner: 'Unit',
+    });
+    expect(db.getUsages()).toContainEqual({
+      kind: 'part',
+      name: 'pkgUnit',
+      typeName: 'Unit',
+      packageName: 'OpsPkg',
+    });
+    expect(db.getUsages()).toContainEqual({
+      kind: 'port',
+      name: 'pkgPort',
+      typeName: 'SignalIF',
+      conjugate: false,
+    });
+    expect(db.getUsages()).toContainEqual({
+      kind: 'attribute',
+      name: 'pkgAttr',
+      typeName: 'Real',
+      value: '5',
+    });
+    expect(db.getConnections()).toEqual([
+      { source: 'p1', target: 'p2' },
+      { source: 'pkgUnit.p1', target: 'pkgPort' },
+    ]);
+  });
+
+  it('throws descriptive errors on lex errors, parse errors, and missing SysmlDB', () => {
+    const db = new SysmlDB();
+    expect(() => parseSysml('sysml-beta\npart def @Bad;', db)).toThrow(/SysML lex error at 2:10/);
+    expect(() => parseSysml('sysml-beta\npart def Broken {', db)).toThrow(/SysML parse error/);
+
+    parser.parser!.yy = {} as never;
+    expect(() => parser.parse('sysml-beta\npart def A;')).toThrow('sysml parser.yy must be a SysmlDB instance');
   });
 });
