@@ -32,7 +32,23 @@ function decodeEntities(raw: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
     .replace(/&amp;/g, '&');
+}
+
+function isVsCodeDarkTheme(): boolean {
+  const body = document.body;
+  if (!body) {
+    return false;
+  }
+  return (
+    body.classList.contains('vscode-dark') ||
+    body.classList.contains('vscode-high-contrast') ||
+    body.dataset.vscodeThemeKind === 'vscode-dark' ||
+    body.dataset.vscodeThemeKind === 'vscode-high-contrast'
+  );
 }
 
 function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
@@ -43,8 +59,9 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
   }
 
   const stack: Element[] = [];
-  const tokenRe = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>|([^<]+)/g;
-  const attrRe = /([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
+  const tokenRe =
+    /<!--[\s\S]*?-->|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>|([^<]+)/g;
+  const attrRe = /([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
   let rootSvg: SVGSVGElement | null = null;
   let match: RegExpExecArray | null;
@@ -69,8 +86,8 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
         attrRe.lastIndex = 0;
         let attrMatch: RegExpExecArray | null;
         while ((attrMatch = attrRe.exec(rawAttrs)) !== null) {
-          const [, name, dqVal, sqVal] = attrMatch;
-          const val = decodeEntities(dqVal ?? sqVal ?? '');
+          const [, name, dqVal, sqVal, unqVal] = attrMatch;
+          const val = decodeEntities(dqVal ?? sqVal ?? unqVal ?? '');
           if (/^on/i.test(name)) {
             continue;
           }
@@ -96,7 +113,9 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
     if (textNode && stack.length > 0) {
       const parent = stack[stack.length - 1];
       if (parent.tagName.toLowerCase() === 'style') {
-        const cleanCss = textNode.replace(/</g, '').replace(/expression\s*\(|(?:javascript|vbscript|data):/gi, '');
+        const cleanCss = textNode
+          .replace(/</g, '')
+          .replace(/expression\s*\(|(?:javascript|vbscript|data):/gi, '');
         parent.appendChild(document.createTextNode(cleanCss));
       } else {
         parent.appendChild(document.createTextNode(decodeEntities(textNode)));
@@ -139,6 +158,13 @@ function measureSvg(svg: SVGSVGElement): void {
   if (viewBox && viewBox.width > 0 && viewBox.height > 0) {
     naturalWidth = viewBox.width;
     naturalHeight = viewBox.height;
+    return;
+  }
+  const attrWidth = Number(svg.getAttribute('width'));
+  const attrHeight = Number(svg.getAttribute('height'));
+  if (attrWidth > 0 && attrHeight > 0) {
+    naturalWidth = attrWidth;
+    naturalHeight = attrHeight;
     return;
   }
   const rect = svg.getBoundingClientRect();
@@ -267,6 +293,7 @@ async function renderBlock(block: HTMLElement): Promise<void> {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
+      theme: isVsCodeDarkTheme() ? 'dark' : 'default',
       sysml: { notation: notationOf(source) },
     } as MermaidConfig);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
@@ -329,7 +356,7 @@ async function renderStandalone(rawCode: string): Promise<void> {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      theme: 'default',
+      theme: isVsCodeDarkTheme() ? 'dark' : 'default',
       sysml: { notation: notationOf(source) },
     } as MermaidConfig);
     const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
