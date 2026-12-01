@@ -20,6 +20,28 @@ let currentZoom = 1;
 let naturalWidth = 0;
 let naturalHeight = 0;
 
+function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
+  const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+  const svgEl = doc.documentElement;
+  if (!(svgEl instanceof SVGSVGElement)) {
+    container.replaceChildren();
+    return null;
+  }
+
+  svgEl.querySelectorAll('script, foreignObject').forEach((el) => el.remove());
+  for (const el of [svgEl, ...svgEl.querySelectorAll('*')]) {
+    for (const attr of [...el.attributes]) {
+      if (/^on/i.test(attr.name) || (/^(href|xlink:href)$/i.test(attr.name) && /^\s*javascript:/i.test(attr.value))) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  }
+
+  const imported = document.importNode(svgEl, true);
+  container.replaceChildren(imported);
+  return imported;
+}
+
 function notationOf(source: string): 'cameo' | 'sysmlv2' {
   return /%%\s*notation:\s*cameo\b/.test(source) ? 'cameo' : 'sysmlv2';
 }
@@ -178,7 +200,7 @@ async function renderBlock(block: HTMLElement): Promise<void> {
     } as MermaidConfig);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
-    block.innerHTML = svg;
+    mountSvg(block, svg);
     block.dataset.sysmlState = 'done';
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -242,8 +264,7 @@ async function renderStandalone(rawCode: string): Promise<void> {
     const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
     setStandaloneError(null);
-    root.innerHTML = svg;
-    const svgEl = root.querySelector('svg');
+    const svgEl = mountSvg(root, svg);
     if (svgEl) {
       measureSvg(svgEl);
       applyZoom();
@@ -284,7 +305,7 @@ function schedule(): void {
 
 window.addEventListener('message', (event: MessageEvent<SysmlRenderMessage>) => {
   const msg = event.data;
-  if (msg && msg.type === 'render') {
+  if (event.source === window.parent && msg && msg.type === 'render') {
     void renderStandalone(msg.code);
   }
 });
