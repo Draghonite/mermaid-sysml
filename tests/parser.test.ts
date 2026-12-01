@@ -302,6 +302,60 @@ describe('sysml diagram plugin', () => {
     });
   });
 
+  it('covers attribute redefines, part-def connections, and package-level usages and connections', () => {
+    const db = new SysmlDB();
+    parseSysml(
+      `
+      sysml-beta bdd
+      package OpsPkg {
+        part def Unit {
+          attribute mass : Real redefines baseMass = 50 [kg];
+          port p1 : SignalIF;
+          port p2 : SignalIF;
+          connect p1 to p2;
+        }
+        part pkgUnit : Unit;
+        port pkgPort : SignalIF;
+        attribute pkgAttr : Real = 5;
+        connect pkgUnit.p1 to pkgPort;
+      }
+      `,
+      db,
+    );
+
+    expect(db.getUsages()).toContainEqual({
+      kind: 'attribute',
+      name: 'mass',
+      typeName: 'Real',
+      redefines: 'baseMass',
+      value: '50',
+      unit: 'kg',
+      owner: 'Unit',
+    });
+    expect(db.getUsages()).toContainEqual({
+      kind: 'part',
+      name: 'pkgUnit',
+      typeName: 'Unit',
+      packageName: 'OpsPkg',
+    });
+    expect(db.getUsages()).toContainEqual({
+      kind: 'port',
+      name: 'pkgPort',
+      typeName: 'SignalIF',
+      conjugate: false,
+    });
+    expect(db.getUsages()).toContainEqual({
+      kind: 'attribute',
+      name: 'pkgAttr',
+      typeName: 'Real',
+      value: '5',
+    });
+    expect(db.getConnections()).toEqual([
+      { source: 'p1', target: 'p2' },
+      { source: 'pkgUnit.p1', target: 'pkgPort' },
+    ]);
+  });
+
   it('throws descriptive errors on lex errors, parse errors, and missing SysmlDB', () => {
     const db = new SysmlDB();
     expect(() => parseSysml('sysml-beta\npart def @Bad;', db)).toThrow(/SysML lex error at 2:10/);
