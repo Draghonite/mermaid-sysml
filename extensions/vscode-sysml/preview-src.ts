@@ -21,13 +21,8 @@ let naturalWidth = 0;
 let naturalHeight = 0;
 
 function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
-  if (/<!(?:DOCTYPE|ENTITY)\b/i.test(svgMarkup)) {
-    container.replaceChildren();
-    return null;
-  }
-
-  const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
-  const svgEl = doc.documentElement;
+  const doc = new DOMParser().parseFromString(svgMarkup, 'text/html');
+  const svgEl = doc.body.querySelector('svg');
   if (!(svgEl instanceof SVGSVGElement)) {
     container.replaceChildren();
     return null;

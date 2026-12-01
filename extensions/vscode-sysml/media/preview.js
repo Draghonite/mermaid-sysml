@@ -21637,9 +21637,7 @@ ${d.join(`
   }
   let pYt, lbn, rMt = "fit", xQe = 1, mAt = 0, bAt = 0;
   function dVn(r, n) {
-    if (/<!(?:DOCTYPE|ENTITY)\b/i.test(n))
-      return r.replaceChildren(), null;
-    const o = new DOMParser().parseFromString(n, "image/svg+xml").documentElement;
+    const o = new DOMParser().parseFromString(n, "text/html").body.querySelector("svg");
     if (!(o instanceof SVGSVGElement))
       return r.replaceChildren(), null;
     o.querySelectorAll("script, foreignObject").forEach((d) => d.remove());
