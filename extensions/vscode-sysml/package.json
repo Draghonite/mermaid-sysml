@@ -16,8 +16,7 @@
   "main": "./extension.js",
   "type": "module",
   "activationEvents": [
-    "onLanguage:markdown",
-    "onLanguage:sysml"
+    "onLanguage:markdown"
   ],
   "scripts": {
     "build": "npx vite build",
