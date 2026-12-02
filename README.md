@@ -10,17 +10,26 @@ An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.register
 
 ![SysML v2 BDD Example](docs/images/vehicle-definitions-bdd.png)
 
-## Features
+## Capabilities
 
-- **SysML v2 Structural Views:** Supports both **Block Definition Diagrams** (`sysml-beta bdd`, default) and **Internal Block Diagrams** (`sysml-beta ibd`).
+### Diagram Views & Frame
+- **Block Definition Diagrams (`sysml-beta bdd`, default):** Visualizes definitions, compartments, specialization hierarchies, compositions, and package boundaries.
+- **Internal Block Diagrams (`sysml-beta ibd`):** Visualizes hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing.
 - **OMG / Cameo Diagram Frame:** Renders standard chamfered SysML frame headers (`bdd [package] Name [Title]`).
-- **Configurable Stereotype Notation:** Switch between native SysML v2 keyword stereotypes (`«part def»`, `«port def»`, `«interface def»`) and SysML v1 / Cameo labels (`«block»`, `«flowSpecification»`, `«interface»`).
-- **Rich SysML v2 Textual Syntax:**
-  - `package`, `doc /* ... */`, and `import` (`private` / `public`, `::*` wildcards)
-  - `part def`, `port def` (`in` / `out` / `inout` flows), `enum def`, and `interface def` (`end` roles and `flow` bindings)
-  - Attributes with typing (`:`), subsetting (`:>`), `redefines`, default values, and units (`= 1750 [kg]`)
-  - Multiplicities (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) and specialization (`:>`)
-  - Hierarchical `part` usages, boundary ports, implicit port resolution from `part def`, and `connect` / `interface ... connect` routing
+- **Configurable Stereotype Notation:** Switch between native SysML v2 keyword stereotypes (`«part def»`, `«port def»`, `«interface def»`, `«enum def»`) and SysML v1 / Cameo labels (`«block»`, `«flowSpecification»`, `«interface»`, `«enumeration»`).
+
+### Supported SysML v2 Language Constructs
+
+| Category | Syntax & Features |
+| :--- | :--- |
+| **Packages & Metadata** | `package Name { ... }` (rendered as tabbed boundary containers in BDDs, including nested packages), `doc /* ... */`, and `private` / `public` `import` with `::*` wildcards |
+| **Definitions** | `part def`, `port def` (`in` / `out` / `inout` flow features), `interface def` (`end` roles and `flow` bindings), and `enum def` (enumeration literals) |
+| **Specialization** | Single and comma-separated multiple inheritance using either `:>` or `specializes` across all definition kinds, including cross-package references (`Pkg::Base`) |
+| **Attributes & Values** | Typing (`:`), subsetting (`:>`), `redefines`, default values (`= 1750`), and units (`[kg]`) |
+| **Multiplicities** | Exact, bounded, and unbounded ranges (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) on parts, attributes, and ports |
+| **Usages & Connectors** | Hierarchical `part` usages, conjugated ports (`~PortIF`), implicit boundary port synthesis from `part def`, `connect`, and `interface ... connect` |
+
+### Tooling
 - **VS Code Markdown Preview Extension:** Includes a lightweight companion extension in `extensions/vscode-sysml/` to render `sysml-beta` blocks natively in VS Code's Markdown preview.
 
 ## Installation
@@ -79,6 +88,26 @@ package VehicleDefinitions {
     end hub: WheelHubIF;
 
     flow axleMount.transferredTorque to hub.appliedTorque;
+  }
+}
+```
+
+## Example: Multi-Specialization & Package Boundaries
+
+```sysml
+sysml-beta bdd
+title Hybrid Powertrain Inheritance
+package PowertrainCore {
+  part def CombustionEngine {
+    attribute displacement : Real;
+  }
+  part def ElectricMotor {
+    attribute peakPower : Real;
+  }
+}
+package HybridModels {
+  part def HybridDrive specializes PowertrainCore::CombustionEngine, PowertrainCore::ElectricMotor {
+    attribute regenEfficiency : Real;
   }
 }
 ```

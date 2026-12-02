@@ -37,7 +37,7 @@ interface BoxModel {
   id: string;
   kind: 'part' | 'port' | 'interface' | 'enum';
   name: string;
-  specializes?: string;
+  specializes?: string[];
   packageName?: string;
   width: number;
   visualWidth: number;
@@ -150,13 +150,13 @@ function compartmentHeight(lines: string[]): number {
 function boxFrom(
   kind: BoxModel['kind'],
   name: string,
-  specializes: string | undefined,
+  specializes: string[] | undefined,
   packageName: string | undefined,
   compartments: BoxCompartment[],
   ports: SysmlPortUsage[],
   notation: SysmlNotation,
 ): BoxModel {
-  const nameLine = specializes ? `${name} :> ${specializes}` : name;
+  const nameLine = specializes && specializes.length > 0 ? `${name} :> ${specializes.join(', ')}` : name;
   const lines = [guillemet(keywordOf(kind, notation)), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
   let westPad = 0;
   let eastPad = 0;
@@ -175,7 +175,7 @@ function boxFrom(
     id: name,
     kind,
     name,
-    ...(specializes ? { specializes } : {}),
+    ...(specializes && specializes.length > 0 ? { specializes } : {}),
     ...(packageName ? { packageName } : {}),
     width: visualWidth + westPad + eastPad,
     visualWidth,
@@ -449,13 +449,18 @@ function layoutEdges(
       });
       return;
     }
-    if (relationship.kind === 'specialization' && nodes.has(relationship.source) && nodes.has(relationship.target)) {
-      edges.push({
-        id: `specialization-${index}`,
-        kind: 'specialization',
-        sources: [relationship.target],
-        targets: [relationship.source],
-      });
+    if (relationship.kind === 'specialization') {
+      const targetId = relationship.target.includes('::')
+        ? relationship.target.slice(relationship.target.lastIndexOf('::') + 2)
+        : relationship.target;
+      if (nodes.has(relationship.source) && nodes.has(targetId)) {
+        edges.push({
+          id: `specialization-${index}`,
+          kind: 'specialization',
+          sources: [targetId],
+          targets: [relationship.source],
+        });
+      }
       return;
     }
     if (relationship.kind === 'connect') {
@@ -472,19 +477,19 @@ function layoutEdges(
     }
   });
   for (const definition of interfaceDefs) {
-      for (const end of definition.ends) {
-        const portDef = resolvePortDef(end.typeName);
-        if (!portDef || !nodes.has(definition.name) || !nodes.has(portDef.name)) {
-          continue;
-        }
-        edges.push({
-          id: `end-${definition.name}-${end.name}`,
-          kind: 'end',
-          role: end.name,
-          sources: [definition.name],
-          targets: [portDef.name],
-        });
+    for (const end of definition.ends) {
+      const portDef = resolvePortDef(end.typeName);
+      if (!portDef || !nodes.has(definition.name) || !nodes.has(portDef.name)) {
+        continue;
       }
+      edges.push({
+        id: `end-${definition.name}-${end.name}`,
+        kind: 'end',
+        role: end.name,
+        sources: [definition.name],
+        targets: [portDef.name],
+      });
+    }
   }
   return edges;
 }
@@ -519,7 +524,7 @@ function packageNode(pkg: SysmlPackage, boxes: BoxModel[], edges: LayoutEdge[], 
     ...packages.filter((child) => child.parent === pkg.name).map((child) => packageNode(child, boxes, edges, packages)),
   ];
   const ids = new Set(children.map((child) => child.id));
-  const topPad = 24;
+  const topPad = 40;
   return {
     id: `pkg:${pkg.name}`,
     layoutOptions: {
@@ -637,15 +642,6 @@ function generalizationTriangle(tip: ElkPoint, away: ElkPoint, size: number): st
   const right = { x: base.x - vx * size * 0.55, y: base.y - vy * size * 0.55 };
   return `${tip.x},${tip.y} ${left.x},${left.y} ${right.x},${right.y}`;
 }
-
-/** Open arrowhead whose tip is `tip` and whose wings trail back toward `away`. */
-// function openArrow(tip: ElkPoint, away: ElkPoint, size: number): string {
-//   const { ux, uy, vx, vy } = axis(tip, away);
-//   const base = { x: tip.x + ux * size, y: tip.y + uy * size };
-//   const left = { x: base.x + vx * size * 0.45, y: base.y + vy * size * 0.45 };
-//   const right = { x: base.x - vx * size * 0.45, y: base.y - vy * size * 0.45 };
-//   return `M${left.x},${left.y} L${tip.x},${tip.y} L${right.x},${right.y}`;
-// }
 
 function directionGlyph(cx: number, cy: number, direction: 'in' | 'out' | 'inout', side: 'e' | 'w'): string {
   const inward = side === 'e' ? { x: -1, y: 0 } : { x: 1, y: 0 };
@@ -794,13 +790,24 @@ export const renderer: DiagramRenderer = {
         db.resolvePortDef(reference),
       );
       const loose = boxes.filter((box) => !box.packageName);
-      const looseIds = new Set(loose.map((box) => box.id));
+      const pkgEdgeIds = new Set(
+        packages.flatMap((pkg) => {
+          const members = new Set([
+            ...boxes.filter((box) => box.packageName === pkg.name).map((box) => box.id),
+            ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
+          ]);
+          return edges
+            .filter((edge) => edge.sources.every((s) => members.has(s)) && edge.targets.every((t) => members.has(t)))
+            .map((edge) => edge.id);
+        }),
+      );
       graph = {
         id: 'sysml-bdd',
         layoutOptions: {
           'elk.algorithm': 'layered',
           'elk.direction': 'DOWN',
           'elk.edgeRouting': 'ORTHOGONAL',
+          'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
           'elk.spacing.nodeNode': '48',
           'elk.layered.spacing.nodeNodeBetweenLayers': '72',
           'elk.spacing.edgeNode': '28',
@@ -811,9 +818,7 @@ export const renderer: DiagramRenderer = {
           ...packages.filter((pkg) => !pkg.parent).map((pkg) => packageNode(pkg, boxes, edges, packages)),
           ...loose.map(defNode),
         ],
-        edges: edges
-          .filter((edge) => edge.sources.every((source) => looseIds.has(source)) && edge.targets.every((target) => looseIds.has(target)))
-          .map(elkEdge),
+        edges: edges.filter((edge) => !pkgEdgeIds.has(edge.id)).map(elkEdge),
       };
     }
 
@@ -914,6 +919,36 @@ export const renderer: DiagramRenderer = {
     heading.append('tspan').text(headerRest);
     const canvas = root.append('g').attr('transform', `translate(${contentX},${contentY})`);
     const nodeById = new Map(placed.nodes.map((placedNode) => [placedNode.box.id, placedNode]));
+    const packageLayer = canvas.append('g').attr('class', 'sysml-packages');
+    for (const pkg of placed.packages) {
+      const pkgGroup = packageLayer
+        .append('g')
+        .attr('class', 'sysml-package')
+        .attr('transform', `translate(${pkg.x},${pkg.y})`);
+      const pkgTabW = Math.max(96, labelWidth(pkg.name) + 24);
+      const pkgTabH = 24;
+      const pkgWidth = Math.max(pkg.width, pkgTabW);
+      pkgGroup
+        .append('rect')
+        .attr('class', 'sysml-package-tab')
+        .attr('x', 0)
+        .attr('y', 0)
+        .attr('width', pkgTabW)
+        .attr('height', pkgTabH);
+      pkgGroup
+        .append('text')
+        .attr('class', 'sysml-package-name')
+        .attr('x', 12)
+        .attr('y', 17)
+        .text(pkg.name);
+      pkgGroup
+        .append('rect')
+        .attr('class', 'sysml-package-body')
+        .attr('x', 0)
+        .attr('y', pkgTabH)
+        .attr('width', pkgWidth)
+        .attr('height', Math.max(pkg.height - pkgTabH, 24));
+    }
     const nodeLayer = canvas.append('g').attr('class', 'sysml-nodes');
     const edgeLayer = canvas.append('g').attr('class', 'sysml-edges');
     const markerLayer = canvas.append('g').attr('class', 'sysml-markers');
@@ -1035,8 +1070,8 @@ export const renderer: DiagramRenderer = {
       const centerX = visualX + visualWidth / 2;
       const blockTitle = box.usage
         ? `${box.name}${box.typeName ? ` : ${box.typeName}` : ''}${box.multiplicity ? ` [${box.multiplicity}]` : ''}`
-        : box.specializes
-          ? `${box.name} :> ${box.specializes}`
+        : box.specializes && box.specializes.length > 0
+          ? `${box.name} :> ${box.specializes.join(', ')}`
           : box.name;
       appendClassifierHeader(
         body,

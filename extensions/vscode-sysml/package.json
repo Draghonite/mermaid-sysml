@@ -15,11 +15,8 @@
   "categories": ["Programming Languages", "Visualization"],
   "main": "./extension.js",
   "type": "module",
-  "activationEvents": [
-    "onLanguage:markdown"
-  ],
   "scripts": {
-    "build": "npx vite build",
+    "build": "vite build && node -e \"const fs=require('fs'); const p=require.resolve('mermaid/dist/mermaid.min.js'); const s=fs.readFileSync(p,'utf8'); fs.writeFileSync('media/mermaid.min.js', s + '\\n;globalThis.mermaid = (__esbuild_esm_mermaid_nm && (__esbuild_esm_mermaid_nm.mermaid?.default || __esbuild_esm_mermaid_nm.mermaid)) || globalThis.mermaid;\\n');\"",
     "watch": "npx vite build --watch",
     "package": "npm run build && npx @vscode/vsce package --no-dependencies",
     "install:local": "npm run package && code --install-extension mermaid-sysml-preview-0.1.0.vsix --force"
@@ -61,6 +58,7 @@
     },
     "markdown.markdownItPlugins": true,
     "markdown.previewScripts": [
+      "./media/mermaid.min.js",
       {
         "path": "./media/preview.js",
         "type": "module"

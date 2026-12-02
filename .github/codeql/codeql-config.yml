@@ -1,0 +1,4 @@
+name: "CodeQL Config"
+
+paths-ignore:
+  - extensions/vscode-sysml/media/mermaid.min.js

@@ -8,8 +8,9 @@ export default defineConfig({
     emptyOutDir: true,
     lib: {
       entry: 'preview-src.ts',
-      formats: ['es'],
-      fileName: 'preview',
+      name: 'SysmlPreview',
+      formats: ['iife'],
+      fileName: () => 'preview.js',
     },
     rollupOptions: {
       output: {

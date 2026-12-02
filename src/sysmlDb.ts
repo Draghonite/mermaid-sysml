@@ -5,7 +5,7 @@ import type { SysmlViewKind } from './sysmlConfig.js';
 export interface SysmlDefinition {
   kind: 'part' | 'port' | 'enum';
   name: string;
-  specializes?: string;
+  specializes?: string[];
 }
 
 export interface SysmlPackage {
@@ -22,7 +22,7 @@ export interface SysmlImport {
 
 export interface SysmlPartDef {
   name: string;
-  specializes?: string;
+  specializes?: string[];
   doc?: string;
   packageName?: string;
 }
@@ -36,7 +36,7 @@ export interface SysmlFlowFeature {
 
 export interface SysmlPortDef {
   name: string;
-  specializes?: string;
+  specializes?: string[];
   doc?: string;
   packageName?: string;
   flows: SysmlFlowFeature[];
@@ -44,7 +44,7 @@ export interface SysmlPortDef {
 
 export interface SysmlEnumDef {
   name: string;
-  specializes?: string;
+  specializes?: string[];
   doc?: string;
   packageName?: string;
   literals: string[];
@@ -62,7 +62,7 @@ export interface SysmlInterfaceFlow {
 
 export interface SysmlInterfaceDef {
   name: string;
-  specializes?: string;
+  specializes?: string[];
   doc?: string;
   packageName?: string;
   ends: SysmlInterfaceEnd[];
@@ -206,7 +206,10 @@ export class SysmlDB implements DiagramDB {
 
   /** Part and port definitions in source order. */
   getDefinitions(): SysmlDefinition[] {
-    return this.orderedDefs.map((definition) => ({ ...definition }));
+    return this.orderedDefs.map((definition) => ({
+      ...definition,
+      ...(definition.specializes ? { specializes: [...definition.specializes] } : {}),
+    }));
   }
 
   /**
@@ -268,14 +271,13 @@ export class SysmlDB implements DiagramDB {
     const relationships: SysmlRelationship[] = [];
 
     for (const definition of this.orderedDefs) {
-      if (!definition.specializes) {
-        continue;
+      for (const supertype of definition.specializes ?? []) {
+        relationships.push({
+          kind: 'specialization',
+          source: definition.name,
+          target: supertype,
+        });
       }
-      relationships.push({
-        kind: 'specialization',
-        source: definition.name,
-        target: definition.specializes,
-      });
     }
 
     for (const usage of this.usages) {
@@ -387,6 +389,10 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter((entry) => entry[1] !== undefined)) as T;
 }
 
+function copySpecializes(specializes: string[] | undefined): string[] | undefined {
+  return specializes && specializes.length > 0 ? [...specializes] : undefined;
+}
+
 function copyPackage(pkg: SysmlPackage): SysmlPackage {
   return defined({ name: pkg.name, doc: pkg.doc, parent: pkg.parent });
 }
@@ -402,7 +408,7 @@ function copyImport(statement: SysmlImport): SysmlImport {
 function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
   return defined({
     name: definition.name,
-    specializes: definition.specializes,
+    specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
     packageName: definition.packageName,
   });
@@ -420,7 +426,7 @@ function copyFlow(flow: SysmlFlowFeature): SysmlFlowFeature {
 function copyPortDef(definition: SysmlPortDef): SysmlPortDef {
   return defined({
     name: definition.name,
-    specializes: definition.specializes,
+    specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
     packageName: definition.packageName,
     flows: definition.flows.map(copyFlow),
@@ -430,7 +436,7 @@ function copyPortDef(definition: SysmlPortDef): SysmlPortDef {
 function copyInterfaceDef(definition: SysmlInterfaceDef): SysmlInterfaceDef {
   return defined({
     name: definition.name,
-    specializes: definition.specializes,
+    specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
     packageName: definition.packageName,
     ends: definition.ends.map((end) => ({ ...end })),
@@ -441,15 +447,15 @@ function copyInterfaceDef(definition: SysmlInterfaceDef): SysmlInterfaceDef {
 function copyEnumDef(definition: SysmlEnumDef): SysmlEnumDef {
   return defined({
     name: definition.name,
-    specializes: definition.specializes,
+    specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
     packageName: definition.packageName,
     literals: [...definition.literals],
   });
 }
 
-function toOrdered(definition: { name: string; specializes?: string }, kind: 'part' | 'port' | 'enum'): SysmlDefinition {
-  return defined({ kind, name: definition.name, specializes: definition.specializes });
+function toOrdered(definition: { name: string; specializes?: string[] }, kind: 'part' | 'port' | 'enum'): SysmlDefinition {
+  return defined({ kind, name: definition.name, specializes: copySpecializes(definition.specializes) });
 }
 
 function copyConnection(connection: SysmlConnection): SysmlConnection {
