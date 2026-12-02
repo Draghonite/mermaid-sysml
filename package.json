@@ -1,6 +1,6 @@
 {
   "name": "mermaid-sysml",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "External Mermaid diagram plugin for SysML v2 (sysml-beta) block definition and internal block diagrams.",
   "keywords": [
     "mermaid",

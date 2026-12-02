@@ -2,7 +2,7 @@
   "name": "mermaid-sysml-preview",
   "displayName": "SysML Mermaid Preview",
   "description": "Renders sysml and sysml-beta fences in the VS Code Markdown preview and previews standalone .sysml files with mermaid-sysml.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "draghonite",
   "repository": {
     "type": "git",
@@ -19,7 +19,7 @@
     "build": "vite build && node -e \"const fs=require('fs'); const p=require.resolve('mermaid/dist/mermaid.min.js'); const s=fs.readFileSync(p,'utf8'); fs.writeFileSync('media/mermaid.min.js', s + '\\n;globalThis.mermaid = (__esbuild_esm_mermaid_nm && (__esbuild_esm_mermaid_nm.mermaid?.default || __esbuild_esm_mermaid_nm.mermaid)) || globalThis.mermaid;\\n');\"",
     "watch": "npx vite build --watch",
     "package": "npm run build && npx @vscode/vsce package --no-dependencies",
-    "install:local": "npm run package && code --install-extension mermaid-sysml-preview-0.1.0.vsix --force"
+    "install:local": "npm run package && code --install-extension mermaid-sysml-preview-0.2.0.vsix --force"
   },
   "contributes": {
     "languages": [
