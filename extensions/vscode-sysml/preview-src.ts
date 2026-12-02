@@ -1,16 +1,68 @@
-import mermaid from 'mermaid';
 import type { MermaidConfig } from 'mermaid';
 import { sysmlDiagram } from '../../src/index.ts';
 import { isSysmlSource } from './fence.js';
 
-interface SysmlRenderMessage {
-  type: 'render';
-  code: string;
+interface MermaidApi {
+  initialize(config: MermaidConfig): void;
+  registerExternalDiagrams(
+    diagrams: unknown[],
+    options?: { lazyLoad?: boolean }
+  ): Promise<void>;
+  render(id: string, text: string): Promise<{ svg: string }>;
+}
+
+declare global {
+  interface Window {
+    mermaid?: MermaidApi;
+    __sysmlMermaid?: MermaidApi & { default?: MermaidApi };
+    __esbuild_esm_mermaid_nm?: {
+      mermaid?: MermaidApi & { default?: MermaidApi };
+    };
+  }
+}
+
+async function getMermaid(): Promise<MermaidApi> {
+  const existing =
+    window.mermaid ??
+    window.__sysmlMermaid?.default ??
+    window.__sysmlMermaid ??
+    window.__esbuild_esm_mermaid_nm?.mermaid?.default ??
+    window.__esbuild_esm_mermaid_nm?.mermaid;
+  if (existing && typeof existing.render === 'function') {
+    return existing;
+  }
+
+  return new Promise<MermaidApi>((resolve, reject) => {
+    const deadline = Date.now() + 5000;
+    const poll = () => {
+      const m =
+        window.mermaid ??
+        window.__sysmlMermaid?.default ??
+        window.__sysmlMermaid ??
+        window.__esbuild_esm_mermaid_nm?.mermaid?.default ??
+        window.__esbuild_esm_mermaid_nm?.mermaid;
+      if (m && typeof m.render === 'function') {
+        resolve(m);
+        return;
+      }
+      if (Date.now() > deadline) {
+        reject(new Error('Mermaid runtime failed to load before preview.js.'));
+        return;
+      }
+      setTimeout(poll, 25);
+    };
+    poll();
+  });
 }
 
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
 };
+
+interface SysmlRenderMessage {
+  type: 'render';
+  code: string;
+}
 
 let vscodeApi: { postMessage(message: unknown): void } | undefined;
 
@@ -144,13 +196,15 @@ function normalizeStandaloneSource(rawCode: string): string {
   return isSysmlSource(trimmed) ? trimmed : `sysml\n${trimmed}`;
 }
 
-async function ensureRegistered(): Promise<void> {
+async function ensureRegistered(): Promise<MermaidApi> {
+  const mermaid = await getMermaid();
   if (!registered) {
     registered = mermaid
       .registerExternalDiagrams([sysmlDiagram], { lazyLoad: false })
       .then(() => undefined);
   }
   await registered;
+  return mermaid;
 }
 
 function measureSvg(svg: SVGSVGElement): void {
@@ -290,6 +344,7 @@ async function renderBlock(block: HTMLElement): Promise<void> {
   block.dataset.sysmlSource = source;
   try {
     await ensureRegistered();
+    const mermaid = await getMermaid();
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
@@ -322,6 +377,12 @@ function setStandaloneError(message: string | null): void {
     banner.classList.add('visible');
     if (root.querySelector('svg')) {
       root.classList.add('stale');
+    } else {
+      root.replaceChildren();
+      const item = document.createElement('p');
+      item.className = 'sysml-diagram-error';
+      item.textContent = message;
+      root.append(item);
     }
   } else {
     banner.textContent = '';
@@ -353,6 +414,7 @@ async function renderStandalone(rawCode: string): Promise<void> {
 
   try {
     await ensureRegistered();
+    const mermaid = await getMermaid();
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
@@ -376,6 +438,13 @@ async function renderStandalone(rawCode: string): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     setStandaloneError(message);
+    if (!root.querySelector('svg')) {
+      root.replaceChildren();
+      const errEl = document.createElement('pre');
+      errEl.className = 'sysml-diagram-error';
+      errEl.textContent = message;
+      root.append(errEl);
+    }
   }
 }
 
@@ -403,7 +472,7 @@ function schedule(): void {
 
 window.addEventListener('message', (event: MessageEvent<SysmlRenderMessage>) => {
   const msg = event.data;
-  if (event.source === window.parent && msg && msg.type === 'render') {
+  if (msg && msg.type === 'render' && typeof msg.code === 'string') {
     void renderStandalone(msg.code);
   }
 });
