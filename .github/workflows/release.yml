@@ -34,7 +34,7 @@ jobs:
         run: npm run package:vsix
 
       - name: Generate build provenance attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             mermaid-sysml-*.tgz
