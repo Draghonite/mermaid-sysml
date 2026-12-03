@@ -57,7 +57,7 @@
     "elkjs": "^0.12.2"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "eslint": "^9.39.5",
     "happy-dom": "^21.0.4",
     "marked": "^18.3.0",
