@@ -106,12 +106,12 @@ describe('sysml diagram plugin', () => {
 
     expect(db.getDefinitions()).toEqual([
       { kind: 'port', name: 'FuelCmd' },
-      { kind: 'port', name: 'FastFuel', specializes: 'FuelCmd' },
+      { kind: 'port', name: 'FastFuel', specializes: ['FuelCmd'] },
       { kind: 'part', name: 'Vehicle' },
       { kind: 'part', name: 'Engine' },
       { kind: 'part', name: 'Wheel' },
       { kind: 'part', name: 'Kit' },
-      { kind: 'part', name: 'SportsCar', specializes: 'Vehicle' },
+      { kind: 'part', name: 'SportsCar', specializes: ['Vehicle'] },
     ]);
     expect(db.getUsages()).toEqual([
       { kind: 'attribute', name: 'mass', typeName: 'Real', owner: 'Vehicle', value: '1400' },
@@ -151,6 +151,28 @@ describe('sysml diagram plugin', () => {
       { kind: 'composition', source: 'Vehicle', target: 'Kit', label: 'optional', multiplicity: '*' },
       { kind: 'connect', source: 'fuelCmd', target: 'torque' },
       { kind: 'connect', source: 'Vehicle.fuelReturn', target: 'Engine.torque' },
+    ]);
+  });
+
+  it('parses specializes keyword and comma-separated multiple supertypes', () => {
+    const db = new SysmlDB();
+    parseSysml(
+      `
+      sysml-beta bdd
+      part def GasVehicle;
+      part def ElectricVehicle;
+      part def Hybrid specializes GasVehicle, ElectricVehicle;
+      `,
+      db,
+    );
+
+    expect(db.getPartDefs()[2]).toEqual({
+      name: 'Hybrid',
+      specializes: ['GasVehicle', 'ElectricVehicle'],
+    });
+    expect(db.getRelationships()).toEqual([
+      { kind: 'specialization', source: 'Hybrid', target: 'GasVehicle' },
+      { kind: 'specialization', source: 'Hybrid', target: 'ElectricVehicle' },
     ]);
   });
 
@@ -291,7 +313,7 @@ describe('sysml diagram plugin', () => {
 
     expect(db.getImports()).toContainEqual({ visibility: 'public', path: 'ScalarValues::*' });
     expect(db.getPortDefs()[0]?.flows).toEqual([{ direction: 'inout', name: 'bus', typeName: 'Signal' }]);
-    expect(db.getInterfaceDefs()[0]).toMatchObject({ name: 'SignalLink', specializes: 'SignalIF' });
+    expect(db.getInterfaceDefs()[0]).toMatchObject({ name: 'SignalLink', specializes: ['SignalIF'] });
     expect(db.getEnumDefs()[0]?.name).toBe('State');
     expect(db.getUsages()).toContainEqual({
       kind: 'attribute',

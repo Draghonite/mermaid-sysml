@@ -1,16 +1,68 @@
-import mermaid from 'mermaid';
 import type { MermaidConfig } from 'mermaid';
 import { sysmlDiagram } from '../../src/index.ts';
 import { isSysmlSource } from './fence.js';
 
-interface SysmlRenderMessage {
-  type: 'render';
-  code: string;
+interface MermaidApi {
+  initialize(config: MermaidConfig): void;
+  registerExternalDiagrams(
+    diagrams: unknown[],
+    options?: { lazyLoad?: boolean }
+  ): Promise<void>;
+  render(id: string, text: string): Promise<{ svg: string }>;
+}
+
+declare global {
+  interface Window {
+    mermaid?: MermaidApi;
+    __sysmlMermaid?: MermaidApi & { default?: MermaidApi };
+    __esbuild_esm_mermaid_nm?: {
+      mermaid?: MermaidApi & { default?: MermaidApi };
+    };
+  }
+}
+
+async function getMermaid(): Promise<MermaidApi> {
+  const existing =
+    window.mermaid ??
+    window.__sysmlMermaid?.default ??
+    window.__sysmlMermaid ??
+    window.__esbuild_esm_mermaid_nm?.mermaid?.default ??
+    window.__esbuild_esm_mermaid_nm?.mermaid;
+  if (existing && typeof existing.render === 'function') {
+    return existing;
+  }
+
+  return new Promise<MermaidApi>((resolve, reject) => {
+    const deadline = Date.now() + 5000;
+    const poll = () => {
+      const m =
+        window.mermaid ??
+        window.__sysmlMermaid?.default ??
+        window.__sysmlMermaid ??
+        window.__esbuild_esm_mermaid_nm?.mermaid?.default ??
+        window.__esbuild_esm_mermaid_nm?.mermaid;
+      if (m && typeof m.render === 'function') {
+        resolve(m);
+        return;
+      }
+      if (Date.now() > deadline) {
+        reject(new Error('Mermaid runtime failed to load before preview.js.'));
+        return;
+      }
+      setTimeout(poll, 25);
+    };
+    poll();
+  });
 }
 
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
 };
+
+interface SysmlRenderMessage {
+  type: 'render';
+  code: string;
+}
 
 let vscodeApi: { postMessage(message: unknown): void } | undefined;
 
@@ -32,7 +84,23 @@ function decodeEntities(raw: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
     .replace(/&amp;/g, '&');
+}
+
+function isVsCodeDarkTheme(): boolean {
+  const body = document.body;
+  if (!body) {
+    return false;
+  }
+  return (
+    body.classList.contains('vscode-dark') ||
+    body.classList.contains('vscode-high-contrast') ||
+    body.dataset.vscodeThemeKind === 'vscode-dark' ||
+    body.dataset.vscodeThemeKind === 'vscode-high-contrast'
+  );
 }
 
 function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
@@ -43,8 +111,9 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
   }
 
   const stack: Element[] = [];
-  const tokenRe = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>|([^<]+)/g;
-  const attrRe = /([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
+  const tokenRe =
+    /<!--[\s\S]*?-->|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>|([^<]+)/g;
+  const attrRe = /([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
   let rootSvg: SVGSVGElement | null = null;
   let match: RegExpExecArray | null;
@@ -69,8 +138,8 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
         attrRe.lastIndex = 0;
         let attrMatch: RegExpExecArray | null;
         while ((attrMatch = attrRe.exec(rawAttrs)) !== null) {
-          const [, name, dqVal, sqVal] = attrMatch;
-          const val = decodeEntities(dqVal ?? sqVal ?? '');
+          const [, name, dqVal, sqVal, unqVal] = attrMatch;
+          const val = decodeEntities(dqVal ?? sqVal ?? unqVal ?? '');
           if (/^on/i.test(name)) {
             continue;
           }
@@ -96,7 +165,9 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
     if (textNode && stack.length > 0) {
       const parent = stack[stack.length - 1];
       if (parent.tagName.toLowerCase() === 'style') {
-        const cleanCss = textNode.replace(/</g, '').replace(/expression\s*\(|(?:javascript|vbscript|data):/gi, '');
+        const cleanCss = textNode
+          .replace(/</g, '')
+          .replace(/expression\s*\(|(?:javascript|vbscript|data):/gi, '');
         parent.appendChild(document.createTextNode(cleanCss));
       } else {
         parent.appendChild(document.createTextNode(decodeEntities(textNode)));
@@ -125,13 +196,15 @@ function normalizeStandaloneSource(rawCode: string): string {
   return isSysmlSource(trimmed) ? trimmed : `sysml\n${trimmed}`;
 }
 
-async function ensureRegistered(): Promise<void> {
+async function ensureRegistered(): Promise<MermaidApi> {
+  const mermaid = await getMermaid();
   if (!registered) {
     registered = mermaid
       .registerExternalDiagrams([sysmlDiagram], { lazyLoad: false })
       .then(() => undefined);
   }
   await registered;
+  return mermaid;
 }
 
 function measureSvg(svg: SVGSVGElement): void {
@@ -139,6 +212,13 @@ function measureSvg(svg: SVGSVGElement): void {
   if (viewBox && viewBox.width > 0 && viewBox.height > 0) {
     naturalWidth = viewBox.width;
     naturalHeight = viewBox.height;
+    return;
+  }
+  const attrWidth = Number(svg.getAttribute('width'));
+  const attrHeight = Number(svg.getAttribute('height'));
+  if (attrWidth > 0 && attrHeight > 0) {
+    naturalWidth = attrWidth;
+    naturalHeight = attrHeight;
     return;
   }
   const rect = svg.getBoundingClientRect();
@@ -264,9 +344,11 @@ async function renderBlock(block: HTMLElement): Promise<void> {
   block.dataset.sysmlSource = source;
   try {
     await ensureRegistered();
+    const mermaid = await getMermaid();
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
+      theme: isVsCodeDarkTheme() ? 'dark' : 'default',
       sysml: { notation: notationOf(source) },
     } as MermaidConfig);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
@@ -295,6 +377,12 @@ function setStandaloneError(message: string | null): void {
     banner.classList.add('visible');
     if (root.querySelector('svg')) {
       root.classList.add('stale');
+    } else {
+      root.replaceChildren();
+      const item = document.createElement('p');
+      item.className = 'sysml-diagram-error';
+      item.textContent = message;
+      root.append(item);
     }
   } else {
     banner.textContent = '';
@@ -326,10 +414,11 @@ async function renderStandalone(rawCode: string): Promise<void> {
 
   try {
     await ensureRegistered();
+    const mermaid = await getMermaid();
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      theme: 'default',
+      theme: isVsCodeDarkTheme() ? 'dark' : 'default',
       sysml: { notation: notationOf(source) },
     } as MermaidConfig);
     const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
@@ -349,6 +438,13 @@ async function renderStandalone(rawCode: string): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     setStandaloneError(message);
+    if (!root.querySelector('svg')) {
+      root.replaceChildren();
+      const errEl = document.createElement('pre');
+      errEl.className = 'sysml-diagram-error';
+      errEl.textContent = message;
+      root.append(errEl);
+    }
   }
 }
 
@@ -376,7 +472,7 @@ function schedule(): void {
 
 window.addEventListener('message', (event: MessageEvent<SysmlRenderMessage>) => {
   const msg = event.data;
-  if (event.source === window.parent && msg && msg.type === 'render') {
+  if (msg && msg.type === 'render' && typeof msg.code === 'string') {
     void renderStandalone(msg.code);
   }
 });

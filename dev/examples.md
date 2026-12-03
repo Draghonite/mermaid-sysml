@@ -130,3 +130,24 @@ package TransmissionTypes {
   }
 }
 ```
+
+## Multi-specialization and packages
+
+A `bdd` with package boundary containers, the `specializes` keyword, and comma-separated multiple inheritance across packages.
+
+```mermaid
+sysml-beta bdd
+title Hybrid Powertrain Inheritance
+package PowertrainCore {
+  part def CombustionEngine {
+    attribute displacement : Real;
+  }
+  part def ElectricMotor {
+    attribute peakPower : Real;
+  }
+}
+package HybridModels {
+  part def HybridDrive specializes PowertrainCore::CombustionEngine, PowertrainCore::ElectricMotor {
+    attribute regenEfficiency : Real;
+  }
+}

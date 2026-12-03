@@ -40,6 +40,7 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-size: ${fontSize};
       font-weight: 600;
       fill: ${text};
+      stroke: none;
     }
     .sysml-diagram-frame {
       fill: ${pick(theme.background, pick(theme.mainBkg, '#ffffff'))};
@@ -55,6 +56,7 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-family: ${fontFamily};
       font-size: 14px;
       fill: ${text};
+      stroke: none;
     }
     .sysml-diagram-kind {
       font-weight: 700;
@@ -73,6 +75,7 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-family: ${fontFamily};
       font-size: 11px;
       fill: ${muted};
+      stroke: none;
     }
     .sysml-block-name,
     .sysml-package-name {
@@ -80,12 +83,14 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-size: 14px;
       font-weight: 700;
       fill: ${text};
+      stroke: none;
     }
     .sysml-usage-name {
       font-family: ${fontFamily};
       font-size: 14px;
       font-weight: 700;
       fill: ${text};
+      stroke: none;
     }
     .sysml-usage-underline {
       stroke: ${text};
@@ -96,12 +101,14 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-size: 10px;
       font-style: italic;
       fill: ${text};
+      stroke: none;
       text-anchor: middle;
     }
     .sysml-item {
       font-family: ${fontFamily};
       font-size: 14px;
       fill: ${text};
+      stroke: none;
     }
     .sysml-port {
       fill: ${pick(theme.background, pick(theme.mainBkg, header))};
@@ -119,8 +126,9 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-family: ${fontFamily};
       font-size: 12px;
       fill: ${text};
+      stroke: none;
     }
-    .sysml-package {
+    .sysml-package-body {
       fill: ${pick(theme.background, pick(theme.mainBkg, 'transparent'))};
       stroke: ${border};
       stroke-width: 1.5;
@@ -135,6 +143,7 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-size: 12px;
       font-style: italic;
       fill: ${text};
+      stroke: none;
     }
     .sysml-edge {
       fill: none;
@@ -152,6 +161,7 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-family: ${fontFamily};
       font-size: 12px;
       fill: ${text};
+      stroke: none;
     }
     .sysml-composition-diamond {
       fill: ${text};
