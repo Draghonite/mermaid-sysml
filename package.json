@@ -58,7 +58,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "eslint": "^9.39.5",
+    "eslint": "^10.16.0",
     "happy-dom": "^21.0.4",
     "marked": "^18.3.0",
     "typescript": "^5.9.3",
