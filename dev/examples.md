@@ -9,7 +9,7 @@ A diagram comment `%% notation: cameo` selects Cameo keywords (`«block»`, `«f
 A small `bdd` with attributes, multiplicities, and specialization.
 
 ```mermaid
-sysml-beta bdd
+sysml-beta 
 title Vehicle Specialization
 part def Vehicle {
   attribute mass :> ISQ::mass;
@@ -151,3 +151,29 @@ package HybridModels {
     attribute regenEfficiency : Real;
   }
 }
+```
+
+## Camera
+
+```mermaid
+sysml-beta
+
+%% include: ./models/camera.sysml
+```
+
+## Toaster-System
+
+```mermaid
+sysml-beta
+
+%% include: ./models/toaster-system.sysml
+```
+
+## Vehicle Model
+
+```mermaid
+sysml-beta
+
+%% include: ./models/vehicle-model.sysml
+```
+
