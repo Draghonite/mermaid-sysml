@@ -61,7 +61,7 @@
     "@eslint/js": "^9.39.5",
     "@vitest/coverage-v8": "^5.1.2",
     "antlr-ng": "^1.0.10",
-    "eslint": "^9.39.5",
+    "eslint": "^10.16.0",
     "happy-dom": "^21.0.4",
     "marked": "^18.3.0",
     "mermaid": "^12.1.1",
