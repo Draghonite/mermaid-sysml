@@ -4,7 +4,7 @@
 [![CodeQL](https://github.com/Draghonite/mermaid-sysml/actions/workflows/codeql.yml/badge.svg)](https://github.com/Draghonite/mermaid-sysml/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.registerExternalDiagrams`) providing **SysML v2** (`sysml-beta`) diagramming support—built with a [Chevrotain](https://chevrotain.io/) parser and [ELK](https://github.com/kieler/elkjs) hierarchical layout engine.
+An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.registerExternalDiagrams`) providing **SysML v2** (`sysml-beta`) diagramming support. Diagram text is parsed with [ANTLR](https://www.antlr.org/) from the SysML v2 grammar in `src/grammars`, then laid out with [ELK](https://github.com/kieler/elkjs).
 
 > Created in support of [mermaid-js/mermaid#6317](https://github.com/mermaid-js/mermaid/issues/6317).
 
@@ -136,6 +136,8 @@ npm run typecheck  # Runs strict TypeScript checks
 npm run build      # Compiles ESM bundle + .d.ts types into dist/
 ```
 
+`dev`, `test`, `typecheck`, and `build` regenerate `src/parser/generated` from `src/grammars/*.g4` when those grammars change. Regeneration uses the `antlr-ng` tool and does not need a Java install. The generated parser is local build output and is not committed.
+
 ## Roadmap & Contributions
 
 Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture details and open areas for expansion (`state def`, `action def`, `requirement def`, `constraint def`, and theme refinements).
@@ -145,5 +147,7 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for architectu
 [MIT](LICENSE)
 
 ## Acknowledgments
+
+Thanks to [antlr/grammars-v4](https://github.com/antlr/grammars-v4) for the ANTLR grammar collection this parser is built on.
 
 Built and maintained by [Ivan Mercedes](https://github.com/Draghonite) with AI-assisted engineering workflows (Cursor & Gemini).

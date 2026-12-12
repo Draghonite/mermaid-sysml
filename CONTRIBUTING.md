@@ -10,8 +10,12 @@ This plugin implements Mermaid's `ExternalDiagramDefinition` contract so it work
 src/
 ├── index.ts                # ExternalDiagramDefinition (detector + lazy loader)
 ├── diagram.ts              # Wires parser, isolated SysmlDB factory, renderer, styles
+├── grammars/               # SysML v2 ANTLR grammars (lexer + parser)
 ├── parser/
-│   └── sysmlParser.ts      # Chevrotain lexer & CST/AST parser
+│   ├── sysmlParser.ts      # Mermaid header + ANTLR parse entry
+│   ├── diagramHeader.ts    # Strips sysml/bdd/ibd/title/%% before the grammar sees the text
+│   ├── modelBuilder.ts     # Maps the SysML parse tree onto SysmlDB
+│   └── generated/          # antlr-ng output (gitignored; npm run generate:parser)
 ├── sysmlDb.ts              # Per-render isolated model state (definitions, usages, edges)
 ├── sysmlRenderer.ts        # ELK layout + D3/SVG renderer (Cameo frame, compartments, ports)
 └── styles.ts               # Mermaid themeVariables-aware CSS
@@ -24,13 +28,15 @@ extensions/
 ├── vscode-sysml/           # Companion VS Code Markdown preview extension
 ```
 
+The language grammar is the ANTLR grammar in `src/grammars`. Mermaid-only lines (`sysml-beta`, `bdd`, `ibd`, `title`, and `%%` comments) are removed by `diagramHeader.ts` before ANTLR runs. `modelBuilder.ts` reads the resulting tree and fills `SysmlDB` with the constructs the renderer draws.
+
 ## Adding a New SysML v2 Construct
 
-Follow this 4-step pipeline when adding new grammar or diagram types (e.g., `state def`, `action def`, `requirement def`):
+Follow this 4-step pipeline when adding new diagram types (e.g., `state def`, `action def`, `requirement def`):
 
-1. **Lexer & Parser (`src/parser/sysmlParser.ts`):**
-   - Add keyword/operator tokens (watch token ordering so longer keywords match before generic `Identifier` tokens).
-   - Add the Chevrotain grammar rule and populate `SysmlDB` via parser actions.
+1. **Grammar and model (`src/grammars`, `src/parser/modelBuilder.ts`):**
+   - Prefer the existing SysML v2 rules. Run `npm run generate:parser` after a grammar change.
+   - Teach `modelBuilder.ts` to copy the new construct into `SysmlDB`. Do not hand-write a second grammar for syntax the `.g4` files already accept.
 2. **State Model (`src/sysmlDb.ts`):**
    - Keep `SysmlDB` strictly per-instance—never store state in module-level variables, as Mermaid renders multiple diagrams concurrently.
    - Separate **definitions** (`* def`) from **usages** so both `bdd` and `ibd` views can query the same model.

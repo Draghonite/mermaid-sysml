@@ -36,7 +36,7 @@ port def FuelCmd;
 port def FastFuel :> FuelCmd;
 part def Vehicle {
   attribute mass : Real = 1400;
-  attribute alias : String[0..1];
+  attribute label : String[0..1];
   part engine : Engine[1];
   part wheels : Wheel[4];
   part spare[1..*] : Wheel;
@@ -115,7 +115,7 @@ describe('sysml diagram plugin', () => {
     ]);
     expect(db.getUsages()).toEqual([
       { kind: 'attribute', name: 'mass', typeName: 'Real', owner: 'Vehicle', value: '1400' },
-      { kind: 'attribute', name: 'alias', typeName: 'String', owner: 'Vehicle', multiplicity: '0..1' },
+      { kind: 'attribute', name: 'label', typeName: 'String', owner: 'Vehicle', multiplicity: '0..1' },
       { kind: 'part', name: 'engine', typeName: 'Engine', owner: 'Vehicle', multiplicity: '1' },
       { kind: 'part', name: 'wheels', typeName: 'Wheel', owner: 'Vehicle', multiplicity: '4' },
       { kind: 'part', name: 'spare', typeName: 'Wheel', owner: 'Vehicle', multiplicity: '1..*' },
@@ -380,7 +380,8 @@ describe('sysml diagram plugin', () => {
 
   it('throws descriptive errors on lex errors, parse errors, and missing SysmlDB', () => {
     const db = new SysmlDB();
-    expect(() => parseSysml('sysml-beta\npart def @Bad;', db)).toThrow(/SysML lex error at 2:10/);
+    expect(() => parseSysml('sysml-beta\npart def @Bad;', db)).toThrow(/SysML parse error at 2:10/);
+    expect(() => parseSysml('sysml-beta\npart def `Bad;', db)).toThrow(/SysML lex error at 2:10/);
     expect(() => parseSysml('sysml-beta\npart def Broken {', db)).toThrow(/SysML parse error/);
 
     parser.parser!.yy = {} as never;
