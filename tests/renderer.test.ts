@@ -3,7 +3,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseSysml } from '../src/parser/sysmlParser.js';
-import { bindMermaidConfig } from '../src/sysmlConfig.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 import { renderer } from '../src/sysmlRenderer.js';
 
@@ -43,8 +42,6 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
-
     const host = createHost('renderer-nested-pkg');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
@@ -64,7 +61,6 @@ describe('sysmlRenderer edge cases', () => {
       expect(host.querySelectorAll('.sysml-edge-connect')).toHaveLength(2);
     } finally {
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
@@ -82,8 +78,6 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
-
     const host = createHost('renderer-multi-specializes');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
@@ -93,13 +87,13 @@ describe('sysmlRenderer edge cases', () => {
       expect(host.querySelectorAll('.sysml-specialization-triangle')).toHaveLength(2);
     } finally {
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
-  it('renders Cameo stereotypes for interface def and enum def', async () => {
+  it('renders SysML v2 keywords and an optional title without a diagram frame', async () => {
     const source = `
       sysml-beta bdd
+      title Link Types
       interface def LinkIF;
       enum def Mode {
         auto;
@@ -109,17 +103,22 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    bindMermaidConfig(() => ({ sysml: { notation: 'cameo' } }));
 
-    const host = createHost('renderer-cameo-all');
+    const host = createHost('renderer-frameless');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
       const text = host.textContent ?? '';
-      expect(text).toContain('«interface»');
-      expect(text).toContain('«enumeration»');
+      expect(text).toContain('«interface def»');
+      expect(text).toContain('«enum def»');
+      expect(text).not.toContain('«interface»');
+      expect(text).not.toContain('«enumeration»');
+      expect(text).not.toContain('bdd [');
+      expect(host.querySelector('.sysml-diagram-title')?.textContent).toBe('Link Types');
+      expect(host.getAttribute('aria-label')).toBe('Link Types');
+      expect(host.querySelector('.sysml-diagram-frame')).toBeNull();
+      expect(host.querySelector('.sysml-diagram-header')).toBeNull();
     } finally {
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
@@ -152,8 +151,6 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
-
     const host = createHost('renderer-ibd-edges');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
@@ -164,7 +161,6 @@ describe('sysmlRenderer edge cases', () => {
       expect(text).toContain(': DataLink');
     } finally {
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
@@ -190,8 +186,6 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
-
     const host = createHost('renderer-bdd-ends-and-labels');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
@@ -203,7 +197,6 @@ describe('sysmlRenderer edge cases', () => {
       expect(host.querySelectorAll('.sysml-composition-diamond')).toHaveLength(1);
     } finally {
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
@@ -228,8 +221,6 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
-
     const host = createHost('renderer-ibd-multiport-untyped');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
@@ -241,11 +232,10 @@ describe('sysmlRenderer edge cases', () => {
       expect(host.querySelectorAll('.sysml-edge-connect')).toHaveLength(3);
     } finally {
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
-  it('falls back to frame dimensions when root SVG getBBox is unavailable', async () => {
+  it('falls back to content dimensions when root SVG getBBox is unavailable', async () => {
     const source = `
       sysml-beta bdd
       part def Standalone;
@@ -253,8 +243,6 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
-
     const host = createHost('renderer-fallback-bbox');
     const origGetBBox = (SVGElement.prototype as unknown as { getBBox?: unknown }).getBBox;
     Object.defineProperty(SVGElement.prototype, 'getBBox', {
@@ -274,7 +262,6 @@ describe('sysmlRenderer edge cases', () => {
         });
       }
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
@@ -303,14 +290,12 @@ describe('sysmlRenderer edge cases', () => {
     const rootUsage = db.getRootPartUsages()[0];
     rootUsage?.connections?.push({ source: 'unqualifiedPort', target: 'rightB.pIn1' });
 
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
     const host = createHost('renderer-bend-and-guard');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
       expect(host.querySelectorAll('.sysml-edge-connect')).toHaveLength(2);
     } finally {
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
@@ -327,14 +312,12 @@ describe('sysmlRenderer edge cases', () => {
     db.addUsage({ kind: 'port', name: 'pB', owner: 'NodeB', typeName: 'SubsetPortIF', conjugate: false });
     db.addConnection({ source: 'NodeA.pA', target: 'NodeB.pB' });
 
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
     const host = createHost('renderer-direct-db');
     try {
       await renderer.draw('', host.id, '11.0.0', { db } as never);
       expect(host.textContent).toContain('out subFlow :> ISQ::torque');
     } finally {
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 
@@ -403,8 +386,6 @@ describe('sysmlRenderer edge cases', () => {
       `,
       db,
     );
-    bindMermaidConfig(() => ({ sysml: { notation: 'sysmlv2' } }));
-
     const host = createHost('renderer-elk-fallbacks');
     try {
       await renderer.draw('', host.id, '11.0.0', { db } as never);
@@ -412,7 +393,6 @@ describe('sysmlRenderer edge cases', () => {
     } finally {
       ElkCtor.prototype.layout = origLayout;
       host.remove();
-      bindMermaidConfig(() => undefined);
     }
   });
 });

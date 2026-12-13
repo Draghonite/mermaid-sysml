@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import { sysmlDiagram } from '../src/index.js';
 import { parser } from '../src/parser/sysmlParser.js';
 import { renderer } from '../src/sysmlRenderer.js';
-import { bindMermaidConfig } from '../src/sysmlConfig.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 
 const markdown = readFileSync(join(process.cwd(), 'dev/examples.md'), 'utf8');
@@ -19,10 +18,6 @@ function mermaidBlocks(source: string): string[] {
     blocks.push((match[1] ?? '').replace(/\s+$/, ''));
   }
   return blocks;
-}
-
-function notationOf(source: string): 'cameo' | 'sysmlv2' {
-  return /%%\s*notation:\s*cameo\b/.test(source) ? 'cameo' : 'sysmlv2';
 }
 
 function installBBox(): void {
@@ -54,7 +49,7 @@ describe('dev/examples.md', () => {
     expect(blocks.some((block) => block.includes(':>'))).toBe(true);
     expect(blocks.some((block) => block.includes('&gt;'))).toBe(false);
     expect(blocks.some((block) => block.startsWith('sysml-beta ibd'))).toBe(true);
-    expect(blocks.some((block) => block.includes('%% notation: cameo'))).toBe(true);
+    expect(blocks.some((block) => block.includes('%% notation: cameo'))).toBe(false);
   });
 
   it('parses and renders each fenced diagram', async () => {
@@ -64,41 +59,43 @@ describe('dev/examples.md', () => {
       const db = new SysmlDB();
       parser.parser!.yy = db;
       parser.parse(block);
-      bindMermaidConfig(() => ({ sysml: { notation: notationOf(block) } }));
       const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       host.id = `example-${index}`;
       document.body.append(host);
       await renderer.draw(block, host.id, '1', { db });
-      expect(host.querySelector('.sysml-diagram-frame'), `frame ${index}`).toBeTruthy();
+      expect(host.querySelector('.sysml-diagram-frame'), `frame ${index}`).toBeNull();
+      expect(host.querySelector('.sysml-diagram-header'), `header ${index}`).toBeNull();
+      if (/^title[ \t]+\S/m.test(block)) {
+        expect(host.querySelector('.sysml-diagram-title'), `title ${index}`).toBeTruthy();
+      }
       host.remove();
     }
-    bindMermaidConfig(() => undefined);
   });
 
-  it('renders sysmlv2 and cameo keywords from the gallery comments', async () => {
+  it('renders SysML v2 keywords on gallery definitions', async () => {
     installBBox();
-    const sysmlv2 = blocks.find((block) => block.includes('%% notation: sysmlv2'));
-    const cameo = blocks.find((block) => block.includes('%% notation: cameo'));
-    expect(sysmlv2).toBeTruthy();
-    expect(cameo).toBeTruthy();
-    const render = async (block: string, notation: 'sysmlv2' | 'cameo', id: string) => {
+    const block = blocks.find((candidate) => candidate.includes('part def Vehicle'));
+    const enumeration = blocks.find((candidate) => candidate.includes('enum def GearPosition'));
+    expect(block).toBeTruthy();
+    expect(enumeration).toBeTruthy();
+    const render = async (source: string, id: string) => {
       const db = new SysmlDB();
       parser.parser!.yy = db;
-      parser.parse(block);
-      bindMermaidConfig(() => ({ sysml: { notation } }));
+      parser.parse(source);
       const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       host.id = id;
       document.body.append(host);
-      await renderer.draw(block, host.id, '1', { db });
+      await renderer.draw(source, host.id, '1', { db });
       return host;
     };
-    const v2 = await render(sysmlv2 ?? '', 'sysmlv2', 'notation-v2');
-    const cameoHost = await render(cameo ?? '', 'cameo', 'notation-cameo');
-    expect(v2.textContent).toContain('«part def»');
-    expect(v2.textContent).toContain('«port def»');
-    expect(cameoHost.textContent).toContain('«block»');
-    expect(cameoHost.textContent).toContain('«flowSpecification»');
-    bindMermaidConfig(() => undefined);
+    const parts = await render(block ?? '', 'notation-v2');
+    const enums = await render(enumeration ?? '', 'notation-enum');
+    expect(parts.textContent).toContain('«part def»');
+    expect(parts.textContent).not.toContain('«block»');
+    expect(enums.textContent).toContain('«enum def»');
+    expect(enums.textContent).not.toContain('«enumeration»');
+    parts.remove();
+    enums.remove();
   });
 
   it('builds the nested vehicle configuration with boundary ports and wires', () => {

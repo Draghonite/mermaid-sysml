@@ -17,7 +17,7 @@ src/
 │   ├── modelBuilder.ts     # Maps the SysML parse tree onto SysmlDB
 │   └── generated/          # antlr-ng output (gitignored; npm run generate:parser)
 ├── sysmlDb.ts              # Per-render isolated model state (definitions, usages, edges)
-├── sysmlRenderer.ts        # ELK layout + D3/SVG renderer (Cameo frame, compartments, ports)
+├── sysmlRenderer.ts        # ELK layout + D3/SVG renderer (SysML v2 symbols, compartments, ports)
 └── styles.ts               # Mermaid themeVariables-aware CSS
 dev/
 ├── examples.md             # Multi-diagram Markdown gallery used by Vite & Vitest

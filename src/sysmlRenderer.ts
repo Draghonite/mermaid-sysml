@@ -2,7 +2,6 @@ import { select, type Selection } from 'd3';
 import type { ElkEdgeSection, ElkExtendedEdge, ElkNode, ElkPoint, ElkPort } from 'elkjs';
 import Elk from 'elkjs/lib/elk.bundled.js';
 import type { DiagramRenderer } from 'mermaid/dist/diagram-api/types.js';
-import { sysmlNotation, type SysmlNotation } from './sysmlConfig.js';
 import {
   SysmlDB,
   type SysmlAttributeUsage,
@@ -111,19 +110,7 @@ function labelWidth(text: string): number {
   return Math.ceil(text.length * 6.8) + 8;
 }
 
-function keywordOf(kind: BoxModel['kind'], notation: SysmlNotation): string {
-  if (notation === 'cameo') {
-    if (kind === 'port') {
-      return 'flowSpecification';
-    }
-    if (kind === 'enum') {
-      return 'enumeration';
-    }
-    if (kind === 'interface') {
-      return 'interface';
-    }
-    return 'block';
-  }
+function keywordOf(kind: BoxModel['kind']): string {
   if (kind === 'port') {
     return 'port def';
   }
@@ -154,10 +141,9 @@ function boxFrom(
   packageName: string | undefined,
   compartments: BoxCompartment[],
   ports: SysmlPortUsage[],
-  notation: SysmlNotation,
 ): BoxModel {
   const nameLine = specializes && specializes.length > 0 ? `${name} :> ${specializes.join(', ')}` : name;
-  const lines = [guillemet(keywordOf(kind, notation)), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
+  const lines = [guillemet(keywordOf(kind)), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
   let westPad = 0;
   let eastPad = 0;
   ports.forEach((port, index) => {
@@ -192,7 +178,6 @@ function boxFrom(
 }
 
 function buildBoxes(
-  notation: SysmlNotation,
   partDefs: SysmlPartDef[],
   portDefs: SysmlPortDef[],
   interfaceDefs: SysmlInterfaceDef[],
@@ -229,7 +214,6 @@ function buildBoxes(
           },
         ],
         owned(portUsages),
-        notation,
       ),
     );
   }
@@ -242,7 +226,6 @@ function buildBoxes(
         definition.packageName,
         [{ caption: 'flows', lines: definition.flows.map(flowLine) }],
         [],
-        notation,
       ),
     );
   }
@@ -262,7 +245,6 @@ function buildBoxes(
           },
         ],
         [],
-        notation,
       ),
     );
   }
@@ -278,7 +260,6 @@ function buildBoxes(
           { caption: 'literals', lines: definition.literals },
         ],
         [],
-        notation,
       ),
     );
   }
@@ -750,7 +731,6 @@ export const renderer: DiagramRenderer = {
     host.querySelectorAll(':scope > g').forEach((node) => node.remove());
 
     const usages = db.getUsages();
-    const notation = sysmlNotation();
     const rootUsages = db.getViewKind() === 'ibd' ? db.getRootPartUsages() : [];
     const packages = db.getPackages();
     const title = db.getDiagramTitle();
@@ -776,7 +756,6 @@ export const renderer: DiagramRenderer = {
       };
     } else {
       boxes = buildBoxes(
-        notation,
         db.getPartDefs(),
         db.getPortDefs(),
         db.getInterfaceDefs(),
@@ -864,17 +843,7 @@ export const renderer: DiagramRenderer = {
     width = Math.max(width + 24, 80);
     height = Math.max(height + 16, 40);
 
-    const rootPackage = packages.find((pkg) => !pkg.parent) ?? packages[0];
-    const summary = title || rootPackage?.doc?.split('\n')[0] || '';
-    const viewKind = db.getViewKind();
-    const headerRest = `${rootPackage ? ` [package] ${rootPackage.name}` : ''}${summary ? ` [${summary}]` : ''}`;
-    const cut = 16;
-    const tabHeight = 28;
-    const tabWidth = Math.max(180, labelWidth(`${viewKind}${headerRest}`) + 28 + cut);
-    const contentX = 20;
-    const contentY = tabHeight + 16;
-    const frameWidth = Math.max(width + contentX + 20, tabWidth + 28);
-    const frameHeight = height + contentY + 20;
+    const titleOffset = title ? 28 : 0;
     const markerId = `${id}-sysml-end`;
     svg
       .append('defs')
@@ -892,32 +861,12 @@ export const renderer: DiagramRenderer = {
       .attr('d', 'M0,0 L10,5 L0,10 Z');
 
     const root = svg.append('g').attr('class', 'sysml-root');
-    if (summary) {
-      svg.attr('aria-label', `${viewKind} ${summary}`);
+    if (title) {
+      svg.attr('aria-label', title);
+      root.append('text').attr('class', 'sysml-diagram-title').attr('x', 0).attr('y', 16).text(title);
     }
     svg.attr('role', 'img');
-    const frame = root.append('g').attr('class', 'sysml-frame');
-    frame
-      .append('rect')
-      .attr('class', 'sysml-diagram-frame')
-      .attr('width', frameWidth)
-      .attr('height', frameHeight)
-      .attr('rx', 0);
-    frame
-      .append('polygon')
-      .attr('class', 'sysml-diagram-header')
-      .attr(
-        'points',
-        `0,0 ${tabWidth},0 ${tabWidth},${tabHeight - cut} ${tabWidth - cut},${tabHeight} 0,${tabHeight}`,
-      );
-    const heading = frame
-      .append('text')
-      .attr('class', 'sysml-diagram-heading')
-      .attr('x', 12)
-      .attr('y', 18);
-    heading.append('tspan').attr('class', 'sysml-diagram-kind').text(viewKind);
-    heading.append('tspan').text(headerRest);
-    const canvas = root.append('g').attr('transform', `translate(${contentX},${contentY})`);
+    const canvas = root.append('g').attr('transform', titleOffset ? `translate(0,${titleOffset})` : null);
     const nodeById = new Map(placed.nodes.map((placedNode) => [placedNode.box.id, placedNode]));
     const packageLayer = canvas.append('g').attr('class', 'sysml-packages');
     for (const pkg of placed.packages) {
@@ -1076,7 +1025,7 @@ export const renderer: DiagramRenderer = {
       appendClassifierHeader(
         body,
         centerX,
-        box.usage ? undefined : guillemet(keywordOf(box.kind, notation)),
+        box.usage ? undefined : guillemet(keywordOf(box.kind)),
         blockTitle,
         box.usage,
       );
@@ -1169,7 +1118,10 @@ export const renderer: DiagramRenderer = {
       const boxHeight = Math.max(bounds.height + pad * 2, 40);
       svg.attr('width', boxWidth).attr('height', boxHeight).attr('viewBox', `${boxX} ${boxY} ${boxWidth} ${boxHeight}`);
     } else {
-      svg.attr('width', frameWidth).attr('height', frameHeight).attr('viewBox', `0 0 ${frameWidth} ${frameHeight}`);
+      const pad = 12;
+      const boxWidth = Math.max(width + pad * 2, 80);
+      const boxHeight = Math.max(height + titleOffset + pad * 2, 40);
+      svg.attr('width', boxWidth).attr('height', boxHeight).attr('viewBox', `${-pad} ${-pad} ${boxWidth} ${boxHeight}`);
     }
   },
 };

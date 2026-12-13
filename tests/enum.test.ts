@@ -44,7 +44,7 @@ describe('enum def', () => {
     });
   });
 
-  it('renders enum def blocks with SysML v2 and Cameo stereotypes', async () => {
+  it('renders enum def blocks with SysML v2 keywords', async () => {
     const source = `
       sysml-beta bdd
       enum def GearPosition {
