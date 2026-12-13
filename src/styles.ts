@@ -42,25 +42,6 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       fill: ${text};
       stroke: none;
     }
-    .sysml-diagram-frame {
-      fill: ${pick(theme.background, pick(theme.mainBkg, '#ffffff'))};
-      stroke: ${border};
-      stroke-width: 1.5;
-    }
-    .sysml-diagram-header {
-      fill: ${pick(theme.background, pick(theme.mainBkg, '#ffffff'))};
-      stroke: ${border};
-      stroke-width: 1.5;
-    }
-    .sysml-diagram-heading {
-      font-family: ${fontFamily};
-      font-size: 14px;
-      fill: ${text};
-      stroke: none;
-    }
-    .sysml-diagram-kind {
-      font-weight: 700;
-    }
     .sysml-block-frame {
       fill: ${pick(theme.background, pick(theme.mainBkg, body))};
       stroke: ${border};

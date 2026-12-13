@@ -25,16 +25,6 @@ body:
     validations:
       required: true
 
-  - type: dropdown
-    id: notation
-    attributes:
-      label: Notation Mode
-      options:
-        - sysmlv2 (default)
-        - cameo
-    validations:
-      required: true
-
   - type: input
     id: environment
     attributes:

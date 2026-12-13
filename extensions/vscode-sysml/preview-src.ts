@@ -184,10 +184,6 @@ function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | nu
   return rootSvg;
 }
 
-function notationOf(source: string): 'cameo' | 'sysmlv2' {
-  return /%%\s*notation:\s*cameo\b/.test(source) ? 'cameo' : 'sysmlv2';
-}
-
 function normalizeStandaloneSource(rawCode: string): string {
   const trimmed = rawCode.trim();
   if (!trimmed) {
@@ -349,7 +345,6 @@ async function renderBlock(block: HTMLElement): Promise<void> {
       startOnLoad: false,
       securityLevel: 'strict',
       theme: isVsCodeDarkTheme() ? 'dark' : 'default',
-      sysml: { notation: notationOf(source) },
     } as MermaidConfig);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
@@ -419,7 +414,6 @@ async function renderStandalone(rawCode: string): Promise<void> {
       startOnLoad: false,
       securityLevel: 'strict',
       theme: isVsCodeDarkTheme() ? 'dark' : 'default',
-      sysml: { notation: notationOf(source) },
     } as MermaidConfig);
     const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);

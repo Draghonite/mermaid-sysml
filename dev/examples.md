@@ -2,7 +2,7 @@
 
 Live examples for the `sysml` Mermaid plugin. Each fenced `mermaid` block is rendered in the page and checked by `npm test`.
 
-A diagram comment `%% notation: cameo` selects Cameo keywords (`«block»`, `«flowSpecification»`, `«interface»`). Every other diagram uses SysML v2 keywords (`«part def»`, `«port def»`, `«interface def»`). Specialization is written `:>` and interface flows use `to`.
+Diagrams use SysML v2 keywords (`«part def»`, `«port def»`, `«interface def»`) and are drawn without a diagram frame. An explicit `title` is a heading above the view. Specialization is written `:>` and interface flows use `to`.
 
 ## Basic block definition
 
@@ -88,32 +88,6 @@ package VehicleConfiguration {
       connect frontAxleAssembly.frontAxle.leftMountingPoint to rearAxleAssembly.rearAxle.leftMountingPoint;
     }
   }
-}
-```
-
-## SysML v2 notation
-
-```mermaid
-%% notation: sysmlv2
-sysml-beta bdd
-part def Axle {
-  port leftMountingPoint : AxleMountIF;
-}
-port def AxleMountIF {
-  out transferredTorque :> ISQ::torque;
-}
-```
-
-## Cameo notation
-
-```mermaid
-%% notation: cameo
-sysml-beta bdd
-part def Axle {
-  port leftMountingPoint : AxleMountIF;
-}
-port def AxleMountIF {
-  out transferredTorque :> ISQ::torque;
 }
 ```
 

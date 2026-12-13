@@ -12,11 +12,10 @@ An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.register
 
 ## Capabilities
 
-### Diagram Views & Frame
+### Diagram Views
 - **Block Definition Diagrams (`sysml-beta bdd`, default):** Visualizes definitions, compartments, specialization hierarchies, compositions, and package boundaries.
 - **Internal Block Diagrams (`sysml-beta ibd`):** Visualizes hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing.
-- **OMG / Cameo Diagram Frame:** Renders standard chamfered SysML frame headers (`bdd [package] Name [Title]`).
-- **Configurable Stereotype Notation:** Switch between native SysML v2 keyword stereotypes (`«part def»`, `«port def»`, `«interface def»`, `«enum def»`) and SysML v1 / Cameo labels (`«block»`, `«flowSpecification»`, `«interface»`, `«enumeration»`).
+- **SysML v2 graphical notation:** Definitions use OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«enum def»`). Views are drawn without a diagram frame. An explicit `title` is shown as a heading above the view.
 
 ### Supported SysML v2 Language Constructs
 
@@ -110,20 +109,6 @@ package HybridModels {
     attribute regenEfficiency : Real;
   }
 }
-```
-
-## Configuration Options
-
-Configure SysML rendering via Mermaid's `init` directive or `mermaid.initialize()`:
-
-```ts
-mermaid.initialize({
-  startOnLoad: false,
-  sysml: {
-    notation: 'sysmlv2', // 'sysmlv2' («part def») | 'cameo' («block»)
-    showStereotypes: true,
-  },
-});
 ```
 
 ## Local Development

@@ -3,8 +3,6 @@ import { parser, parseSysml } from '../src/parser/sysmlParser.js';
 import { sysmlDiagram } from '../src/index.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 import { vehicleDefinitions } from './vehicleDefinitions.js';
-import { bindMermaidConfig, sysmlNotation } from '../src/sysmlConfig.js';
-
 const wrapped = `---
 title: Ignored frontmatter
 ---
@@ -273,14 +271,6 @@ describe('sysml diagram plugin', () => {
     parser.parser!.yy = omitted;
     parser.parse('sysml-beta\npart def Axle;');
     expect(omitted.getViewKind()).toBe('bdd');
-  });
-
-  it('defaults notation to sysmlv2 and honors cameo config', () => {
-    bindMermaidConfig(() => undefined);
-    expect(sysmlNotation()).toBe('sysmlv2');
-    bindMermaidConfig(() => ({ sysml: { notation: 'cameo' } }));
-    expect(sysmlNotation()).toBe('cameo');
-    bindMermaidConfig(() => undefined);
   });
 
   it('handles top-level definitions, public imports, inout flows, and identifier attribute values', () => {
