@@ -6,7 +6,7 @@ Diagrams use SysML v2 keywords (`«part def»`, `«port def»`, `«interface def
 
 ## Basic block definition
 
-A small `bdd` with attributes, multiplicities, and specialization.
+Attributes, multiplicities, and specialization.
 
 ```mermaid
 sysml-beta 
@@ -25,7 +25,7 @@ part def SportsCar :> Vehicle;
 The official package from Mermaid issue #6317: `part def`, `port def`, `interface def`, `doc`, and `import`.
 
 ```mermaid
-sysml-beta bdd
+sysml-beta
 title Vehicle Definitions
 
 %% include: ./models/vehicle-definitions.model.sysml
@@ -33,10 +33,10 @@ title Vehicle Definitions
 
 ## Vehicle configuration
 
-An `ibd` with nested parts, boundary ports taken from the part definitions, and `interface ... connect` wires. The multi-line `mountRight` connector is the same statement as `mountLeft`.
+Nested parts, boundary ports taken from the part definitions, and `interface ... connect` wires, drawn with the part definitions in the same view. The multi-line `mountRight` connector is the same statement as `mountLeft`.
 
 ```mermaid
-sysml-beta ibd
+sysml-beta
 title Vehicle Configuration
 package VehicleConfiguration {
   doc /* Configured vehicle with nested axle assemblies. */
@@ -91,9 +91,47 @@ package VehicleConfiguration {
 }
 ```
 
+## Connections and requirements
+
+A `connection def`, a `requirement` with a subject, frame, and `require` constraint, a `:>>` redefinition, a subsetting part usage, and a `satisfy` dependency.
+
+```mermaid
+sysml-beta
+part def Sensor :> WirelessNode, BatteryPowered {
+  attribute heartbeatInterval : ISQ::DurationValue;
+}
+part def Monitor {
+  attribute weakAfter : ISQ::DurationValue;
+}
+connection def StatusLink {
+  doc /* The monitor showing the connection status of one sensor. */
+  end part sensor : Sensor;
+  end part monitor : Monitor;
+}
+requirement <'R01'> reportedStatus {
+  doc /* A sensor that is reporting on schedule is never shown as weak. */
+  subject link : StatusLink;
+  frame trustTheStatus;
+  require constraint {
+    link.monitor.weakAfter > link.sensor.heartbeatInterval
+  }
+}
+part def RevSensor :> Sensor {
+  attribute :>> heartbeatInterval = 300 [s];
+}
+part assembly : SensorSystem {
+  part sensor1 : RevSensor :> sensors;
+  part monitor : MonitorApp :> monitors {
+    attribute :>> weakAfter = 30 [s];
+  }
+  connection status1 : StatusLink connect sensor1 to monitor;
+}
+satisfy reportedStatus by assembly.status1;
+```
+
 ## enum
 ```mermaid
-sysml-beta bdd
+sysml-beta
 package TransmissionTypes {
   enum def GearPosition {
     doc /* Standard automatic transmission selector states. */
@@ -107,10 +145,10 @@ package TransmissionTypes {
 
 ## Multi-specialization and packages
 
-A `bdd` with package boundary containers, the `specializes` keyword, and comma-separated multiple inheritance across packages.
+Package boundary containers, the `specializes` keyword, and comma-separated multiple inheritance across packages.
 
 ```mermaid
-sysml-beta bdd
+sysml-beta
 title Hybrid Powertrain Inheritance
 package PowertrainCore {
   part def CombustionEngine {

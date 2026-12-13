@@ -8,25 +8,25 @@ An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.register
 
 > Created in support of [mermaid-js/mermaid#6317](https://github.com/mermaid-js/mermaid/issues/6317).
 
-![SysML v2 BDD Example](docs/images/vehicle-definitions-bdd.png)
+![SysML v2 example](docs/images/vehicle-definitions-bdd.png)
 
 ## Capabilities
 
-### Diagram Views
-- **Block Definition Diagrams (`sysml-beta bdd`, default):** Visualizes definitions, compartments, specialization hierarchies, compositions, and package boundaries.
-- **Internal Block Diagrams (`sysml-beta ibd`):** Visualizes hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing.
-- **SysML v2 graphical notation:** Definitions use OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«enum def»`). Views are drawn without a diagram frame. An explicit `title` is shown as a heading above the view.
+### Diagram
+- **One view (`sysml` / `sysml-beta`):** Definitions, compartments, specialization, compositions, and package boundaries are drawn together with hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing. A leftover `bdd` or `ibd` word after the diagram keyword is ignored.
+- **SysML v2 graphical notation:** Definitions use OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«connection def»`, `«enum def»`, `«requirement»`). Diagrams are drawn without a frame. An explicit `title` is shown as a heading above the view.
 
 ### Supported SysML v2 Language Constructs
 
 | Category | Syntax & Features |
 | :--- | :--- |
-| **Packages & Metadata** | `package Name { ... }` (rendered as tabbed boundary containers in BDDs, including nested packages), `doc /* ... */`, and `private` / `public` `import` with `::*` wildcards |
-| **Definitions** | `part def`, `port def` (`in` / `out` / `inout` flow features), `interface def` (`end` roles and `flow` bindings), and `enum def` (enumeration literals) |
+| **Packages & Metadata** | `package Name { ... }` (rendered as tabbed boundary containers, including nested packages), `doc /* ... */`, and `private` / `public` `import` with `::*` wildcards |
+| **Definitions** | `part def`, `port def` (`in` / `out` / `inout` flow features), `interface def` (`end` roles and `flow` bindings), `connection def` (`end part` features), and `enum def` (enumeration literals) |
 | **Specialization** | Single and comma-separated multiple inheritance using either `:>` or `specializes` across all definition kinds, including cross-package references (`Pkg::Base`) |
-| **Attributes & Values** | Typing (`:`), subsetting (`:>`), `redefines`, default values (`= 1750`), and units (`[kg]`) |
+| **Attributes & Values** | Typing (`:`), subsetting (`:>`), `redefines` and `:>>`, default values (`= 1750`), and units (`[kg]`) |
 | **Multiplicities** | Exact, bounded, and unbounded ranges (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) on parts, attributes, and ports |
-| **Usages & Connectors** | Hierarchical `part` usages, conjugated ports (`~PortIF`), implicit boundary port synthesis from `part def`, `connect`, and `interface ... connect` |
+| **Requirements** | `requirement <'id'> name` with `doc`, `subject`, `frame`, and `require` / `assume` constraints, plus `satisfy ... by` dependencies |
+| **Usages & Connectors** | Hierarchical `part` usages (including `:>` subsetting), conjugated ports (`~PortIF`), implicit boundary port synthesis from `part def`, `connect`, `connection ... connect`, and `interface ... connect` |
 
 ### Tooling
 - **VS Code Markdown Preview Extension:** Includes a lightweight companion extension in `extensions/vscode-sysml/` to render `sysml-beta` blocks natively in VS Code's Markdown preview.
@@ -50,10 +50,10 @@ await mermaid.registerExternalDiagrams([sysmlDiagram]);
 await mermaid.run();
 ```
 
-## Example: Block Definition Diagram (`bdd`)
+## Example: Definitions
 
 ```sysml
-sysml-beta bdd
+sysml-beta
 package VehicleDefinitions {
   doc
   /*
@@ -94,7 +94,7 @@ package VehicleDefinitions {
 ## Example: Multi-Specialization & Package Boundaries
 
 ```sysml
-sysml-beta bdd
+sysml-beta
 title Hybrid Powertrain Inheritance
 package PowertrainCore {
   part def CombustionEngine {

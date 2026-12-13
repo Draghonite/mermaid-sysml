@@ -20,10 +20,10 @@ title   Coverage Diagram
 part def Axle;
 `);
 
-    expect(header.viewKind).toBe('ibd');
     expect(header.title).toBe('Coverage Diagram');
     expect(header.source).toContain('part def Axle;');
     expect(header.source).not.toMatch(/sysml/);
+    expect(header.source).not.toMatch(/\bibd\b/);
     expect(header.source).not.toMatch(/%%/);
   });
 
@@ -40,15 +40,13 @@ title Second
 attribute open = "unterminated
 `);
 
-    expect(header.viewKind).toBe('bdd');
     expect(header.title).toBe('Second');
     expect(header.source).toContain('title NotADirective');
     expect(header.source).toContain('"a\\"b"');
   });
 
-  it('leaves the view as bdd when the text is already SysML', () => {
+  it('leaves SysML text unchanged when there is no diagram keyword', () => {
     const header = extractDiagramHeader('part def Lone;');
-    expect(header.viewKind).toBe('bdd');
     expect(header.title).toBeUndefined();
     expect(header.source).toContain('part def Lone;');
   });

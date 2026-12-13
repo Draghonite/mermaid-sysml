@@ -62,7 +62,6 @@ export function parseSysml(text: string, db: SysmlDB): void {
     throw new Error(`SysML parse error at ${parseError.line}:${parseError.column}: ${parseError.message}`);
   }
 
-  db.setViewKind(header.viewKind);
   if (header.title) {
     db.setDiagramTitle(header.title);
   }

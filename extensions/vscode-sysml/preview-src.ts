@@ -278,11 +278,20 @@ function setupStandaloneControls(): void {
   viewport.addEventListener(
     'wheel',
     (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-        setManualZoom(currentZoom * factor);
+      if (!event.ctrlKey && !event.metaKey) {
+        return;
       }
+      event.preventDefault();
+      let delta = event.deltaY;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+        delta *= 16;
+      } else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+        delta *= viewport.clientHeight || 800;
+      }
+      // A pinch emits a burst of wheel events. Scale by the pixel delta instead of a fixed step per event.
+      const scaled = Math.exp(-delta * 0.001);
+      const factor = Math.min(1.1, Math.max(1 / 1.1, scaled));
+      setManualZoom(currentZoom * factor);
     },
     { passive: false }
   );

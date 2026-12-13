@@ -1,16 +1,14 @@
-import type { SysmlViewKind } from '../sysmlConfig.js';
-
 export interface DiagramHeader {
   /** SysML text with Mermaid directives blanked out so line and column numbers stay put. */
   source: string;
-  viewKind: SysmlViewKind;
   title?: string;
 }
 
 /**
  * Mermaid diagram directives are not part of the SysML grammar.
- * Blank `sysml` / `sysml-beta`, the optional `bdd` or `ibd` view, top-level `title` lines,
+ * Blank `sysml` / `sysml-beta`, a leftover `bdd` or `ibd` word, top-level `title` lines,
  * YAML frontmatter, and `%%` comments without shifting later tokens.
+ * `bdd` and `ibd` do not select a layout.
  */
 export function extractDiagramHeader(text: string): DiagramHeader {
   const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
@@ -20,7 +18,6 @@ export function extractDiagramHeader(text: string): DiagramHeader {
     blank(chars, 0, frontmatter[0].length);
   }
 
-  let viewKind: SysmlViewKind = 'bdd';
   let title: string | undefined;
   let depth = 0;
   let lineStart = true;
@@ -60,11 +57,10 @@ export function extractDiagramHeader(text: string): DiagramHeader {
 
     if (headerPending) {
       headerPending = false;
-      const header = matchHeader(chars, index);
-      if (header) {
-        viewKind = header.viewKind;
-        blank(chars, index, header.end);
-        index = header.end;
+      const headerEnd = matchHeader(chars, index);
+      if (headerEnd !== undefined) {
+        blank(chars, index, headerEnd);
+        index = headerEnd;
         lineStart = false;
         continue;
       }
@@ -96,12 +92,12 @@ export function extractDiagramHeader(text: string): DiagramHeader {
 
   return {
     source: chars.join(''),
-    viewKind,
     ...(title ? { title } : {}),
   };
 }
 
-function matchHeader(chars: string[], index: number): { end: number; viewKind: SysmlViewKind } | undefined {
+/** End index of `sysml` / `sysml-beta` plus a leftover `bdd` or `ibd` word, if the keyword matches. */
+function matchHeader(chars: string[], index: number): number | undefined {
   const keyword = /^sysml(?:-beta)?(?![A-Za-z0-9_])/.exec(slice(chars, index));
   if (!keyword) {
     return undefined;
@@ -112,7 +108,7 @@ function matchHeader(chars: string[], index: number): { end: number; viewKind: S
   if (view) {
     end = viewAt + view[0].length;
   }
-  return { end, viewKind: view?.[1] === 'ibd' ? 'ibd' : 'bdd' };
+  return end;
 }
 
 function skipTrivia(chars: string[], index: number): number {
