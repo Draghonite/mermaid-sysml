@@ -6,8 +6,10 @@ import {
   SysmlDB,
   type SysmlAttributeUsage,
   type SysmlFlowFeature,
+  type SysmlConnectionDef,
   type SysmlInterfaceDef,
   type SysmlPackage,
+  type SysmlRequirement,
   type SysmlPartDef,
   type SysmlPartUsage,
   type SysmlPortDef,
@@ -34,8 +36,10 @@ interface BoxCompartment {
 
 interface BoxModel {
   id: string;
-  kind: 'part' | 'port' | 'interface' | 'enum';
+  kind: 'part' | 'port' | 'interface' | 'enum' | 'connection' | 'requirement';
   name: string;
+  /** Header text when it differs from `name`, such as `<'R01'> reportedStatus`. */
+  label?: string;
   specializes?: string[];
   packageName?: string;
   width: number;
@@ -53,6 +57,7 @@ interface BoxModel {
   /** Compound usage whose frame size comes from the ELK layout. */
   compound: boolean;
   typeName?: string;
+  subsets?: string;
   multiplicity?: string;
 }
 
@@ -64,17 +69,20 @@ interface LayoutEdge {
   role?: string;
   sources: string[];
   targets: string[];
+  /** Drawn across a usage box, so it contrasts with the box rather than the page. */
+  onBox?: boolean;
 }
 
 function featureText(name: string, typeName: string | undefined, multiplicity: string | undefined, subsets?: string): string {
   const mult = multiplicity ? ` [${multiplicity}]` : '';
-  if (subsets) {
-    return `${name} :> ${subsets}${mult}`;
-  }
-  if (typeName) {
-    return `${name} : ${typeName}${mult}`;
-  }
-  return `${name}${mult}`;
+  const typed = typeName ? `${name} : ${typeName}` : name;
+  return subsets ? `${typed} :> ${subsets}${mult}` : `${typed}${mult}`;
+}
+
+function usageHeading(box: Pick<BoxModel, 'name' | 'typeName' | 'subsets' | 'multiplicity'>): string {
+  const subsets = box.subsets ? ` :> ${box.subsets}` : '';
+  const multiplicity = box.multiplicity ? ` [${box.multiplicity}]` : '';
+  return `${box.name}${box.typeName ? ` : ${box.typeName}` : ''}${subsets}${multiplicity}`;
 }
 
 function flowLine(flow: SysmlFlowFeature): string {
@@ -120,6 +128,12 @@ function keywordOf(kind: BoxModel['kind']): string {
   if (kind === 'interface') {
     return 'interface def';
   }
+  if (kind === 'connection') {
+    return 'connection def';
+  }
+  if (kind === 'requirement') {
+    return 'requirement';
+  }
   return 'part def';
 }
 
@@ -141,8 +155,9 @@ function boxFrom(
   packageName: string | undefined,
   compartments: BoxCompartment[],
   ports: SysmlPortUsage[],
+  label?: string,
 ): BoxModel {
-  const nameLine = specializes && specializes.length > 0 ? `${name} :> ${specializes.join(', ')}` : name;
+  const nameLine = label ?? (specializes && specializes.length > 0 ? `${name} :> ${specializes.join(', ')}` : name);
   const lines = [guillemet(keywordOf(kind)), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
   let westPad = 0;
   let eastPad = 0;
@@ -154,13 +169,14 @@ function boxFrom(
       westPad = Math.max(westPad, span);
     }
   });
-  const visualWidth = Math.max(kind === 'interface' ? 280 : 168, ...lines.map(textWidth));
+  const visualWidth = Math.max(kind === 'interface' || kind === 'connection' || kind === 'requirement' ? 280 : 168, ...lines.map(textWidth));
   const body = compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0);
   const portHeight = ports.length <= 2 ? HEADER_HEIGHT : 16 + ports.length * (PORT_SIZE + 10);
   return {
     id: name,
     kind,
     name,
+    ...(label ? { label } : {}),
     ...(specializes && specializes.length > 0 ? { specializes } : {}),
     ...(packageName ? { packageName } : {}),
     width: visualWidth + westPad + eastPad,
@@ -182,6 +198,8 @@ function buildBoxes(
   portDefs: SysmlPortDef[],
   interfaceDefs: SysmlInterfaceDef[],
   enumDefs: SysmlEnumDef[],
+  connectionDefs: SysmlConnectionDef[],
+  requirements: SysmlRequirement[],
   partUsages: SysmlPartUsage[],
   attributeUsages: SysmlAttributeUsage[],
   portUsages: SysmlPortUsage[],
@@ -198,18 +216,20 @@ function buildBoxes(
         [
           {
             caption: 'parts',
-            lines: owned(partUsages).map((part) => featureText(part.name, part.typeName, part.multiplicity)),
+            lines: owned(partUsages).map((part) => featureText(part.name, part.typeName, part.multiplicity, part.subsets)),
           },
           {
             caption: 'attributes',
             lines: owned(attributeUsages).map((attribute) =>
-              featureText(attribute.name, attribute.typeName, attribute.multiplicity, attribute.subsets),
+              attribute.redefines && !attribute.name
+                ? attributeLine(attribute)
+                : featureText(attribute.name, attribute.typeName, attribute.multiplicity, attribute.subsets),
             ),
           },
           {
             caption: 'values',
             lines: owned(attributeUsages)
-              .filter((attribute) => attribute.value)
+              .filter((attribute) => attribute.name && attribute.value)
               .map((attribute) => `${attribute.name} = ${attribute.value ?? ''}`),
           },
         ],
@@ -263,21 +283,75 @@ function buildBoxes(
       ),
     );
   }
+  for (const definition of connectionDefs) {
+    boxes.push(
+      boxFrom(
+        'connection',
+        definition.name,
+        definition.specializes,
+        definition.packageName,
+        [
+          ...(definition.doc ? [{ caption: 'doc', lines: [definition.doc] }] : []),
+          { caption: 'ends', lines: definition.ends.map((end) => `${end.name} : ${end.typeName}`) },
+        ],
+        [],
+      ),
+    );
+  }
+  for (const requirement of requirements) {
+    const groups = new Map<string, string[]>();
+    for (const constraint of requirement.constraints) {
+      groups.set(constraint.kind, [...(groups.get(constraint.kind) ?? []), constraint.text]);
+    }
+    boxes.push(
+      boxFrom(
+        'requirement',
+        requirement.name,
+        undefined,
+        requirement.packageName,
+        [
+          ...(requirement.doc ? [{ caption: 'doc', lines: [requirement.doc] }] : []),
+          ...(requirement.subject
+            ? [
+                {
+                  caption: 'subject',
+                  lines: [
+                    featureText(requirement.subject.name, requirement.subject.typeName, undefined),
+                  ],
+                },
+              ]
+            : []),
+          ...(requirement.frame ? [{ caption: 'frame', lines: [requirement.frame] }] : []),
+          ...[...groups].map(([caption, lines]) => ({ caption, lines })),
+        ],
+        [],
+        requirement.shortName ? `<'${requirement.shortName}'> ${requirement.name}` : undefined,
+      ),
+    );
+  }
   return boxes;
 }
 
 const USAGE_HEADER_HEIGHT = HEADER_PAD + NAME_SIZE + HEADER_PAD;
 
 function attributeLine(attribute: SysmlAttributeUsage): string {
-  const type = attribute.subsets ? ` :> ${attribute.subsets}` : attribute.typeName ? ` : ${attribute.typeName}` : '';
-  const redefines = attribute.redefines ? ` redefines ${attribute.redefines}` : '';
   const value = attribute.value ? ` = ${attribute.value}` : '';
   const unit = attribute.unit ? ` [${attribute.unit}]` : '';
+  if (!attribute.name && attribute.redefines) {
+    return `:>> ${attribute.redefines}${value}${unit}`;
+  }
+  const type = attribute.subsets ? ` :> ${attribute.subsets}` : attribute.typeName ? ` : ${attribute.typeName}` : '';
+  const redefines = attribute.redefines ? ` redefines ${attribute.redefines}` : '';
   return `${attribute.name}${type}${redefines}${value}${unit}`;
 }
 
 function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
-  const title = `${usage.name} : ${usage.typeName}${usage.multiplicity ? ` [${usage.multiplicity}]` : ''}`;
+  const title = usageHeading({
+    name: usage.name,
+    typeName: usage.typeName,
+    subsets: usage.subsets,
+    multiplicity: usage.multiplicity,
+  });
   const attributeLines = (usage.attributes ?? []).map(attributeLine);
   const compartments = attributeLines.length > 0 ? [{ caption: 'attributes', lines: attributeLines }] : [];
   const ports = usage.ports ?? [];
@@ -301,6 +375,7 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
     kind: 'part',
     name: usage.name,
     typeName: usage.typeName,
+    ...(usage.subsets ? { subsets: usage.subsets } : {}),
     ...(usage.multiplicity ? { multiplicity: usage.multiplicity } : {}),
     ...(usage.packageName ? { packageName: usage.packageName } : {}),
     usage: true,
@@ -315,6 +390,18 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
     ports,
     flowDirections: {},
   };
+}
+
+function nestedEndpointId(usage: SysmlPartUsage, path: string, id: string): string | undefined {
+  const port = nestedPortId(usage, path, id);
+  if (port) {
+    return port;
+  }
+  if (!path.includes('.')) {
+    const child = usage.children?.find((candidate) => candidate.name === path);
+    return child ? `${id}/${child.name}` : undefined;
+  }
+  return undefined;
 }
 
 function nestedPortId(usage: SysmlPartUsage, path: string, id: string): string | undefined {
@@ -346,15 +433,22 @@ function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: B
   const children = (usage.children ?? []).map((child) => usageNode(child, id, boxes, edges));
   const owned: LayoutEdge[] = [];
   (usage.connections ?? []).forEach((connection, index) => {
-    const source = nestedPortId(usage, connection.source, id);
-    const target = nestedPortId(usage, connection.target, id);
+    const source = nestedEndpointId(usage, connection.source, id);
+    const target = nestedEndpointId(usage, connection.target, id);
     if (!source || !target) {
       return;
     }
-    const label = connection.interfaceDef ? `: ${connection.interfaceDef}` : connection.name;
+    const label = connection.interfaceDef
+      ? `: ${connection.interfaceDef}`
+      : connection.typeName
+        ? connection.name
+          ? `${connection.name} : ${connection.typeName}`
+          : `: ${connection.typeName}`
+        : connection.name;
     const edge: LayoutEdge = {
       id: `${id}.wire.${index}`,
       kind: 'connect',
+      onBox: true,
       sources: [source],
       targets: [target],
       ...(label ? { label } : {}),
@@ -414,6 +508,7 @@ function layoutEdges(
   boxes: BoxModel[],
   ports: SysmlPortUsage[],
   interfaceDefs: SysmlInterfaceDef[],
+  connectionDefs: SysmlConnectionDef[],
   resolvePortDef: SysmlDB['resolvePortDef'],
 ): LayoutEdge[] {
   const nodes = new Set(boxes.map((box) => box.id));
@@ -455,6 +550,17 @@ function layoutEdges(
           targets: [target],
         });
       }
+      return;
+    }
+    if (relationship.kind === 'satisfy' && nodes.has(relationship.source) && nodes.has(relationship.target)) {
+      const feature = relationship.label ? ` ${relationship.label}` : '';
+      edges.push({
+        id: `satisfy-${index}`,
+        kind: 'satisfy',
+        label: `${guillemet('satisfy')}${feature}`,
+        sources: [relationship.source],
+        targets: [relationship.target],
+      });
     }
   });
   for (const definition of interfaceDefs) {
@@ -469,6 +575,20 @@ function layoutEdges(
         role: end.name,
         sources: [definition.name],
         targets: [portDef.name],
+      });
+    }
+  }
+  for (const definition of connectionDefs) {
+    for (const end of definition.ends) {
+      if (!end.typeName || !nodes.has(definition.name) || !nodes.has(end.typeName)) {
+        continue;
+      }
+      edges.push({
+        id: `end-${definition.name}-${end.name}`,
+        kind: 'end',
+        role: end.name,
+        sources: [definition.name],
+        targets: [end.typeName],
       });
     }
   }
@@ -499,12 +619,31 @@ function defNode(box: BoxModel): ElkNode {
   };
 }
 
-function packageNode(pkg: SysmlPackage, boxes: BoxModel[], edges: LayoutEdge[], packages: SysmlPackage[]): ElkNode {
+function packageNode(
+  pkg: SysmlPackage,
+  boxes: BoxModel[],
+  edges: LayoutEdge[],
+  packages: SysmlPackage[],
+  rootUsages: SysmlPartUsage[],
+  usageNodes: Map<string, ElkNode>,
+): ElkNode {
+  const memberBoxes = boxes.filter((box) => box.packageName === pkg.name && !box.usage);
   const children = [
-    ...boxes.filter((box) => box.packageName === pkg.name).map(defNode),
-    ...packages.filter((child) => child.parent === pkg.name).map((child) => packageNode(child, boxes, edges, packages)),
+    ...memberBoxes.map(defNode),
+    ...rootUsages
+      .filter((usage) => usage.packageName === pkg.name)
+      .flatMap((usage) => {
+        const node = usageNodes.get(usage.name);
+        return node ? [node] : [];
+      }),
+    ...packages
+      .filter((child) => child.parent === pkg.name)
+      .map((child) => packageNode(child, boxes, edges, packages, rootUsages, usageNodes)),
   ];
-  const ids = new Set(children.map((child) => child.id));
+  const memberIds = new Set([
+    ...memberBoxes.map((box) => box.id),
+    ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
+  ]);
   const topPad = 40;
   return {
     id: `pkg:${pkg.name}`,
@@ -519,7 +658,10 @@ function packageNode(pkg: SysmlPackage, boxes: BoxModel[], edges: LayoutEdge[], 
     },
     children,
     edges: edges
-      .filter((edge) => edge.sources.every((source) => ids.has(source)) && edge.targets.every((target) => ids.has(target)))
+      .filter(
+        (edge) =>
+          edge.sources.every((source) => memberIds.has(source)) && edge.targets.every((target) => memberIds.has(target)),
+      )
       .map(elkEdge),
   };
 }
@@ -714,7 +856,7 @@ function appendClassifierHeader(
   }
 }
 
-/** Lay blocks out with ELK and draw a block definition diagram. */
+/** Lay the model out with ELK and draw one SysML v2 diagram. */
 export const renderer: DiagramRenderer = {
   async draw(_text, id, _version, diagram) {
     const db = diagram.db;
@@ -731,75 +873,72 @@ export const renderer: DiagramRenderer = {
     host.querySelectorAll(':scope > g').forEach((node) => node.remove());
 
     const usages = db.getUsages();
-    const rootUsages = db.getViewKind() === 'ibd' ? db.getRootPartUsages() : [];
+    const rootUsages = db.getRootPartUsages();
     const packages = db.getPackages();
     const title = db.getDiagramTitle();
-    let boxes: BoxModel[];
-    let edges: LayoutEdge[];
-    let graph: ElkNode;
-    if (rootUsages.length > 0) {
-      boxes = [];
-      edges = [];
-      graph = {
-        id: 'sysml-ibd',
-        layoutOptions: {
-          'elk.algorithm': 'layered',
-          'elk.direction': 'DOWN',
-          'elk.edgeRouting': 'ORTHOGONAL',
-          'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-          'elk.spacing.nodeNode': '48',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '64',
-          'elk.spacing.edgeNode': '24',
-          'elk.padding': '[top=12,left=16,bottom=12,right=16]',
-        },
-        children: rootUsages.map((usage) => usageNode(usage, undefined, boxes, edges)),
-      };
-    } else {
-      boxes = buildBoxes(
-        db.getPartDefs(),
-        db.getPortDefs(),
-        db.getInterfaceDefs(),
-        db.getEnumDefs(),
-        usages.filter((usage): usage is SysmlPartUsage => usage.kind === 'part'),
-        usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
-        usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
-      );
-      const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
-      edges = layoutEdges(db.getRelationships(), boxes, ports, db.getInterfaceDefs(), (reference) =>
-        db.resolvePortDef(reference),
-      );
-      const loose = boxes.filter((box) => !box.packageName);
-      const pkgEdgeIds = new Set(
-        packages.flatMap((pkg) => {
-          const members = new Set([
-            ...boxes.filter((box) => box.packageName === pkg.name).map((box) => box.id),
-            ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
-          ]);
-          return edges
-            .filter((edge) => edge.sources.every((s) => members.has(s)) && edge.targets.every((t) => members.has(t)))
-            .map((edge) => edge.id);
-        }),
-      );
-      graph = {
-        id: 'sysml-bdd',
-        layoutOptions: {
-          'elk.algorithm': 'layered',
-          'elk.direction': 'DOWN',
-          'elk.edgeRouting': 'ORTHOGONAL',
-          'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-          'elk.spacing.nodeNode': '48',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '72',
-          'elk.spacing.edgeNode': '28',
-          'elk.spacing.edgeEdge': '20',
-          'elk.padding': '[top=12,left=16,bottom=12,right=16]',
-        },
-        children: [
-          ...packages.filter((pkg) => !pkg.parent).map((pkg) => packageNode(pkg, boxes, edges, packages)),
-          ...loose.map(defNode),
-        ],
-        edges: edges.filter((edge) => !pkgEdgeIds.has(edge.id)).map(elkEdge),
-      };
-    }
+    const boxes = buildBoxes(
+      db.getPartDefs(),
+      db.getPortDefs(),
+      db.getInterfaceDefs(),
+      db.getEnumDefs(),
+      db.getConnectionDefs(),
+      db.getRequirements(),
+      usages.filter((usage): usage is SysmlPartUsage => usage.kind === 'part'),
+      usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
+      usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
+    );
+    const usageEdges: LayoutEdge[] = [];
+    const usageNodes = new Map(
+      rootUsages.map((usage) => [usage.name, usageNode(usage, undefined, boxes, usageEdges)] as const),
+    );
+    const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
+    const edges = layoutEdges(
+      db.getRelationships(),
+      boxes,
+      ports,
+      db.getInterfaceDefs(),
+      db.getConnectionDefs(),
+      (reference) => db.resolvePortDef(reference),
+    );
+    const loose = boxes.filter((box) => !box.packageName && !box.usage);
+    const pkgEdgeIds = new Set(
+      packages.flatMap((pkg) => {
+        const members = new Set([
+          ...boxes.filter((box) => box.packageName === pkg.name && !box.usage).map((box) => box.id),
+          ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
+        ]);
+        return edges
+          .filter((edge) => edge.sources.every((s) => members.has(s)) && edge.targets.every((t) => members.has(t)))
+          .map((edge) => edge.id);
+      }),
+    );
+    const graph: ElkNode = {
+      id: 'sysml',
+      layoutOptions: {
+        'elk.algorithm': 'layered',
+        'elk.direction': 'DOWN',
+        'elk.edgeRouting': 'ORTHOGONAL',
+        'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+        'elk.spacing.nodeNode': '48',
+        'elk.layered.spacing.nodeNodeBetweenLayers': '72',
+        'elk.spacing.edgeNode': '28',
+        'elk.spacing.edgeEdge': '20',
+        'elk.padding': '[top=12,left=16,bottom=12,right=16]',
+      },
+      children: [
+        ...packages
+          .filter((pkg) => !pkg.parent)
+          .map((pkg) => packageNode(pkg, boxes, edges, packages, rootUsages, usageNodes)),
+        ...loose.map(defNode),
+        ...rootUsages
+          .filter((usage) => !usage.packageName)
+          .flatMap((usage) => {
+            const node = usageNodes.get(usage.name);
+            return node ? [node] : [];
+          }),
+      ],
+      edges: edges.filter((edge) => !pkgEdgeIds.has(edge.id)).map(elkEdge),
+    };
 
     const elk = new Elk();
     const laidOut = await elk.layout(graph);
@@ -816,7 +955,7 @@ export const renderer: DiagramRenderer = {
     for (const child of laidOut.children ?? []) {
       collectLayout(child, 0, 0, boxById, packageByName, placed);
     }
-    const edgeById = new Map(edges.map((edge) => [edge.id, edge]));
+    const edgeById = new Map([...edges, ...usageEdges].map((edge) => [edge.id, edge]));
     const portAnchors = new Map<string, ElkPoint>();
     const portNodes = new Map<string, ElkNode>();
     for (const placedNode of placed.nodes) {
@@ -976,15 +1115,15 @@ export const renderer: DiagramRenderer = {
             const { vx, vy } = axis(prev, tip);
             markerLayer
               .append('text')
-              .attr('class', 'sysml-edge-label')
+              .attr('class', `sysml-edge-label${meta.onBox ? ' sysml-on-box' : ''}`)
               .attr('x', outside.x + vx * 12 + 4)
               .attr('y', outside.y + vy * 12 - 6)
               .text(meta.role);
           }
         }
       }
-      const edgePath = edgeLayer.append('path').attr('class', `sysml-edge sysml-edge-${meta.kind}`).attr('d', pathOf(drawn));
-      if (meta.kind === 'end') {
+      const edgePath = edgeLayer.append('path').attr('class', `sysml-edge sysml-edge-${meta.kind}${meta.onBox ? ' sysml-on-box' : ''}`).attr('d', pathOf(drawn));
+      if (meta.kind === 'end' || meta.kind === 'satisfy') {
         edgePath.attr('marker-end', `url(#${markerId})`);
       }
       const label = laidEdge.labels?.[0];
@@ -992,7 +1131,7 @@ export const renderer: DiagramRenderer = {
         const fallback = drawn[Math.floor(drawn.length / 2)] ?? origin;
         markerLayer
           .append('text')
-          .attr('class', 'sysml-edge-label')
+          .attr('class', `sysml-edge-label${meta.onBox ? ' sysml-on-box' : ''}`)
           .attr('x', (label?.x !== undefined ? label.x + placedEdge.ox : fallback.x) + 4)
           .attr('y', (label?.y !== undefined ? label.y + placedEdge.oy : fallback.y) + (label?.height ?? 14))
           .text(meta.label);
@@ -1018,10 +1157,9 @@ export const renderer: DiagramRenderer = {
         .attr('rx', 0);
       const centerX = visualX + visualWidth / 2;
       const blockTitle = box.usage
-        ? `${box.name}${box.typeName ? ` : ${box.typeName}` : ''}${box.multiplicity ? ` [${box.multiplicity}]` : ''}`
-        : box.specializes && box.specializes.length > 0
-          ? `${box.name} :> ${box.specializes.join(', ')}`
-          : box.name;
+        ? usageHeading(box)
+        : (box.label ??
+          (box.specializes && box.specializes.length > 0 ? `${box.name} :> ${box.specializes.join(', ')}` : box.name));
       appendClassifierHeader(
         body,
         centerX,

@@ -48,7 +48,8 @@ describe('dev/examples.md', () => {
     expect(blocks.length).toBeGreaterThanOrEqual(5);
     expect(blocks.some((block) => block.includes(':>'))).toBe(true);
     expect(blocks.some((block) => block.includes('&gt;'))).toBe(false);
-    expect(blocks.some((block) => block.startsWith('sysml-beta ibd'))).toBe(true);
+    expect(blocks.some((block) => block.includes('part vehicle_b : Vehicle'))).toBe(true);
+    expect(blocks.some((block) => /^\s*sysml(?:-beta)?[ \t]+(?:bdd|ibd)\b/m.test(block))).toBe(false);
     expect(blocks.some((block) => block.includes('%% notation: cameo'))).toBe(false);
   });
 
@@ -99,12 +100,11 @@ describe('dev/examples.md', () => {
   });
 
   it('builds the nested vehicle configuration with boundary ports and wires', () => {
-    const block = blocks.find((candidate) => candidate.startsWith('sysml-beta ibd'));
+    const block = blocks.find((candidate) => candidate.includes('part vehicle_b : Vehicle'));
     expect(block).toBeTruthy();
     const db = new SysmlDB();
     parser.parser!.yy = db;
     parser.parse(block ?? '');
-    expect(db.getViewKind()).toBe('ibd');
     const vehicle = db.getRootPartUsages().find((usage) => usage.name === 'vehicle_b');
     expect(vehicle?.attributes?.[0]).toMatchObject({ redefines: 'mass', value: '1750', unit: 'kg' });
     const chassis = vehicle?.children?.find((child) => child.name === 'chassis');

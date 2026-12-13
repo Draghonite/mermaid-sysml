@@ -1,7 +1,5 @@
 import type { DiagramDB } from 'mermaid/dist/diagram-api/types.js';
-import type { SysmlViewKind } from './sysmlConfig.js';
-
-/** A `part def` or `port def` in source order, used by the existing BDD relationship API. */
+/** A `part def` or `port def` in source order, used to order specialization edges. */
 export interface SysmlDefinition {
   kind: 'part' | 'port' | 'enum';
   name: string;
@@ -55,6 +53,42 @@ export interface SysmlInterfaceEnd {
   typeName: string;
 }
 
+export interface SysmlConnectionEnd {
+  name: string;
+  typeName: string;
+}
+
+/** A `connection def`, including its `end part` features. */
+export interface SysmlConnectionDef {
+  name: string;
+  specializes?: string[];
+  doc?: string;
+  packageName?: string;
+  ends: SysmlConnectionEnd[];
+}
+
+export interface SysmlRequirementConstraint {
+  kind: 'require' | 'assume';
+  text: string;
+}
+
+/** A `requirement` usage, including its short name, subject, frame, and constraints. */
+export interface SysmlRequirement {
+  name: string;
+  shortName?: string;
+  doc?: string;
+  packageName?: string;
+  subject?: { name: string; typeName?: string };
+  frame?: string;
+  constraints: SysmlRequirementConstraint[];
+}
+
+/** A `satisfy Requirement by feature` dependency. */
+export interface SysmlSatisfaction {
+  requirement: string;
+  by: string;
+}
+
 export interface SysmlInterfaceFlow {
   source: string;
   target: string;
@@ -77,13 +111,15 @@ interface SysmlFeature {
   multiplicity?: string;
 }
 
-/** A `connect` or `interface ... connect` edge. Endpoints are dotted paths. */
+/** A `connect`, `connection ... connect`, or `interface ... connect` edge. Endpoints are dotted paths. */
 export interface SysmlConnectionUsage {
   source: string;
   target: string;
   name?: string;
   /** Interface definition, rendered as `: Mounting`. */
   interfaceDef?: string;
+  /** Connection definition, rendered as `status : StatusLink`. */
+  typeName?: string;
 }
 
 /**
@@ -93,6 +129,8 @@ export interface SysmlConnectionUsage {
 export interface SysmlPartUsage extends SysmlFeature {
   kind: 'part';
   typeName: string;
+  /** Feature this usage subsets, written `:> sensors`. */
+  subsets?: string;
   packageName?: string;
   children?: SysmlPartUsage[];
   attributes?: SysmlAttributeUsage[];
@@ -126,10 +164,12 @@ export interface SysmlConnection {
   target: string;
   name?: string;
   interfaceDef?: string;
+  /** Connection definition, rendered as `status : StatusLink`. */
+  typeName?: string;
 }
 
 export interface SysmlRelationship {
-  kind: 'composition' | 'specialization' | 'connect';
+  kind: 'composition' | 'specialization' | 'connect' | 'satisfy';
   source: string;
   target: string;
   label?: string;
@@ -146,12 +186,14 @@ export class SysmlDB implements DiagramDB {
   private partDefs: SysmlPartDef[] = [];
   private portDefs: SysmlPortDef[] = [];
   private interfaceDefs: SysmlInterfaceDef[] = [];
+  private connectionDefs: SysmlConnectionDef[] = [];
+  private requirements: SysmlRequirement[] = [];
+  private satisfactions: SysmlSatisfaction[] = [];
   private enumDefs: SysmlEnumDef[] = [];
   private orderedDefs: SysmlDefinition[] = [];
   private usages: SysmlUsage[] = [];
   private connections: SysmlConnection[] = [];
   private title = '';
-  private viewKind: SysmlViewKind = 'bdd';
 
   addPackage(pkg: SysmlPackage): void {
     this.packages.push(copyPackage(pkg));
@@ -193,6 +235,30 @@ export class SysmlDB implements DiagramDB {
 
   getInterfaceDefs(): SysmlInterfaceDef[] {
     return this.interfaceDefs.map(copyInterfaceDef);
+  }
+
+  addConnectionDef(definition: SysmlConnectionDef): void {
+    this.connectionDefs.push(copyConnectionDef(definition));
+  }
+
+  getConnectionDefs(): SysmlConnectionDef[] {
+    return this.connectionDefs.map(copyConnectionDef);
+  }
+
+  addRequirement(requirement: SysmlRequirement): void {
+    this.requirements.push(copyRequirement(requirement));
+  }
+
+  getRequirements(): SysmlRequirement[] {
+    return this.requirements.map(copyRequirement);
+  }
+
+  addSatisfaction(satisfaction: SysmlSatisfaction): void {
+    this.satisfactions.push({ ...satisfaction });
+  }
+
+  getSatisfactions(): SysmlSatisfaction[] {
+    return this.satisfactions.map((satisfaction) => ({ ...satisfaction }));
   }
 
   addEnumDef(definition: SysmlEnumDef): void {
@@ -280,6 +346,16 @@ export class SysmlDB implements DiagramDB {
       }
     }
 
+    for (const definition of this.connectionDefs) {
+      for (const supertype of definition.specializes ?? []) {
+        relationships.push({
+          kind: 'specialization',
+          source: definition.name,
+          target: supertype,
+        });
+      }
+    }
+
     for (const usage of this.usages) {
       if (usage.kind !== 'part' || !usage.owner || !partDefNames.has(usage.typeName)) {
         continue;
@@ -301,6 +377,22 @@ export class SysmlDB implements DiagramDB {
       });
     }
 
+    for (const satisfaction of this.satisfactions) {
+      const source = satisfaction.by.split('.')[0];
+      if (!source || !satisfaction.requirement) {
+        continue;
+      }
+      const feature = satisfaction.by.includes('.')
+        ? satisfaction.by.slice(satisfaction.by.indexOf('.') + 1)
+        : undefined;
+      relationships.push({
+        kind: 'satisfy',
+        source,
+        target: satisfaction.requirement,
+        ...(feature ? { label: feature } : {}),
+      });
+    }
+
     return relationships;
   }
 
@@ -312,27 +404,20 @@ export class SysmlDB implements DiagramDB {
     return this.title;
   }
 
-  /** `bdd` when the header omits a view kind. */
-  setViewKind(kind: SysmlViewKind): void {
-    this.viewKind = kind;
-  }
-
-  getViewKind(): SysmlViewKind {
-    return this.viewKind;
-  }
-
   clear(): void {
     this.packages = [];
     this.imports = [];
     this.partDefs = [];
     this.portDefs = [];
     this.interfaceDefs = [];
+    this.connectionDefs = [];
+    this.requirements = [];
+    this.satisfactions = [];
     this.enumDefs = [];
     this.orderedDefs = [];
     this.usages = [];
     this.connections = [];
     this.title = '';
-    this.viewKind = 'bdd';
   }
 }
 
@@ -433,6 +518,28 @@ function copyPortDef(definition: SysmlPortDef): SysmlPortDef {
   });
 }
 
+function copyConnectionDef(definition: SysmlConnectionDef): SysmlConnectionDef {
+  return defined({
+    name: definition.name,
+    specializes: copySpecializes(definition.specializes),
+    doc: definition.doc,
+    packageName: definition.packageName,
+    ends: definition.ends.map((end) => ({ ...end })),
+  });
+}
+
+function copyRequirement(requirement: SysmlRequirement): SysmlRequirement {
+  return defined({
+    name: requirement.name,
+    shortName: requirement.shortName,
+    doc: requirement.doc,
+    packageName: requirement.packageName,
+    subject: requirement.subject ? { ...requirement.subject } : undefined,
+    frame: requirement.frame,
+    constraints: requirement.constraints.map((constraint) => ({ ...constraint })),
+  });
+}
+
 function copyInterfaceDef(definition: SysmlInterfaceDef): SysmlInterfaceDef {
   return defined({
     name: definition.name,
@@ -464,6 +571,7 @@ function copyConnection(connection: SysmlConnection): SysmlConnection {
     target: connection.target,
     name: connection.name,
     interfaceDef: connection.interfaceDef,
+    typeName: connection.typeName,
   });
 }
 
@@ -501,6 +609,7 @@ function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
     kind: 'part',
     name: usage.name,
     typeName: usage.typeName,
+    subsets: usage.subsets,
     owner: usage.owner,
     multiplicity: usage.multiplicity,
     packageName: usage.packageName,

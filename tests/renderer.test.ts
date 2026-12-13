@@ -301,7 +301,6 @@ describe('sysmlRenderer edge cases', () => {
 
   it('covers defensive renderer branches via direct SysmlDB state', async () => {
     const db = new SysmlDB();
-    db.setViewKind('bdd');
     db.addPortDef({
       name: 'SubsetPortIF',
       flows: [{ direction: 'out', name: 'subFlow', subsets: 'ISQ::torque' }],

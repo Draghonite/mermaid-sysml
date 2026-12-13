@@ -13,7 +13,7 @@ src/
 ├── grammars/               # SysML v2 ANTLR grammars (lexer + parser)
 ├── parser/
 │   ├── sysmlParser.ts      # Mermaid header + ANTLR parse entry
-│   ├── diagramHeader.ts    # Strips sysml/bdd/ibd/title/%% before the grammar sees the text
+│   ├── diagramHeader.ts    # Strips sysml/title/%% and a leftover bdd or ibd word before the grammar sees the text
 │   ├── modelBuilder.ts     # Maps the SysML parse tree onto SysmlDB
 │   └── generated/          # antlr-ng output (gitignored; npm run generate:parser)
 ├── sysmlDb.ts              # Per-render isolated model state (definitions, usages, edges)
@@ -28,7 +28,7 @@ extensions/
 ├── vscode-sysml/           # Companion VS Code Markdown preview extension
 ```
 
-The language grammar is the ANTLR grammar in `src/grammars`. Mermaid-only lines (`sysml-beta`, `bdd`, `ibd`, `title`, and `%%` comments) are removed by `diagramHeader.ts` before ANTLR runs. `modelBuilder.ts` reads the resulting tree and fills `SysmlDB` with the constructs the renderer draws.
+The language grammar is the ANTLR grammar in `src/grammars`. Mermaid-only lines (`sysml-beta`, `title`, and `%%` comments) are removed by `diagramHeader.ts` before ANTLR runs. A leftover `bdd` or `ibd` after the keyword is blanked and does not change the layout. `modelBuilder.ts` reads the resulting tree and fills `SysmlDB` with the constructs the renderer draws.
 
 ## Adding a New SysML v2 Construct
 
@@ -39,7 +39,7 @@ Follow this 4-step pipeline when adding new diagram types (e.g., `state def`, `a
    - Teach `modelBuilder.ts` to copy the new construct into `SysmlDB`. Do not hand-write a second grammar for syntax the `.g4` files already accept.
 2. **State Model (`src/sysmlDb.ts`):**
    - Keep `SysmlDB` strictly per-instance—never store state in module-level variables, as Mermaid renders multiple diagrams concurrently.
-   - Separate **definitions** (`* def`) from **usages** so both `bdd` and `ibd` views can query the same model.
+   - Separate **definitions** (`* def`) from **usages** so one diagram can draw definition boxes and nested part usages from the same model.
 3. **Layout & SVG Rendering (`src/sysmlRenderer.ts`, `src/styles.ts`):**
    - Map new nodes/ports/edges into the ELK graph structure.
    - Use Mermaid `themeVariables` tokens in `src/styles.ts` so `default`, `dark`, `forest`, and `neutral` themes remain legible.

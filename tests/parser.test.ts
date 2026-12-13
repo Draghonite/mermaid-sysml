@@ -253,24 +253,15 @@ describe('sysml diagram plugin', () => {
     ]);
     expect(db.resolvePortDef('AxleMountIF')?.name).toBe('AxleMountIF');
     expect(db.resolvePortDef('WheelHubIF')?.flows[0]?.name).toBe('appliedTorque');
-    expect(db.getViewKind()).toBe('bdd');
   });
 
-  it('reads bdd and ibd view kinds after the diagram keyword', () => {
-    const ibd = new SysmlDB();
-    parser.parser!.yy = ibd;
-    parser.parse('sysml-beta ibd\npart def Axle;');
-    expect(ibd.getViewKind()).toBe('ibd');
-
-    const explicit = new SysmlDB();
-    parser.parser!.yy = explicit;
-    parser.parse('sysml bdd\npart def Axle;');
-    expect(explicit.getViewKind()).toBe('bdd');
-
-    const omitted = new SysmlDB();
-    parser.parser!.yy = omitted;
-    parser.parse('sysml-beta\npart def Axle;');
-    expect(omitted.getViewKind()).toBe('bdd');
+  it('ignores bdd and ibd after the diagram keyword', () => {
+    for (const text of ['sysml-beta ibd\npart def Axle;', 'sysml bdd\npart def Axle;', 'sysml-beta\npart def Axle;']) {
+      const db = new SysmlDB();
+      parser.parser!.yy = db;
+      parser.parse(text);
+      expect(db.getPartDefs().map((part) => part.name)).toContain('Axle');
+    }
   });
 
   it('handles top-level definitions, public imports, inout flows, and identifier attribute values', () => {

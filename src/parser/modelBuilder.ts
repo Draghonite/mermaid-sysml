@@ -2,10 +2,12 @@ import { ParserRuleContext, TerminalNode } from 'antlr4ng';
 import type {
   SysmlAttributeUsage,
   SysmlConnection,
+  SysmlConnectionEnd,
   SysmlFlowFeature,
   SysmlInterfaceDef,
   SysmlPartUsage,
   SysmlPortUsage,
+  SysmlRequirementConstraint,
 } from '../sysmlDb.js';
 import { SysmlDB } from '../sysmlDb.js';
 import type { SysMLv2Parser } from './generated/SysMLv2Parser.js';
@@ -112,6 +114,9 @@ function collectDefinition(
       return;
     case 'interfaceDefinition':
       collectInterfaceDefinition(parser, child, db, packageName);
+      return;
+    case 'connectionDefinition':
+      collectConnectionDefinition(parser, child, db, packageName);
       return;
     case 'enumerationDefinition':
       collectEnumerationDefinition(parser, child, db, packageName);
@@ -255,6 +260,107 @@ function collectInterfaceDefinition(
   db.addInterfaceDef(definition);
 }
 
+function collectConnectionDefinition(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+  db: SysmlDB,
+  packageName: string | undefined,
+): void {
+  const definition = childNamed(parser, ctx, 'definition');
+  const declaration = definition ? childNamed(parser, definition, 'definitionDeclaration') : undefined;
+  const name = identificationName(parser, declaration);
+  const specializes = specializesOf(parser, declaration);
+  const body = definition ? childNamed(parser, definition, 'definitionBody') : undefined;
+  const ends: SysmlConnectionEnd[] = [];
+  const docs: string[] = [];
+  if (body) {
+    for (const item of childrenNamed(parser, body, 'definitionBodyItem')) {
+      const doc = documentationText(parser, item);
+      if (doc) {
+        docs.push(doc);
+      }
+      const end = childNamed(parser, item, 'endOccurrenceUsageElement');
+      if (!end) {
+        continue;
+      }
+      const feature = featureOf(parser, end);
+      ends.push({ name: feature.name, typeName: feature.typeName ?? '' });
+    }
+  }
+  const doc = joinDocs(docs);
+  db.addConnectionDef({
+    name,
+    ends,
+    ...(specializes ? { specializes } : {}),
+    ...(doc ? { doc } : {}),
+    ...(packageName ? { packageName } : {}),
+  });
+}
+
+function collectRequirement(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+  db: SysmlDB,
+  packageName: string | undefined,
+): void {
+  const declaration = descendant(parser, ctx, 'usageDeclaration', NESTED_BODY);
+  const name = identificationName(parser, declaration);
+  const shortName = shortNameOf(parser, declaration);
+  const body = childNamed(parser, ctx, 'requirementBody');
+  const docs: string[] = [];
+  let subject: { name: string; typeName?: string } | undefined;
+  let frame: string | undefined;
+  const constraints: SysmlRequirementConstraint[] = [];
+  if (body) {
+    for (const item of childrenNamed(parser, body, 'requirementBodyItem')) {
+      const doc = documentationText(parser, item);
+      if (doc) {
+        docs.push(doc);
+      }
+      const subjectUsage = descendant(parser, item, 'subjectUsage');
+      if (subjectUsage) {
+        const feature = featureOf(parser, subjectUsage);
+        subject = {
+          name: feature.name,
+          ...(feature.typeName ? { typeName: feature.typeName } : {}),
+        };
+      }
+      const framed = descendant(parser, item, 'framedConcernUsage');
+      if (framed) {
+        frame = nonempty(descendant(parser, framed, 'ownedReferenceSubsetting')?.getText());
+      }
+      const constraint = descendant(parser, item, 'requirementConstraintMember');
+      if (constraint) {
+        const kindText = descendant(parser, constraint, 'requirementKind')?.getText();
+        const expression = descendant(parser, constraint, 'ownedExpression');
+        const text = expression ? spacedText(parser, expression) : '';
+        if (text) {
+          constraints.push({ kind: kindText === 'assume' ? 'assume' : 'require', text });
+        }
+      }
+    }
+  }
+  const doc = joinDocs(docs);
+  db.addRequirement({
+    name,
+    constraints,
+    ...(shortName ? { shortName } : {}),
+    ...(doc ? { doc } : {}),
+    ...(subject ? { subject } : {}),
+    ...(frame ? { frame } : {}),
+    ...(packageName ? { packageName } : {}),
+  });
+}
+
+function collectSatisfaction(parser: SysMLv2Parser, ctx: ParserRuleContext, db: SysmlDB): void {
+  const requirement = descendant(parser, ctx, 'ownedReferenceSubsetting', NESTED_BODY)?.getText() ?? '';
+  const by = descendant(parser, ctx, 'featureChainMember', NESTED_BODY)?.getText() ?? '';
+  if (!requirement) {
+    return;
+  }
+  db.addSatisfaction({ requirement, by });
+}
+
 function collectEnumerationDefinition(
   parser: SysMLv2Parser,
   ctx: ParserRuleContext,
@@ -372,6 +478,12 @@ function dispatchUsage(
       }
       return;
     }
+    case 'requirementUsage':
+      collectRequirement(parser, ctx, db, packageName);
+      return;
+    case 'satisfyRequirementUsage':
+      collectSatisfaction(parser, ctx, db);
+      return;
     default:
       for (const child of childRules(ctx)) {
         dispatchUsage(parser, child, sink, db, packageName);
@@ -393,6 +505,9 @@ function buildPartUsage(
   };
   if (feature.multiplicity) {
     usage.multiplicity = feature.multiplicity;
+  }
+  if (feature.subsets) {
+    usage.subsets = feature.subsets;
   }
   const body = usageDefinitionBody(parser, ctx);
   if (body) {
@@ -461,11 +576,13 @@ function connectionFrom(
     return undefined;
   }
   const declaration = childNamed(parser, ctx, 'usageDeclaration');
-  const name = declaration ? identificationName(parser, declaration) : '';
+  const declared = declaration ? featureOf(parser, declaration) : undefined;
+  const name = declared?.name ?? '';
   return {
     source: ends[0],
     target: ends[1],
     ...(name ? { name } : {}),
+    ...(declared?.typeName ? { typeName: declared.typeName } : {}),
   };
 }
 
@@ -519,16 +636,49 @@ function usageDefinitionBody(parser: SysMLv2Parser, usage: ParserRuleContext): P
   return descendant(parser, usage, 'definitionBody');
 }
 
-function identificationName(parser: SysMLv2Parser, declaration: ParserRuleContext | undefined): string {
+function identificationNames(parser: SysMLv2Parser, declaration: ParserRuleContext | undefined): string[] {
   if (!declaration) {
-    return '';
+    return [];
   }
   const identification = childNamed(parser, declaration, 'identification');
   if (!identification) {
-    return '';
+    return [];
   }
-  const names = childrenNamed(parser, identification, 'name');
-  return names[names.length - 1]?.getText() ?? '';
+  return childrenNamed(parser, identification, 'name').map((name) => stripQuotes(name.getText()));
+}
+
+function identificationName(parser: SysMLv2Parser, declaration: ParserRuleContext | undefined): string {
+  const names = identificationNames(parser, declaration);
+  return names[names.length - 1] ?? '';
+}
+
+function shortNameOf(parser: SysMLv2Parser, declaration: ParserRuleContext | undefined): string | undefined {
+  const names = identificationNames(parser, declaration);
+  return names.length > 1 ? names[0] : undefined;
+}
+
+function stripQuotes(text: string): string {
+  return text.length >= 2 && text.startsWith("'") && text.endsWith("'") ? text.slice(1, -1) : text;
+}
+
+function spacedText(parser: SysMLv2Parser, ctx: ParserRuleContext): string {
+  const interval = ctx.getSourceInterval();
+  let text = '';
+  for (let index = interval.start; index <= interval.stop; index += 1) {
+    const token = parser.tokenStream.get(index);
+    const piece = token.text ?? '';
+    if (!piece || token.channel !== 0) {
+      continue;
+    }
+    if (text.length === 0) {
+      text = piece;
+      continue;
+    }
+    const tightLeft = /[([.]$/.test(text);
+    const tightRight = /^[.,;)\]]/.test(piece);
+    text += tightLeft || tightRight ? piece : ` ${piece}`;
+  }
+  return text;
 }
 
 function specializesOf(parser: SysMLv2Parser, declaration: ParserRuleContext | undefined): string[] | undefined {
