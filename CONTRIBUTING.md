@@ -2,6 +2,10 @@
 
 Thank you for helping bring first-class SysML v2 diagram support to Mermaid!
 
+## Specification
+
+Graphical and textual notation follow OMG SysML 2.0 Part 1 (`formal/2026-03-02`). A development copy lives at `dev/reference/sysml-v2-specification.pdf` and is not published with the package or the VS Code extension. See `AGENTS.md` for the clause map. Clause 8.2.3 is the graphical notation. Clause 7 is the informative language description.
+
 ## Architecture Overview
 
 This plugin implements Mermaid's `ExternalDiagramDefinition` contract so it works both as a standalone npm package and as a candidate for upstream inclusion in `mermaid-js/mermaid` (see issue [#6317](https://github.com/mermaid-js/mermaid/issues/6317)):
@@ -18,7 +22,7 @@ src/
 │   └── generated/          # antlr-ng output (gitignored; npm run generate:parser)
 ├── sysmlDb.ts              # Per-render isolated model state (definitions, usages, edges)
 ├── sysmlRenderer.ts        # ELK layout + D3/SVG renderer (SysML v2 symbols, compartments, ports)
-└── styles.ts               # Mermaid themeVariables-aware CSS
+└── styles.ts               # Fixed light-theme diagram CSS
 dev/
 ├── examples.md             # Multi-diagram Markdown gallery used by Vite & Vitest
 ├── index.html              # Dev sandbox host
@@ -42,7 +46,7 @@ Follow this 4-step pipeline when adding new diagram types (e.g., `state def`, `a
    - Separate **definitions** (`* def`) from **usages** so one diagram can draw definition boxes and nested part usages from the same model.
 3. **Layout & SVG Rendering (`src/sysmlRenderer.ts`, `src/styles.ts`):**
    - Map new nodes/ports/edges into the ELK graph structure.
-   - Use Mermaid `themeVariables` tokens in `src/styles.ts` so `default`, `dark`, `forest`, and `neutral` themes remain legible.
+   - Keep `src/styles.ts` on the fixed light palette. Do not branch colors on Mermaid's active theme.
 4. **Examples & Tests (`dev/examples.md`, `tests/`):**
    - Add a working ` ```mermaid ` example block to `dev/examples.md`.
    - Add unit tests in `tests/` verifying AST population and clean SVG rendering.

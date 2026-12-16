@@ -870,6 +870,7 @@ export const renderer: DiagramRenderer = {
     }
 
     const svg = select(host);
+    svg.style('background-color', '#ffffff');
     host.querySelectorAll(':scope > g').forEach((node) => node.remove());
 
     const usages = db.getUsages();
