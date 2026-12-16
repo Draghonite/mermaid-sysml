@@ -90,19 +90,6 @@ function decodeEntities(raw: string): string {
     .replace(/&amp;/g, '&');
 }
 
-function isVsCodeDarkTheme(): boolean {
-  const body = document.body;
-  if (!body) {
-    return false;
-  }
-  return (
-    body.classList.contains('vscode-dark') ||
-    body.classList.contains('vscode-high-contrast') ||
-    body.dataset.vscodeThemeKind === 'vscode-dark' ||
-    body.dataset.vscodeThemeKind === 'vscode-high-contrast'
-  );
-}
-
 function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGElement | null {
   const rootMatch = /<svg\b([^>]*)>([\s\S]*)<\/svg>/i.exec(svgMarkup);
   if (!rootMatch) {
@@ -249,6 +236,79 @@ function applyZoom(): void {
   }
 }
 
+function setExportEnabled(enabled: boolean): void {
+  for (const id of ['sysml-export-svg', 'sysml-export-png', 'sysml-export-jpg']) {
+    const button = document.getElementById(id);
+    if (button instanceof HTMLButtonElement) {
+      button.disabled = !enabled;
+    }
+  }
+}
+
+function diagramSvg(): SVGSVGElement | null {
+  const svg = document.getElementById('sysml-preview-root')?.querySelector('svg');
+  return svg instanceof SVGSVGElement ? svg : null;
+}
+
+function exportMarkup(svg: SVGSVGElement): string {
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  clone.style.width = '';
+  clone.style.height = '';
+  clone.style.maxWidth = '';
+  const width = naturalWidth || Number(clone.viewBox?.baseVal?.width) || 800;
+  const height = naturalHeight || Number(clone.viewBox?.baseVal?.height) || 600;
+  clone.setAttribute('width', String(Math.round(width)));
+  clone.setAttribute('height', String(Math.round(height)));
+  clone.setAttribute('xmlns', SVG_NS);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`;
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Could not draw the diagram for export'));
+    image.src = src;
+  });
+}
+
+async function rasterData(svgMarkup: string, mime: 'image/png' | 'image/jpeg'): Promise<string> {
+  const svg = diagramSvg();
+  const width = Math.max(1, Math.round(naturalWidth || svg?.viewBox?.baseVal?.width || 800));
+  const height = Math.max(1, Math.round(naturalHeight || svg?.viewBox?.baseVal?.height || 600));
+  const image = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new Error('Canvas export is unavailable');
+  }
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  const url = canvas.toDataURL(mime, 0.92);
+  const comma = url.indexOf(',');
+  return url.slice(comma + 1);
+}
+
+async function exportDiagram(format: 'svg' | 'png' | 'jpg'): Promise<void> {
+  const svg = diagramSvg();
+  if (!svg || !vscodeApi) {
+    setStandaloneError('Nothing to export yet.');
+    return;
+  }
+  try {
+    const markup = exportMarkup(svg);
+    const data =
+      format === 'svg' ? markup : await rasterData(markup, format === 'png' ? 'image/png' : 'image/jpeg');
+    vscodeApi.postMessage({ type: 'export', format, data });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    setStandaloneError(message);
+  }
+}
+
 function setManualZoom(nextZoom: number): void {
   zoomMode = 'manual';
   currentZoom = Math.min(Math.max(nextZoom, 0.1), 5);
@@ -273,6 +333,16 @@ function setupStandaloneControls(): void {
   document.getElementById('sysml-zoom-fit')?.addEventListener('click', () => {
     zoomMode = 'fit';
     applyZoom();
+  });
+
+  document.getElementById('sysml-export-svg')?.addEventListener('click', () => {
+    void exportDiagram('svg');
+  });
+  document.getElementById('sysml-export-png')?.addEventListener('click', () => {
+    void exportDiagram('png');
+  });
+  document.getElementById('sysml-export-jpg')?.addEventListener('click', () => {
+    void exportDiagram('jpg');
   });
 
   viewport.addEventListener(
@@ -353,7 +423,7 @@ async function renderBlock(block: HTMLElement): Promise<void> {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      theme: isVsCodeDarkTheme() ? 'dark' : 'default',
+      theme: 'default',
     } as MermaidConfig);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
@@ -405,6 +475,7 @@ async function renderStandalone(rawCode: string): Promise<void> {
   const source = normalizeStandaloneSource(rawCode);
   if (!source) {
     setStandaloneError(null);
+    setExportEnabled(false);
     root.replaceChildren();
     const empty = document.createElement('p');
     empty.style.opacity = '0.6';
@@ -422,7 +493,7 @@ async function renderStandalone(rawCode: string): Promise<void> {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      theme: isVsCodeDarkTheme() ? 'dark' : 'default',
+      theme: 'default',
     } as MermaidConfig);
     const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
@@ -431,6 +502,9 @@ async function renderStandalone(rawCode: string): Promise<void> {
     if (svgEl) {
       measureSvg(svgEl);
       applyZoom();
+      setExportEnabled(true);
+    } else {
+      setExportEnabled(false);
     }
     if (viewport) {
       requestAnimationFrame(() => {
@@ -442,6 +516,7 @@ async function renderStandalone(rawCode: string): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     setStandaloneError(message);
     if (!root.querySelector('svg')) {
+      setExportEnabled(false);
       root.replaceChildren();
       const errEl = document.createElement('pre');
       errEl.className = 'sysml-diagram-error';

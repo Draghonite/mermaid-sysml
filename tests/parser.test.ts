@@ -29,7 +29,7 @@ part def Engine {
 }
 `;
 
-const bdd = `sysml-beta
+const definitions = `sysml-beta
 port def FuelCmd;
 port def FastFuel :> FuelCmd;
 part def Vehicle {
@@ -100,7 +100,7 @@ describe('sysml diagram plugin', () => {
   it('parses specialization, multiplicities, conjugate ports, attributes, and connect', () => {
     const db = new SysmlDB();
     parser.parser!.yy = db;
-    parser.parse(bdd);
+    parser.parse(definitions);
 
     expect(db.getDefinitions()).toEqual([
       { kind: 'port', name: 'FuelCmd' },
@@ -156,7 +156,7 @@ describe('sysml diagram plugin', () => {
     const db = new SysmlDB();
     parseSysml(
       `
-      sysml-beta bdd
+      sysml-beta
       part def GasVehicle;
       part def ElectricVehicle;
       part def Hybrid specializes GasVehicle, ElectricVehicle;
@@ -255,20 +255,11 @@ describe('sysml diagram plugin', () => {
     expect(db.resolvePortDef('WheelHubIF')?.flows[0]?.name).toBe('appliedTorque');
   });
 
-  it('ignores bdd and ibd after the diagram keyword', () => {
-    for (const text of ['sysml-beta ibd\npart def Axle;', 'sysml bdd\npart def Axle;', 'sysml-beta\npart def Axle;']) {
-      const db = new SysmlDB();
-      parser.parser!.yy = db;
-      parser.parse(text);
-      expect(db.getPartDefs().map((part) => part.name)).toContain('Axle');
-    }
-  });
-
   it('handles top-level definitions, public imports, inout flows, and identifier attribute values', () => {
     const db = new SysmlDB();
     parseSysml(
       `
-      sysml-beta bdd
+      sysml-beta
       public import ScalarValues::*;
       port def SignalIF {
         inout bus : Signal;
@@ -309,7 +300,7 @@ describe('sysml diagram plugin', () => {
     const db = new SysmlDB();
     parseSysml(
       `
-      sysml-beta bdd
+      sysml-beta
       package OpsPkg {
         part def Unit {
           attribute mass : Real redefines baseMass = 50 [kg];

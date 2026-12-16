@@ -6,9 +6,8 @@ export interface DiagramHeader {
 
 /**
  * Mermaid diagram directives are not part of the SysML grammar.
- * Blank `sysml` / `sysml-beta`, a leftover `bdd` or `ibd` word, top-level `title` lines,
- * YAML frontmatter, and `%%` comments without shifting later tokens.
- * `bdd` and `ibd` do not select a layout.
+ * Blank `sysml` / `sysml-beta`, top-level `title` lines, YAML frontmatter, and `%%`
+ * comments without shifting later tokens.
  */
 export function extractDiagramHeader(text: string): DiagramHeader {
   const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
@@ -96,40 +95,13 @@ export function extractDiagramHeader(text: string): DiagramHeader {
   };
 }
 
-/** End index of `sysml` / `sysml-beta` plus a leftover `bdd` or `ibd` word, if the keyword matches. */
+/** End index of `sysml` / `sysml-beta`, if the keyword matches. */
 function matchHeader(chars: string[], index: number): number | undefined {
   const keyword = /^sysml(?:-beta)?(?![A-Za-z0-9_])/.exec(slice(chars, index));
   if (!keyword) {
     return undefined;
   }
-  let end = index + keyword[0].length;
-  const viewAt = skipTrivia(chars, end);
-  const view = /^(bdd|ibd)(?![A-Za-z0-9_])/.exec(slice(chars, viewAt));
-  if (view) {
-    end = viewAt + view[0].length;
-  }
-  return end;
-}
-
-function skipTrivia(chars: string[], index: number): number {
-  let cursor = index;
-  while (cursor < chars.length) {
-    const current = chars[cursor] ?? '';
-    if (current === ' ' || current === '\t' || current === '\n') {
-      cursor += 1;
-      continue;
-    }
-    if (current === '/' && chars[cursor + 1] === '/') {
-      cursor = skipUntil(chars, cursor, (char) => char === '\n');
-      continue;
-    }
-    if (current === '/' && chars[cursor + 1] === '*') {
-      cursor = skipBlockComment(chars, cursor);
-      continue;
-    }
-    break;
-  }
-  return cursor;
+  return index + keyword[0].length;
 }
 
 function skipUntil(chars: string[], index: number, done: (char: string) => boolean): number {

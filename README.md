@@ -6,14 +6,16 @@
 
 An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.registerExternalDiagrams`) providing **SysML v2** (`sysml-beta`) diagramming support. Diagram text is parsed with [ANTLR](https://www.antlr.org/) from the SysML v2 grammar in `src/grammars`, then laid out with [ELK](https://github.com/kieler/elkjs).
 
+The notation follows [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Part 1. Graphical symbols are specified in clause 8.2.3. A development copy of that document is in `dev/reference/` and is not included in the published package.
+
 > Created in support of [mermaid-js/mermaid#6317](https://github.com/mermaid-js/mermaid/issues/6317).
 
-![SysML v2 example](docs/images/vehicle-definitions-bdd.png)
+![SysML v2 example](docs/images/vehicle-definitions.png)
 
 ## Capabilities
 
 ### Diagram
-- **One view (`sysml` / `sysml-beta`):** Definitions, compartments, specialization, compositions, and package boundaries are drawn together with hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing. A leftover `bdd` or `ibd` word after the diagram keyword is ignored.
+- **One view (`sysml` / `sysml-beta`):** Definitions, compartments, specialization, compositions, and package boundaries are drawn together with hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing.
 - **SysML v2 graphical notation:** Definitions use OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«connection def»`, `«enum def»`, `«requirement»`). Diagrams are drawn without a frame. An explicit `title` is shown as a heading above the view.
 
 ### Supported SysML v2 Language Constructs
@@ -125,7 +127,7 @@ npm run build      # Compiles ESM bundle + .d.ts types into dist/
 
 ## Roadmap & Contributions
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture details and open areas for expansion (`state def`, `action def`, `requirement def`, `constraint def`, and theme refinements).
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture details and open areas for expansion (`state def`, `action def`, `requirement def`, and `constraint def`).
 
 ## License
 

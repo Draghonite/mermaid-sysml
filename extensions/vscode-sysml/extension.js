@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Buffer } from 'node:buffer';
 import { clearTimeout, setTimeout } from 'node:timers';
 import * as vscode from 'vscode';
+import { suggestFileSymbols } from './completions.js';
 import { isSysmlSource, sysmlFenceHtml } from './fence.js';
 
 /** @type {Map<string, vscode.WebviewPanel>} */
@@ -106,6 +108,16 @@ function buildWebviewHtml(webview, extensionUri) {
     #sysml-toolbar button:hover {
       background: #eaeef2;
     }
+    #sysml-toolbar button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    #sysml-toolbar-sep {
+      width: 1px;
+      align-self: stretch;
+      margin: 2px 4px;
+      background: #d0d7de;
+    }
     #sysml-zoom-label {
       min-width: 44px;
       text-align: center;
@@ -139,12 +151,16 @@ function buildWebviewHtml(webview, extensionUri) {
   </style>
 </head>
 <body>
-  <div id="sysml-toolbar" role="toolbar" aria-label="Diagram zoom controls">
+  <div id="sysml-toolbar" role="toolbar" aria-label="Diagram controls">
     <button id="sysml-zoom-out" title="Zoom Out (-)">−</button>
     <span id="sysml-zoom-label">Fit</span>
     <button id="sysml-zoom-in" title="Zoom In (+)">+</button>
     <button id="sysml-zoom-reset" title="Actual Size (100%)">100%</button>
     <button id="sysml-zoom-fit" title="Fit to Window">Fit</button>
+    <span id="sysml-toolbar-sep" aria-hidden="true"></span>
+    <button id="sysml-export-svg" type="button" title="Export SVG" disabled>SVG</button>
+    <button id="sysml-export-png" type="button" title="Export PNG" disabled>PNG</button>
+    <button id="sysml-export-jpg" type="button" title="Export JPG" disabled>JPG</button>
   </div>
   <div id="sysml-error-banner" role="status" aria-live="polite"></div>
   <div id="sysml-viewport">
@@ -212,6 +228,31 @@ function resolveIncludes(code, mdFilePath) {
 }
 
 /**
+ * @param {vscode.Uri} sourceUri
+ * @param {string} format
+ * @param {string} payload
+ */
+async function saveDiagramExport(sourceUri, format, payload) {
+  const base = path.basename(sourceUri.fsPath, path.extname(sourceUri.fsPath));
+  const extension = format === 'jpg' ? 'jpg' : format;
+  const filters =
+    format === 'svg'
+      ? { SVG: ['svg'] }
+      : format === 'png'
+        ? { PNG: ['png'] }
+        : { JPEG: ['jpg', 'jpeg'] };
+  const target = await vscode.window.showSaveDialog({
+    defaultUri: vscode.Uri.file(path.join(path.dirname(sourceUri.fsPath), `${base}.${extension}`)),
+    filters,
+  });
+  if (!target) {
+    return;
+  }
+  const bytes = format === 'svg' ? Buffer.from(payload, 'utf8') : Buffer.from(payload, 'base64');
+  await vscode.workspace.fs.writeFile(target, bytes);
+}
+
+/**
  * @param {vscode.WebviewPanel} panel
  * @param {vscode.TextDocument} document
  */
@@ -269,6 +310,21 @@ export function activate(context) {
         if (msg && msg.type === 'ready') {
           const doc = await vscode.workspace.openTextDocument(targetUri);
           postDocumentToPanel(panel, doc);
+          return;
+        }
+        if (
+          msg &&
+          msg.type === 'export' &&
+          (msg.format === 'svg' || msg.format === 'png' || msg.format === 'jpg') &&
+          typeof msg.data === 'string' &&
+          msg.data.length > 0
+        ) {
+          try {
+            await saveDiagramExport(targetUri, msg.format, msg.data);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            void vscode.window.showErrorMessage(`Could not export the diagram: ${message}`);
+          }
         }
       });
 
@@ -317,7 +373,29 @@ export function activate(context) {
     }, 250);
   });
 
-  context.subscriptions.push(previewCommand, changeDocSub, sysmlIncludeSub);
+  const completionProvider = vscode.languages.registerCompletionItemProvider('sysml', {
+    provideCompletionItems(document, position, _token, context) {
+      const suggestion = suggestFileSymbols(document.getText(), document.offsetAt(position));
+      if (!suggestion) {
+        return [];
+      }
+      const invoked = context.triggerKind === vscode.CompletionTriggerKind.Invoke;
+      if (suggestion.prefix.length === 0 && !invoked) {
+        return [];
+      }
+      const range = new vscode.Range(
+        document.positionAt(suggestion.replaceStart),
+        document.positionAt(suggestion.replaceEnd),
+      );
+      return suggestion.names.map((name) => {
+        const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Variable);
+        item.range = range;
+        return item;
+      });
+    },
+  });
+
+  context.subscriptions.push(previewCommand, changeDocSub, sysmlIncludeSub, completionProvider);
 
   return {
     extendMarkdownIt(md) {

@@ -8,13 +8,13 @@ import { renderer } from '../src/sysmlRenderer.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 
 describe('diagram header', () => {
-  it('blanks frontmatter, comments, and a view separated from the keyword', () => {
+  it('blanks frontmatter, comments, and a title', () => {
     const header = extractDiagramHeader(`\uFEFF---
 title: Ignored frontmatter
 ---
 %% notation: sysmlv2
-sysml-beta // view is next
-/* between */ ibd
+sysml-beta // heading
+/* between */
 // trailing note
 title   Coverage Diagram  
 part def Axle;
@@ -23,7 +23,6 @@ part def Axle;
     expect(header.title).toBe('Coverage Diagram');
     expect(header.source).toContain('part def Axle;');
     expect(header.source).not.toMatch(/sysml/);
-    expect(header.source).not.toMatch(/\bibd\b/);
     expect(header.source).not.toMatch(/%%/);
   });
 
@@ -57,7 +56,7 @@ describe('SysML grammar forms outside the original diagram subset', () => {
     const db = new SysmlDB();
     parseSysml(
       `
-      sysml-beta bdd
+      sysml-beta
       package Outer {
         doc note /* Named documentation. */
         doc /* Second documentation line. */
@@ -152,7 +151,7 @@ describe('SysML grammar forms outside the original diagram subset', () => {
     const db = new SysmlDB();
     parseSysml(
       `
-      sysml-beta ibd
+      sysml-beta
       part def Axle {
         port hub : Signal[2];
       }
@@ -239,7 +238,7 @@ describe('SysML grammar forms outside the original diagram subset', () => {
     const db = new SysmlDB();
     parseSysml(
       `
-      sysml-beta bdd
+      sysml-beta
       part def Box {
         attribute bare;
       }
@@ -259,11 +258,11 @@ describe('SysML grammar forms outside the original diagram subset', () => {
     host.id = 'coverage-render';
     document.body.append(host);
     try {
-      await renderer.draw('sysml-beta bdd', host.id, '1', { db });
+      await renderer.draw('sysml-beta', host.id, '1', { db });
       expect(host.textContent).toContain('bare');
       expect(host.textContent).toContain('in torque');
       expect(host.textContent).toContain('a.torque → b.torque');
-      expect(host.textContent).toContain('linked');
+      expect(host.textContent).not.toContain('linked');
     } finally {
       host.remove();
     }
