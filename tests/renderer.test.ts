@@ -14,9 +14,9 @@ function createHost(id: string): SVGSVGElement {
 }
 
 describe('sysmlRenderer edge cases', () => {
-  it('renders nested packages, values compartment, 3+ ports, inout glyphs, and standalone connect edges', async () => {
+  it('renders nested packages, attribute values, 3+ ports, inout glyphs, and standalone connect edges', async () => {
     const source = `
-      sysml-beta bdd
+      sysml-beta
       package OuterPkg {
         package InnerPkg {
           port def MixedPortIF {
@@ -49,8 +49,8 @@ describe('sysmlRenderer edge cases', () => {
       expect(text).toContain('OuterPkg');
       expect(text).toContain('InnerPkg');
       expect(text).toContain('Controller');
-      expect(text).toContain('values');
-      expect(text).toContain('maxTemp = 85');
+      expect(text).toContain('attributes');
+      expect(text).toContain('maxTemp : Real = 85 [C]');
       expect(text).toContain('out telemetry :> ISQ::power');
       expect(text).toContain('p1 : MixedPortIF');
       expect(text).toContain('p2 : ~MixedPortIF');
@@ -66,7 +66,7 @@ describe('sysmlRenderer edge cases', () => {
 
   it('renders multi-supertype specialization and cross-package generalization triangles', async () => {
     const source = `
-      sysml-beta bdd
+      sysml-beta
       package BasePkg {
         part def GasVehicle;
         part def ElectricVehicle;
@@ -92,7 +92,7 @@ describe('sysmlRenderer edge cases', () => {
 
   it('renders SysML v2 keywords and an optional title without a diagram frame', async () => {
     const source = `
-      sysml-beta bdd
+      sysml-beta
       title Link Types
       interface def LinkIF;
       enum def Mode {
@@ -112,7 +112,6 @@ describe('sysmlRenderer edge cases', () => {
       expect(text).toContain('«enum def»');
       expect(text).not.toContain('«interface»');
       expect(text).not.toContain('«enumeration»');
-      expect(text).not.toContain('bdd [');
       expect(host.querySelector('.sysml-diagram-title')?.textContent).toBe('Link Types');
       expect(host.getAttribute('aria-label')).toBe('Link Types');
       expect(host.querySelector('.sysml-diagram-frame')).toBeNull();
@@ -133,7 +132,7 @@ describe('sysmlRenderer edge cases', () => {
 
   it('renders port multiplicities, leaf IBD usages, and skips unresolved IBD connections', async () => {
     const source = `
-      sysml-beta ibd
+      sysml-beta
       part system : System {
         part subA : SubSystem {
           port outPort : DataIF[2];
@@ -151,7 +150,7 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    const host = createHost('renderer-ibd-edges');
+    const host = createHost('renderer-usage-edges');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
       const text = host.textContent ?? '';
@@ -164,9 +163,9 @@ describe('sysmlRenderer edge cases', () => {
     }
   });
 
-  it('renders interface end arrows with roles, composition labels, and skips unresolved BDD port refs', async () => {
+  it('renders interface end arrows with roles, composition labels', async () => {
     const source = `
-      sysml-beta bdd
+      sysml-beta
       port def PowerIF {
         out watts : Real;
       }
@@ -186,7 +185,7 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    const host = createHost('renderer-bdd-ends-and-labels');
+    const host = createHost('renderer-ends-and-labels');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
       const text = host.textContent ?? '';
@@ -202,7 +201,7 @@ describe('sysmlRenderer edge cases', () => {
 
   it('renders untyped IBD attributes, 3+ ports on IBD usages, and unlabeled connect wires', async () => {
     const source = `
-      sysml-beta ibd
+      sysml-beta
       part assembly : Assembly {
         part unitA : Unit {
           attribute untypedFlag;
@@ -221,7 +220,7 @@ describe('sysmlRenderer edge cases', () => {
 
     const db = new SysmlDB();
     parseSysml(source, db);
-    const host = createHost('renderer-ibd-multiport-untyped');
+    const host = createHost('renderer-multiport-untyped');
     try {
       await renderer.draw(source, host.id, '11.0.0', { db } as never);
       const text = host.textContent ?? '';
@@ -237,7 +236,7 @@ describe('sysmlRenderer edge cases', () => {
 
   it('falls back to content dimensions when root SVG getBBox is unavailable', async () => {
     const source = `
-      sysml-beta bdd
+      sysml-beta
       part def Standalone;
     `;
 
@@ -268,7 +267,7 @@ describe('sysmlRenderer edge cases', () => {
   it('covers flow subsets, single-segment IBD connect refs, and multi-bend orthogonal routing', async () => {
     const db = new SysmlDB();
     const source = `
-      sysml-beta ibd
+      sysml-beta
       part rack : Rack {
         part leftA : Module {
           port p1 : BusIF;
@@ -326,7 +325,7 @@ describe('sysmlRenderer edge cases', () => {
     const origLayout = ElkCtor.prototype.layout;
 
     ElkCtor.prototype.layout = async () => ({
-      id: 'sysml-ibd',
+      id: 'sysml',
       children: [
         {
           id: 'sys',
@@ -374,7 +373,7 @@ describe('sysmlRenderer edge cases', () => {
     const db = new SysmlDB();
     parseSysml(
       `
-      sysml-beta ibd
+      sysml-beta
       part sys : System {
         port pEast : BusIF;
         port pWest : BusIF;

@@ -11,7 +11,7 @@ describe('enum def', () => {
     const db = new SysmlDB();
     parseSysml(
       `
-      sysml-beta bdd
+      sysml-beta
       package TransmissionTypes {
         enum def TransmissionMode;
         enum def GearPosition :> TransmissionMode {
@@ -46,7 +46,7 @@ describe('enum def', () => {
 
   it('renders enum def blocks with SysML v2 keywords', async () => {
     const source = `
-      sysml-beta bdd
+      sysml-beta
       enum def GearPosition {
         park;
         drive;
@@ -65,7 +65,7 @@ describe('enum def', () => {
       const text = host.textContent ?? '';
       expect(text).toContain('«enum def»');
       expect(text).toContain('GearPosition');
-      expect(text).toContain('literals');
+      expect(text).toContain('enums');
       expect(text).toContain('park');
       expect(text).toContain('drive');
     } finally {

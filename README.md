@@ -10,12 +10,12 @@ The notation follows [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Part 1
 
 > Created in support of [mermaid-js/mermaid#6317](https://github.com/mermaid-js/mermaid/issues/6317).
 
-![SysML v2 example](docs/images/vehicle-definitions-bdd.png)
+![SysML v2 example](docs/images/vehicle-definitions.png)
 
 ## Capabilities
 
 ### Diagram
-- **One view (`sysml` / `sysml-beta`):** Definitions, compartments, specialization, compositions, and package boundaries are drawn together with hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing. A leftover `bdd` or `ibd` word after the diagram keyword is ignored.
+- **One view (`sysml` / `sysml-beta`):** Definitions, compartments, specialization, compositions, and package boundaries are drawn together with hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing.
 - **SysML v2 graphical notation:** Definitions use OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«connection def»`, `«enum def»`, `«requirement»`). Diagrams are drawn without a frame. An explicit `title` is shown as a heading above the view.
 
 ### Supported SysML v2 Language Constructs

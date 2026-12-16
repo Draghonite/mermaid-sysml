@@ -33,7 +33,7 @@
       "patterns": [
         {
           "name": "keyword.control.directive.sysml",
-          "match": "^\\s*(sysml(?:-beta)?)(?:\\s+(bdd|ibd|pkg|req|act|stm|par|uc))?\\b"
+          "match": "^\\s*(sysml(?:-beta)?)\\b"
         },
         {
           "name": "keyword.other.title.sysml",

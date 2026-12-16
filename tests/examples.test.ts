@@ -49,7 +49,7 @@ describe('dev/examples.md', () => {
     expect(blocks.some((block) => block.includes(':>'))).toBe(true);
     expect(blocks.some((block) => block.includes('&gt;'))).toBe(false);
     expect(blocks.some((block) => block.includes('part vehicle_b : Vehicle'))).toBe(true);
-    expect(blocks.some((block) => /^\s*sysml(?:-beta)?[ \t]+(?:bdd|ibd)\b/m.test(block))).toBe(false);
+    expect(blocks.some((block) => /^\s*sysml(?:-beta)?[ \t]\b/m.test(block))).toBe(false);
     expect(blocks.some((block) => block.includes('%% notation: cameo'))).toBe(false);
   });
 

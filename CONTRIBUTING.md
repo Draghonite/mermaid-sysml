@@ -17,7 +17,7 @@ src/
 ├── grammars/               # SysML v2 ANTLR grammars (lexer + parser)
 ├── parser/
 │   ├── sysmlParser.ts      # Mermaid header + ANTLR parse entry
-│   ├── diagramHeader.ts    # Strips sysml/title/%% and a leftover bdd or ibd word before the grammar sees the text
+│   ├── diagramHeader.ts    # Strips sysml/title/%% before the grammar sees the text
 │   ├── modelBuilder.ts     # Maps the SysML parse tree onto SysmlDB
 │   └── generated/          # antlr-ng output (gitignored; npm run generate:parser)
 ├── sysmlDb.ts              # Per-render isolated model state (definitions, usages, edges)
@@ -32,7 +32,7 @@ extensions/
 ├── vscode-sysml/           # Companion VS Code Markdown preview extension
 ```
 
-The language grammar is the ANTLR grammar in `src/grammars`. Mermaid-only lines (`sysml-beta`, `title`, and `%%` comments) are removed by `diagramHeader.ts` before ANTLR runs. A leftover `bdd` or `ibd` after the keyword is blanked and does not change the layout. `modelBuilder.ts` reads the resulting tree and fills `SysmlDB` with the constructs the renderer draws.
+The language grammar is the ANTLR grammar in `src/grammars`. Mermaid-only lines (`sysml-beta`, `title`, and `%%` comments) are removed by `diagramHeader.ts` before ANTLR runs. `modelBuilder.ts` reads the resulting tree and fills `SysmlDB` with the constructs the renderer draws.
 
 ## Adding a New SysML v2 Construct
 

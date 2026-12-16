@@ -30,7 +30,8 @@ Table 34 names the standard views and the subclause that renders each one: Gener
 
 ## Drawing rules already in force
 
-- Draw one diagram. A leftover `bdd` or `ibd` word after the diagram keyword is ignored. Those names are not SysML v2 diagram types; the specification uses views.
+- Draw one diagram for `sysml` / `sysml-beta`. Standard views are specified in 9.2.20 and are not implemented yet.
+- Definition nodes are square and labeled `«… def»`. Usage nodes are rounded and labeled with the usage keyword, such as `«part»` or `«requirement»` (8.2.3.6, 8.2.3.11, 8.2.3.21).
 - Do not add a view switch unless the task is specifically to implement views from 8.2.3.26 and 9.2.20.
 - Keep the fixed light palette in `src/styles.ts`: white fills, black text, black borders, and black connector marks. Do not follow Mermaid's dark, forest, or neutral themes.
 - Parse with the grammars in `src/grammars` and `src/parser`. Layout and symbols live in `src/sysmlRenderer.ts`.

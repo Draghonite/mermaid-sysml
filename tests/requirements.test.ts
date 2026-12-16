@@ -6,6 +6,29 @@ import { parseSysml } from '../src/parser/sysmlParser.js';
 import { renderer } from '../src/sysmlRenderer.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 
+function distanceToPath(x: number, y: number, path: string): number {
+  const points = [...path.matchAll(/[ML]\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/g)].map((match) => ({
+    x: Number(match[1]),
+    y: Number(match[2]),
+  }));
+  let best = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    if (!start || !end) {
+      continue;
+    }
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+    const t = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((x - start.x) * dx + (y - start.y) * dy) / lengthSquared));
+    const px = start.x + t * dx;
+    const py = start.y + t * dy;
+    best = Math.min(best, Math.hypot(x - px, y - py));
+  }
+  return best;
+}
+
 const source = `
 sysml-beta
 part def Sensor :> WirelessNode, BatteryPowered {
@@ -107,6 +130,15 @@ describe('connection definitions and requirements', () => {
       expect(text).toContain(':>> heartbeatInterval = 300 [s]');
       expect(text).toContain('sensor1 : RevSensor :> sensors');
       expect(text).toContain('status1 : StatusLink');
+      const statusLabel = [...host.querySelectorAll('.sysml-edge-label')].find(
+        (node) => node.textContent === 'status1 : StatusLink',
+      );
+      const connectPaths = [...host.querySelectorAll('.sysml-edge-connect')].map((node) => node.getAttribute('d') ?? '');
+      expect(statusLabel).toBeTruthy();
+      const labelX = Number(statusLabel?.getAttribute('x'));
+      const labelY = Number(statusLabel?.getAttribute('y'));
+      const nearItsWire = connectPaths.some((path) => distanceToPath(labelX, labelY, path) < 20);
+      expect(nearItsWire).toBe(true);
       expect(text).toContain('«satisfy» status1');
       expect(host.querySelector('.sysml-edge-connect')).toBeTruthy();
       expect(host.querySelector('.sysml-edge-satisfy')).toBeTruthy();

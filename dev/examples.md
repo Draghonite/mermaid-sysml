@@ -145,7 +145,7 @@ package TransmissionTypes {
 
 ## Multi-specialization and packages
 
-Package boundary containers, the `specializes` keyword, and comma-separated multiple inheritance across packages.
+Package boundary containers, the `specializes` (`:>`) keyword, and comma-separated multiple inheritance across packages.
 
 ```mermaid
 sysml-beta
@@ -159,7 +159,9 @@ package PowertrainCore {
   }
 }
 package HybridModels {
-  part def HybridDrive specializes PowertrainCore::CombustionEngine, PowertrainCore::ElectricMotor {
+  import PowertrainCore::*;
+
+  part def HybridDrive :> CombustionEngine, ElectricMotor {
     attribute regenEfficiency : Real;
   }
 }

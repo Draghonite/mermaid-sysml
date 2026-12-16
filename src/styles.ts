@@ -67,10 +67,6 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       fill: #000000;
       stroke: none;
     }
-    .sysml-usage-underline {
-      stroke: #000000;
-      stroke-width: 1;
-    }
     .sysml-compartment-label {
       font-family: ${fontFamily};
       font-size: 10px;
@@ -129,8 +125,14 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       fill: none;
     }
     .sysml-arrowhead {
-      fill: #000000;
-      stroke: none;
+      fill: none;
+      stroke: #000000;
+      stroke-width: 1.25;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .sysml-edge-satisfy {
+      stroke-dasharray: 6 4;
     }
     .sysml-edge-label {
       font-family: ${fontFamily};
