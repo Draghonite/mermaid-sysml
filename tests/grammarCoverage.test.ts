@@ -262,7 +262,7 @@ describe('SysML grammar forms outside the original diagram subset', () => {
       expect(host.textContent).toContain('bare');
       expect(host.textContent).toContain('in torque');
       expect(host.textContent).toContain('a.torque → b.torque');
-      expect(host.textContent).toContain('linked');
+      expect(host.textContent).not.toContain('linked');
     } finally {
       host.remove();
     }

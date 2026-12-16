@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Buffer } from 'node:buffer';
 import { clearTimeout, setTimeout } from 'node:timers';
 import * as vscode from 'vscode';
+import { suggestFileSymbols } from './completions.js';
 import { isSysmlSource, sysmlFenceHtml } from './fence.js';
 
 /** @type {Map<string, vscode.WebviewPanel>} */
@@ -372,7 +373,29 @@ export function activate(context) {
     }, 250);
   });
 
-  context.subscriptions.push(previewCommand, changeDocSub, sysmlIncludeSub);
+  const completionProvider = vscode.languages.registerCompletionItemProvider('sysml', {
+    provideCompletionItems(document, position, _token, context) {
+      const suggestion = suggestFileSymbols(document.getText(), document.offsetAt(position));
+      if (!suggestion) {
+        return [];
+      }
+      const invoked = context.triggerKind === vscode.CompletionTriggerKind.Invoke;
+      if (suggestion.prefix.length === 0 && !invoked) {
+        return [];
+      }
+      const range = new vscode.Range(
+        document.positionAt(suggestion.replaceStart),
+        document.positionAt(suggestion.replaceEnd),
+      );
+      return suggestion.names.map((name) => {
+        const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Variable);
+        item.range = range;
+        return item;
+      });
+    },
+  });
+
+  context.subscriptions.push(previewCommand, changeDocSub, sysmlIncludeSub, completionProvider);
 
   return {
     extendMarkdownIt(md) {

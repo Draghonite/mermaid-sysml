@@ -65,5 +65,10 @@
       }
     ],
     "markdown.previewStyles": ["./preview.css"]
+  },
+  "configurationDefaults": {
+    "[sysml]": {
+      "editor.wordBasedSuggestions": "off"
+    }
   }
 }

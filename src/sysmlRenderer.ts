@@ -253,7 +253,6 @@ function buildBoxes(
         definition.specializes,
         definition.packageName,
         [
-          ...(definition.doc ? [{ caption: 'doc', lines: [definition.doc] }] : []),
           { caption: 'ends', lines: definition.ends.map((end) => `${end.name} : ${end.typeName}`) },
           {
             caption: 'flows',
@@ -271,10 +270,7 @@ function buildBoxes(
         definition.name,
         definition.specializes,
         definition.packageName,
-        [
-          ...(definition.doc ? [{ caption: 'doc', lines: [definition.doc] }] : []),
-          { caption: 'enums', lines: definition.literals },
-        ],
+        [{ caption: 'enums', lines: definition.literals }],
         [],
       ),
     );
@@ -286,10 +282,7 @@ function buildBoxes(
         definition.name,
         definition.specializes,
         definition.packageName,
-        [
-          ...(definition.doc ? [{ caption: 'doc', lines: [definition.doc] }] : []),
-          { caption: 'ends', lines: definition.ends.map((end) => `${end.name} : ${end.typeName}`) },
-        ],
+        [{ caption: 'ends', lines: definition.ends.map((end) => `${end.name} : ${end.typeName}`) }],
         [],
       ),
     );
@@ -306,7 +299,6 @@ function buildBoxes(
         undefined,
         requirement.packageName,
         [
-          ...(requirement.doc ? [{ caption: 'doc', lines: [requirement.doc] }] : []),
           ...(requirement.subject
             ? [
                 {
