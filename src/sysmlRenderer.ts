@@ -5,6 +5,7 @@ import type { DiagramRenderer } from 'mermaid/dist/diagram-api/types.js';
 import {
   SysmlDB,
   type SysmlAttributeUsage,
+  type SysmlFlowEdge,
   type SysmlFlowFeature,
   type SysmlConnectionDef,
   type SysmlInterfaceDef,
@@ -16,6 +17,22 @@ import {
   type SysmlPortUsage,
   type SysmlRelationship,
   type SysmlEnumDef,
+  type SysmlActionDef,
+  type SysmlActionControl,
+  type SysmlActionParameter,
+  type SysmlAllocation,
+  type SysmlConstructDef,
+  type SysmlConstructUsage,
+  type SysmlOccurrenceMember,
+  type SysmlStateDef,
+  type SysmlStateMember,
+  type SysmlStateTransition,
+  type SysmlExhibit,
+  type SysmlExpose,
+  type SysmlDependency,
+  type SysmlComment,
+  type SysmlMetadataFeature,
+  type SysmlRepresentation,
 } from './sysmlDb.js';
 
 const HEADER_PAD = 10;
@@ -36,8 +53,12 @@ interface BoxCompartment {
 
 interface BoxModel {
   id: string;
-  kind: 'part' | 'port' | 'interface' | 'enum' | 'connection' | 'requirement';
+  kind: 'part' | 'port' | 'interface' | 'enum' | 'connection' | 'requirement' | 'action' | 'item' | 'allocation' | 'metadata' | 'calc' | 'analysis' | 'constraint' | 'case' | 'verification' | 'use case' | 'view' | 'viewpoint' | 'rendering' | 'concern' | 'occurrence' | 'flow' | 'individual' | 'attribute' | 'extended' | 'state' | 'dot' | 'note' | 'timeslice' | 'snapshot' | 'event occurrence';
   name: string;
+  /** Stereotype word when it is not the kind, such as `Safety` for `#Safety def`. */
+  keyword?: string;
+  /** `locale` of a comment note (8.2.3.4). */
+  locale?: string;
   /** Header text when it differs from `name`, such as `<'R01'> reportedStatus`. */
   label?: string;
   specializes?: string[];
@@ -54,17 +75,32 @@ interface BoxModel {
   eastPad: number;
   /** Usage node. Clause 8.2.3 draws these with rounded corners and a usage keyword. */
   usage: boolean;
+  /**
+   * Rounded corners while `usage` stays false, so the node remains a package member.
+   * Requirement usages use this. Requirement definitions do not.
+   */
+  rounded?: boolean;
   /** Compound usage whose frame size comes from the ELK layout. */
   compound: boolean;
+  /** Control-node silhouette drawn instead of a compartment frame (8.2.3.17). */
+  shape?: 'bar' | 'diamond' | 'terminate';
+  /** State region drawn with `«parallel»` under the name (8.2.3.18). */
+  parallel?: boolean;
+  /** Typed state usage, drawn with a dashed frame (8.2.3.18). */
+  ref?: boolean;
   typeName?: string;
   subsets?: string;
   multiplicity?: string;
+  /** Succession or transition steps between nested usages, as node ids. */
+  successions?: { source: string; target: string; label?: string }[];
 }
 
 interface LayoutEdge {
   id: string;
-  kind: SysmlRelationship['kind'] | 'end';
+  kind: SysmlRelationship['kind'] | 'end' | 'succession' | 'transition' | 'dependency' | 'annotation' | 'portion' | 'event' | 'allocate' | 'flow' | 'message' | 'succession-flow' | 'exhibit' | 'expose';
   label?: string;
+  /** Client links of an n-ary dependency have no arrowhead (8.2.3.3). */
+  head?: boolean;
   /** Interface end role drawn beside the open arrow. */
   role?: string;
   sources: string[];
@@ -118,29 +154,9 @@ function labelWidth(text: string): number {
   return Math.ceil(text.length * 7.4) + 16;
 }
 
-function keywordOf(kind: BoxModel['kind'], usage: boolean): string {
-  if (usage) {
-    if (kind === 'requirement') {
-      return 'requirement';
-    }
-    return 'part';
-  }
-  if (kind === 'port') {
-    return 'port def';
-  }
-  if (kind === 'enum') {
-    return 'enum def';
-  }
-  if (kind === 'interface') {
-    return 'interface def';
-  }
-  if (kind === 'connection') {
-    return 'connection def';
-  }
-  if (kind === 'requirement') {
-    return 'requirement def';
-  }
-  return 'part def';
+function keywordOf(kind: BoxModel['kind'], usage: boolean, keyword?: string): string {
+  const word = keyword ?? (kind === 'part' ? 'part' : kind);
+  return usage ? word : `${word} def`;
 }
 
 function guillemet(keyword: string): string {
@@ -162,9 +178,11 @@ function boxFrom(
   compartments: BoxCompartment[],
   ports: SysmlPortUsage[],
   label?: string,
+  rounded = kind === 'requirement',
+  keyword?: string,
 ): BoxModel {
   const nameLine = label ?? (specializes && specializes.length > 0 ? `${name} :> ${specializes.join(', ')}` : name);
-  const lines = [guillemet(keywordOf(kind, kind === 'requirement')), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
+  const lines = [guillemet(keywordOf(kind, rounded, keyword)), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
   let westPad = 0;
   let eastPad = 0;
   ports.forEach((port, index) => {
@@ -183,6 +201,7 @@ function boxFrom(
     kind,
     name,
     ...(label ? { label } : {}),
+    ...(keyword ? { keyword } : {}),
     ...(specializes && specializes.length > 0 ? { specializes } : {}),
     ...(packageName ? { packageName } : {}),
     width: visualWidth + westPad + eastPad,
@@ -192,6 +211,7 @@ function boxFrom(
     height: Math.max(HEADER_HEIGHT + body, portHeight),
     headerHeight: HEADER_HEIGHT,
     usage: false,
+    ...(rounded ? { rounded } : {}),
     compound: false,
     compartments: compartments.filter((compartment) => compartment.lines.length > 0),
     ports,
@@ -495,6 +515,239 @@ function resolvePort(ref: string, ports: SysmlPortUsage[]): string | undefined {
   return match?.owner ? portElementId(match.owner, match.name) : undefined;
 }
 
+function endpointId(name: string): string {
+  return name.includes('::') ? name.slice(name.lastIndexOf('::') + 2) : name;
+}
+
+function dependencyLabel(dependency: SysmlDependency): string | undefined {
+  if (!dependency.name) {
+    return undefined;
+  }
+  return dependency.shortName ? `<'${dependency.shortName}'> ${dependency.name}` : dependency.name;
+}
+
+/** Binary dependencies are dashed arrows. N-ary dependencies meet at a filled dot (8.2.3.3). */
+function dependencyGraphics(
+  dependencies: SysmlDependency[],
+  boxes: BoxModel[],
+): { hubs: BoxModel[]; edges: LayoutEdge[] } {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const hubs: BoxModel[] = [];
+  const edges: LayoutEdge[] = [];
+  dependencies.forEach((dependency, index) => {
+    const clients = dependency.clients.map(endpointId).filter((id) => nodes.has(id));
+    const suppliers = dependency.suppliers.map(endpointId).filter((id) => nodes.has(id));
+    if (clients.length === 0 || suppliers.length === 0) {
+      return;
+    }
+    const label = dependencyLabel(dependency);
+    const binary = dependency.clients.length === 1 && dependency.suppliers.length === 1;
+    if (binary) {
+      const client = clients[0];
+      const supplier = suppliers[0];
+      if (!client || !supplier) {
+        return;
+      }
+      edges.push({
+        id: `dependency-${index}`,
+        kind: 'dependency',
+        sources: [client],
+        targets: [supplier],
+        ...(label ? { label } : {}),
+      });
+      return;
+    }
+    const id = `dependency:${index}`;
+    const width = Math.max(16, label ? textWidth(label) : 16);
+    hubs.push({
+      id,
+      kind: 'dot',
+      name: label ?? '',
+      ...(label ? { label } : {}),
+      ...(dependency.packageName ? { packageName: dependency.packageName } : {}),
+      width,
+      visualWidth: width,
+      westPad: 0,
+      eastPad: 0,
+      height: label ? 28 : 14,
+      headerHeight: 0,
+      usage: false,
+      compound: false,
+      compartments: [],
+      ports: [],
+      flowDirections: {},
+    });
+    clients.forEach((client) => {
+      edges.push({
+        id: `dependency-${index}-from-${client}`,
+        kind: 'dependency',
+        head: false,
+        sources: [client],
+        targets: [id],
+      });
+    });
+    suppliers.forEach((supplier) => {
+      edges.push({
+        id: `dependency-${index}-to-${supplier}`,
+        kind: 'dependency',
+        sources: [id],
+        targets: [supplier],
+      });
+    });
+  });
+  return { hubs, edges };
+}
+
+/** Folded comment notes, with a dashed line to each drawn `about` target (8.2.3.4). */
+function commentGraphics(
+  comments: SysmlComment[],
+  boxes: BoxModel[],
+): { notes: BoxModel[]; edges: LayoutEdge[] } {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const notes: BoxModel[] = [];
+  const edges: LayoutEdge[] = [];
+  comments.forEach((comment, index) => {
+    const body = comment.body.split('\n').filter((line) => line.length > 0);
+    const header = [
+      ...(comment.keyword ? [guillemet('comment')] : []),
+      ...(comment.name ? [comment.name] : []),
+      ...(comment.locale ? [`locale "${comment.locale}"`] : []),
+    ];
+    const width = Math.max(160, ...[...header, ...body].map(textWidth)) + 18;
+    const id = `comment:${index}`;
+    notes.push({
+      id,
+      kind: 'note',
+      name: comment.name ?? '',
+      ...(comment.keyword ? { keyword: 'comment' } : {}),
+      ...(comment.locale ? { locale: comment.locale } : {}),
+      ...(comment.packageName ? { packageName: comment.packageName } : {}),
+      width,
+      visualWidth: width,
+      westPad: 0,
+      eastPad: 0,
+      height: 12 + (header.length + body.length) * 16 + 10,
+      headerHeight: 0,
+      usage: false,
+      compound: false,
+      compartments: [{ caption: 'body', lines: body }],
+      ports: [],
+      flowDirections: {},
+    });
+    for (const target of comment.about) {
+      const targetId = endpointId(target);
+      if (!nodes.has(targetId)) {
+        continue;
+      }
+      edges.push({
+        id: `annotation-${index}-${targetId}`,
+        kind: 'annotation',
+        head: false,
+        sources: [id],
+        targets: [targetId],
+      });
+    }
+  });
+  return { notes, edges };
+}
+
+/** Folded `«metadata»` notes. A dashed line joins the note to each `about` target (8.2.3.27). */
+function metadataGraphics(
+  features: SysmlMetadataFeature[],
+  boxes: BoxModel[],
+): { notes: BoxModel[]; edges: LayoutEdge[] } {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const notes: BoxModel[] = [];
+  const edges: LayoutEdge[] = [];
+  features.forEach((feature, index) => {
+    const header = [guillemet('metadata'), ...(feature.decl ? [feature.decl] : [])];
+    const width = Math.max(160, ...[...header, ...feature.values].map(textWidth)) + 18;
+    const id = `metadata:${index}`;
+    notes.push({
+      id,
+      kind: 'note',
+      name: feature.decl ?? '',
+      keyword: 'metadata',
+      ...(feature.packageName ? { packageName: feature.packageName } : {}),
+      width,
+      visualWidth: width,
+      westPad: 0,
+      eastPad: 0,
+      height: 12 + (header.length + feature.values.length) * 16 + 10,
+      headerHeight: 0,
+      usage: false,
+      compound: false,
+      compartments: [{ caption: 'body', lines: feature.values }],
+      ports: [],
+      flowDirections: {},
+    });
+    for (const target of feature.about) {
+      const targetId = endpointId(target);
+      if (!nodes.has(targetId)) {
+        continue;
+      }
+      edges.push({
+        id: `annotation-metadata-${index}-${targetId}`,
+        kind: 'annotation',
+        head: false,
+        sources: [id],
+        targets: [targetId],
+      });
+    }
+  });
+  return { notes, edges };
+}
+
+/** Folded `«rep»` notes. The dashed line runs to the owning element (8.2.3.4). */
+function representationGraphics(
+  representations: SysmlRepresentation[],
+  boxes: BoxModel[],
+): { notes: BoxModel[]; edges: LayoutEdge[] } {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const notes: BoxModel[] = [];
+  const edges: LayoutEdge[] = [];
+  representations.forEach((representation, index) => {
+    const body = representation.body.split('\n').filter((line) => line.length > 0);
+    const lines = [`language = "${representation.language}"`, ...body];
+    const header = [guillemet('rep'), ...(representation.name ? [representation.name] : [])];
+    const width = Math.max(160, ...[...header, ...lines].map(textWidth)) + 18;
+    const id = `rep:${index}`;
+    notes.push({
+      id,
+      kind: 'note',
+      name: representation.name ?? '',
+      keyword: 'rep',
+      ...(representation.packageName ? { packageName: representation.packageName } : {}),
+      width,
+      visualWidth: width,
+      westPad: 0,
+      eastPad: 0,
+      height: 12 + (header.length + lines.length) * 16 + 10,
+      headerHeight: 0,
+      usage: false,
+      compound: false,
+      compartments: [{ caption: 'body', lines }],
+      ports: [],
+      flowDirections: {},
+    });
+    if (!representation.owner) {
+      return;
+    }
+    const targetId = endpointId(representation.owner);
+    if (!nodes.has(targetId)) {
+      return;
+    }
+    edges.push({
+      id: `annotation-rep-${index}-${targetId}`,
+      kind: 'annotation',
+      head: false,
+      sources: [id],
+      targets: [targetId],
+    });
+  });
+  return { notes, edges };
+}
+
 function layoutEdges(
   relationships: SysmlRelationship[],
   boxes: BoxModel[],
@@ -553,6 +806,21 @@ function layoutEdges(
         sources: [relationship.source],
         targets: [relationship.target],
       });
+      return;
+    }
+    if (relationship.kind === 'verify' || relationship.kind === 'include') {
+      const targetId = relationship.target.includes('::')
+        ? relationship.target.slice(relationship.target.lastIndexOf('::') + 2)
+        : relationship.target;
+      if (nodes.has(relationship.source) && nodes.has(targetId)) {
+        edges.push({
+          id: `${relationship.kind}-${index}`,
+          kind: relationship.kind,
+          label: guillemet(relationship.kind === 'include' ? 'include use case' : 'verify'),
+          sources: [relationship.source],
+          targets: [targetId],
+        });
+      }
     }
   });
   for (const definition of interfaceDefs) {
@@ -596,6 +864,494 @@ function elkEdge(edge: LayoutEdge): ElkExtendedEdge {
   };
 }
 
+function parameterLine(parameter: SysmlActionParameter): string {
+  const direction = parameter.direction ? `${parameter.direction} ` : '';
+  const typeName = parameter.typeName ? ` : ${parameter.typeName}` : '';
+  const multiplicity = parameter.multiplicity ? ` [${parameter.multiplicity}]` : '';
+  return `${direction}${parameter.name}${typeName}${multiplicity}`;
+}
+
+function occurrenceMemberBoxes(definition: SysmlConstructDef): BoxModel[] {
+  const boxes: BoxModel[] = [];
+  const walk = (ownerId: string, members: SysmlOccurrenceMember[]): void => {
+    for (const member of members) {
+      const id = `${ownerId}/${member.name}`;
+      const box = boxFrom(
+        member.kind === 'event' ? 'event occurrence' : member.kind,
+        member.name,
+        undefined,
+        definition.packageName,
+        [],
+        [],
+        undefined,
+        true,
+      );
+      box.id = id;
+      boxes.push(box);
+      walk(id, member.members);
+    }
+  };
+  walk(definition.name, definition.members ?? []);
+  return boxes;
+}
+
+function resolveMemberId(name: string, ownerId: string, nodes: Set<string>): string | undefined {
+  const simple = endpointId(name);
+  if (nodes.has(`${ownerId}/${simple}`)) {
+    return `${ownerId}/${simple}`;
+  }
+  if (nodes.has(simple)) {
+    return simple;
+  }
+  for (const id of nodes) {
+    if (id.endsWith(`/${simple}`)) {
+      return id;
+    }
+  }
+  return undefined;
+}
+
+function flowLabel(edge: SysmlFlowEdge): string {
+  const keyword = edge.kind === 'succession' ? 'succession flow' : edge.kind;
+  const detail = [edge.name, edge.payload].filter((part) => part && part.length > 0).join(' of ');
+  return detail ? `${guillemet(keyword)} ${detail}` : guillemet(keyword);
+}
+
+/** Filled arrows for `flow`, `message`, and dashed `succession flow` (8.2.3.16). */
+function flowGraphics(flows: SysmlFlowEdge[], boxes: BoxModel[], ports: SysmlPortUsage[]): LayoutEdge[] {
+  const known = new Set(boxes.map((box) => box.id));
+  const edges: LayoutEdge[] = [];
+  flows.forEach((flow, index) => {
+    const source = resolvePort(flow.source, ports) ?? resolveMemberId(flow.source, '', known);
+    const target = resolvePort(flow.target, ports) ?? resolveMemberId(flow.target, '', known);
+    if (!source || !target) {
+      return;
+    }
+    edges.push({
+      id: `flow-${flow.kind}-${index}`,
+      kind: flow.kind === 'succession' ? 'succession-flow' : flow.kind,
+      label: flowLabel(flow),
+      sources: [source],
+      targets: [target],
+    });
+  });
+  return edges;
+}
+
+/** Named allocations are rounded `«allocation»` nodes. `allocate A to B` is a solid arrow (8.2.3.15). */
+function allocationGraphics(
+  allocations: SysmlAllocation[],
+  boxes: BoxModel[],
+): { nodes: BoxModel[]; edges: LayoutEdge[] } {
+  const known = new Set(boxes.map((box) => box.id));
+  const nodes: BoxModel[] = [];
+  const edges: LayoutEdge[] = [];
+  allocations.forEach((allocation, index) => {
+    if (allocation.name) {
+      nodes.push(
+        boxFrom('allocation', allocation.name, undefined, allocation.packageName, [], [], undefined, true),
+      );
+    }
+    if (!allocation.source || !allocation.target) {
+      return;
+    }
+    const source = resolveMemberId(allocation.source, '', known);
+    const target = resolveMemberId(allocation.target, '', known);
+    if (!source || !target) {
+      return;
+    }
+    edges.push({
+      id: `allocate-${index}`,
+      kind: 'allocate',
+      label: guillemet('allocate'),
+      sources: [source],
+      targets: [target],
+    });
+  });
+  return { nodes, edges };
+}
+
+/** Portion marks and `«event»` arrows for members of an occurrence (8.2.3.9). */
+function occurrenceEdges(definitions: SysmlConstructDef[], boxes: BoxModel[]): LayoutEdge[] {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const edges: LayoutEdge[] = [];
+  const walk = (ownerId: string, members: SysmlOccurrenceMember[]): void => {
+    for (const member of members) {
+      const id = `${ownerId}/${member.name}`;
+      if (nodes.has(ownerId) && nodes.has(id)) {
+        if (member.kind === 'event') {
+          const eventer = member.eventer ? resolveMemberId(member.eventer, ownerId, nodes) : undefined;
+          edges.push({
+            id: `event-${id}`,
+            kind: 'event',
+            label: guillemet('event'),
+            sources: [eventer ?? ownerId],
+            targets: [id],
+          });
+        } else {
+          edges.push({
+            id: `portion-${id}`,
+            kind: 'portion',
+            sources: [ownerId],
+            targets: [id],
+          });
+        }
+      }
+      walk(id, member.members);
+    }
+  };
+  for (const definition of definitions) {
+    walk(definition.name, definition.members ?? []);
+  }
+  return edges;
+}
+
+function buildConstructBoxes(definitions: SysmlConstructDef[]): BoxModel[] {
+  return definitions.flatMap((definition) => {
+    const constraints = new Map<string, string[]>();
+    for (const constraint of definition.constraints) {
+      const caption = constraint.kind === 'assume' ? 'assume constraints' : 'require constraints';
+      constraints.set(caption, [...(constraints.get(caption) ?? []), constraint.text]);
+    }
+    const compartments = [
+      ...(definition.attributes.length > 0
+        ? [{ caption: 'attributes', lines: definition.attributes.map(attributeLine) }]
+        : []),
+      ...(definition.parameters.length > 0
+        ? [{ caption: 'parameters', lines: definition.parameters.map(parameterLine) }]
+        : []),
+      ...(definition.result ? [{ caption: 'result', lines: [definition.result] }] : []),
+      ...(definition.subject
+        ? [{ caption: 'subject', lines: [featureText(definition.subject.name, definition.subject.typeName, undefined)] }]
+        : []),
+      ...(definition.stakeholders.length > 0 ? [{ caption: 'stakeholders', lines: definition.stakeholders }] : []),
+      ...(definition.objectives.length > 0 ? [{ caption: 'objective', lines: definition.objectives }] : []),
+      ...(definition.actors.length > 0 ? [{ caption: 'actors', lines: definition.actors }] : []),
+      ...(definition.verifies.length > 0 ? [{ caption: 'verifies', lines: definition.verifies }] : []),
+      ...(definition.includes.length > 0 ? [{ caption: 'include use cases', lines: definition.includes }] : []),
+      ...(definition.filters.length > 0 ? [{ caption: 'filters', lines: definition.filters }] : []),
+      ...(definition.renderings.length > 0 ? [{ caption: 'rendering', lines: definition.renderings }] : []),
+      ...(definition.calcs.length > 0 ? [{ caption: 'calcs', lines: definition.calcs }] : []),
+      ...(definition.requirements.length > 0 ? [{ caption: 'requirements', lines: definition.requirements }] : []),
+      ...[...constraints].map(([caption, lines]) => ({ caption, lines })),
+    ];
+    const box = boxFrom(
+      definition.kind,
+      definition.name,
+      definition.specializes,
+      definition.packageName,
+      compartments,
+      [],
+      undefined,
+      false,
+      definition.keyword,
+    );
+    return [box, ...occurrenceMemberBoxes(definition)];
+  });
+}
+
+function transitionLabel(transition: SysmlStateTransition): string | undefined {
+  const guard = transition.guard ? ` [${transition.guard}]` : '';
+  const effect = transition.effect ? ` / ${transition.effect}` : '';
+  if (transition.trigger) {
+    return `${transition.trigger}${guard}${effect}`;
+  }
+  const bare = `${transition.guard ? `[${transition.guard}]` : ''}${effect}`.trim();
+  return bare.length > 0 ? bare : undefined;
+}
+
+function stateCompartments(member: { entry?: string; do?: string; exit?: string }): BoxCompartment[] {
+  return [
+    ...(member.entry ? [{ caption: 'entry', lines: [member.entry] }] : []),
+    ...(member.do ? [{ caption: 'do', lines: [member.do] }] : []),
+    ...(member.exit ? [{ caption: 'exit', lines: [member.exit] }] : []),
+  ];
+}
+
+function markParallel(box: BoxModel): void {
+  if (!box.parallel) {
+    return;
+  }
+  box.headerHeight += ROW_HEIGHT;
+  box.height += ROW_HEIGHT;
+}
+
+function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageName: string | undefined): BoxModel[] {
+  const boxes: BoxModel[] = [];
+  for (const member of members) {
+    const id = `${ownerId}/${member.name}`;
+    const box = boxFrom(
+      'state',
+      member.name,
+      undefined,
+      packageName,
+      stateCompartments(member),
+      [],
+      undefined,
+      true,
+      member.exhibit ? 'exhibit-state' : undefined,
+    );
+    box.id = id;
+    box.usage = true;
+    if (member.parallel) {
+      box.parallel = true;
+      markParallel(box);
+    }
+    if (member.ref) {
+      box.ref = true;
+    }
+    const children = stateMemberBoxes(id, member.states ?? [], packageName);
+    const childIds = new Set(children.filter((child) => isDirectChild(id, child.id)).map((child) => child.id));
+    box.compound = childIds.size > 0;
+    box.successions = (member.transitions ?? [])
+      .map((transition) => {
+        const label = transitionLabel(transition);
+        return {
+          source: `${id}/${transition.source}`,
+          target: `${id}/${transition.target}`,
+          ...(label ? { label } : {}),
+        };
+      })
+      .filter((transition) => childIds.has(transition.source) && childIds.has(transition.target));
+    boxes.push(box, ...children);
+  }
+  return boxes;
+}
+
+function isDirectChild(parentId: string, childId: string): boolean {
+  const prefix = `${parentId}/`;
+  return childId.startsWith(prefix) && !childId.slice(prefix.length).includes('/');
+}
+
+function buildConstructUsageBoxes(usages: SysmlConstructUsage[]): BoxModel[] {
+  return usages.map((usage) =>
+    boxFrom(
+      usage.kind,
+      usage.name,
+      undefined,
+      usage.packageName,
+      [],
+      [],
+      usage.typeName ? `${usage.name} : ${usage.typeName}` : undefined,
+      true,
+    ),
+  );
+}
+
+function buildStateBoxes(definitions: SysmlStateDef[]): BoxModel[] {
+  const boxes: BoxModel[] = [];
+  for (const definition of definitions) {
+    const parent = boxFrom('state', definition.name, definition.specializes, definition.packageName, stateCompartments(definition), []);
+    if (definition.parallel) {
+      parent.parallel = true;
+      markParallel(parent);
+    }
+    const states = stateMemberBoxes(definition.name, definition.states, definition.packageName);
+    const childIds = new Set(states.filter((state) => isDirectChild(definition.name, state.id)).map((state) => state.id));
+    parent.compound = childIds.size > 0;
+    parent.successions = definition.transitions
+      .map((transition) => {
+        const label = transitionLabel(transition);
+        return {
+          source: `${definition.name}/${transition.source}`,
+          target: `${definition.name}/${transition.target}`,
+          ...(label ? { label } : {}),
+        };
+      })
+      .filter((transition) => childIds.has(transition.source) && childIds.has(transition.target));
+    boxes.push(parent, ...states);
+  }
+  return boxes;
+}
+
+function exhibitGraphics(exhibits: SysmlExhibit[], boxes: BoxModel[]): LayoutEdge[] {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const edges: LayoutEdge[] = [];
+  exhibits.forEach((exhibit, index) => {
+    if (nodes.has(exhibit.source) && nodes.has(exhibit.target)) {
+      edges.push({
+        id: `exhibit-${index}`,
+        kind: 'exhibit',
+        label: guillemet('exhibit'),
+        sources: [exhibit.source],
+        targets: [exhibit.target],
+      });
+    }
+  });
+  return edges;
+}
+
+function exposeGraphics(
+  exposes: SysmlExpose[],
+  boxes: BoxModel[],
+  packages: SysmlPackage[],
+): { nodes: BoxModel[]; edges: LayoutEdge[] } {
+  const nodes: BoxModel[] = [];
+  const edges: LayoutEdge[] = [];
+  const groups = new Map<string, SysmlExpose[]>();
+  for (const expose of exposes) {
+    const group = groups.get(expose.view) ?? [];
+    group.push(expose);
+    groups.set(expose.view, group);
+  }
+  for (const [view, group] of groups) {
+    const first = group[0];
+    if (!first || boxes.some((box) => box.id === view) || nodes.some((box) => box.id === view)) {
+      continue;
+    }
+    const box = boxFrom(
+      'view',
+      view,
+      undefined,
+      first.packageName,
+      [{ caption: 'exposes', lines: group.map((expose) => expose.path) }],
+      [],
+      first.viewType ? `${view} : ${first.viewType}` : undefined,
+      true,
+    );
+    nodes.push(box);
+  }
+  const ids = new Set([...boxes, ...nodes].map((box) => box.id));
+  const packageIds = new Set(packages.map((pkg) => pkg.name));
+  exposes.forEach((expose, index) => {
+    const simple = expose.target.includes('::') ? expose.target.slice(expose.target.lastIndexOf('::') + 2) : expose.target;
+    const source = ids.has(expose.target) ? expose.target : ids.has(simple) ? simple : packageIds.has(simple) ? `pkg:${simple}` : undefined;
+    if (!source || !ids.has(expose.view)) {
+      return;
+    }
+    const mark = expose.kind === 'recursive' ? '**' : expose.kind === 'toplevel' ? '*' : '';
+    edges.push({
+      id: `expose-${index}`,
+      kind: 'expose',
+      label: `${guillemet('expose')}${mark}`,
+      sources: [source],
+      targets: [expose.view],
+    });
+  });
+  return { nodes, edges };
+}
+
+function controlBox(owner: string, control: SysmlActionControl): BoxModel {
+  const id = `${owner}/${control.name}`;
+  const base = {
+    id,
+    kind: 'action' as const,
+    name: control.name,
+    keyword: control.kind,
+    usage: true,
+    compound: false,
+    headerHeight: 0,
+    westPad: 0,
+    eastPad: 0,
+    compartments: [] as BoxCompartment[],
+    ports: [] as SysmlPortUsage[],
+    flowDirections: {},
+  };
+  if (control.kind === 'fork' || control.kind === 'join') {
+    return { ...base, shape: 'bar', width: 72, visualWidth: 72, height: control.name === control.kind ? 16 : 32 };
+  }
+  if (control.kind === 'decide' || control.kind === 'merge') {
+    return { ...base, shape: 'diamond', width: 56, visualWidth: 56, height: control.name === control.kind ? 56 : 74 };
+  }
+  if (control.kind === 'terminate') {
+    return { ...base, shape: 'terminate', width: 32, visualWidth: 32, height: 32 };
+  }
+  const keyword = control.kind === 'send' ? 'send action' : control.kind === 'accept' ? 'accept action' : control.kind === 'assign' ? 'assign' : control.kind === 'if' ? 'if' : 'loop';
+  const lines = (control.text ?? '').split('\n').filter((line) => line.length > 0);
+  const expression = control.kind === 'send' || control.kind === 'accept' || control.kind === 'assign';
+  const caption = control.kind === 'for' ? 'iterator' : 'condition';
+  const box = boxFrom(
+    'action',
+    control.name,
+    undefined,
+    undefined,
+    !expression && lines.length > 0 ? [{ caption, lines }] : [],
+    [],
+    expression ? lines[0] : undefined,
+    true,
+    keyword,
+  );
+  box.id = id;
+  box.usage = true;
+  return box;
+}
+
+function buildActionBoxes(definitions: SysmlActionDef[]): BoxModel[] {
+  const boxes: BoxModel[] = [];
+  for (const definition of definitions) {
+    const compartments = [
+      {
+        caption: 'parameters',
+        lines: definition.parameters.map(parameterLine),
+      },
+    ];
+    const parent = boxFrom(
+      'action',
+      definition.name,
+      definition.specializes,
+      definition.packageName,
+      compartments,
+      [],
+    );
+    const steps = [
+      ...definition.actions.map((name) => {
+        const step = boxFrom('action', name, undefined, definition.packageName, [], []);
+        step.id = `${definition.name}/${name}`;
+        step.usage = true;
+        return step;
+      }),
+      ...(definition.controls ?? []).map((control) => controlBox(definition.name, control)),
+    ];
+    const known = new Set(steps.map((step) => step.id));
+    parent.compound = steps.length > 0;
+    parent.successions = definition.successions
+      .map((step) => ({ source: `${definition.name}/${step.source}`, target: `${definition.name}/${step.target}` }))
+      .filter((step) => known.has(step.source) && known.has(step.target));
+    boxes.push(parent, ...steps);
+  }
+  return boxes;
+}
+
+/** Action definitions with nested steps lay those steps out inside the definition. */
+function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]): ElkNode {
+  const children = boxes.filter((child) => child.usage && isDirectChild(box.id, child.id));
+  if (children.length === 0) {
+    return defNode(box);
+  }
+  const childIds = new Set(children.map((child) => child.id));
+  const owned = (box.successions ?? [])
+    .filter((step) => childIds.has(step.source) && childIds.has(step.target))
+    .map((step, index): LayoutEdge => ({
+      id: `${box.id}.${box.kind === 'state' ? 'transition' : 'succession'}.${index}`,
+      kind: box.kind === 'state' ? 'transition' : 'succession',
+      sources: [step.source],
+      targets: [step.target],
+      ...(step.label ? { label: step.label } : {}),
+    }));
+  ownedEdges.push(...owned);
+  const padTop =
+    box.headerHeight + box.compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0) + 12;
+  return {
+    id: box.id,
+    layoutOptions: {
+      'elk.algorithm': 'layered',
+      'elk.direction': 'DOWN',
+      'elk.edgeRouting': 'ORTHOGONAL',
+      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+      'elk.layered.layering.strategy': 'LONGEST_PATH',
+      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+      'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+      'elk.nodeSize.minimum': `(${box.visualWidth},${box.height})`,
+      'elk.padding': `[top=${padTop},left=28,bottom=18,right=28]`,
+      'elk.spacing.nodeNode': '36',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '48',
+      'elk.spacing.edgeNode': '16',
+    },
+    children: children.map((child) => elkNodeFor(child, boxes, ownedEdges)),
+    ...(owned.length > 0 ? { edges: owned.map(elkEdge) } : {}),
+  };
+}
+
 function defNode(box: BoxModel): ElkNode {
   return {
     id: box.id,
@@ -618,10 +1374,11 @@ function packageNode(
   packages: SysmlPackage[],
   rootUsages: SysmlPartUsage[],
   usageNodes: Map<string, ElkNode>,
+  ownedEdges: LayoutEdge[],
 ): ElkNode {
   const memberBoxes = boxes.filter((box) => box.packageName === pkg.name && !box.usage);
   const children = [
-    ...memberBoxes.map(defNode),
+    ...memberBoxes.map((box) => elkNodeFor(box, boxes, ownedEdges)),
     ...rootUsages
       .filter((usage) => usage.packageName === pkg.name)
       .flatMap((usage) => {
@@ -630,10 +1387,11 @@ function packageNode(
       }),
     ...packages
       .filter((child) => child.parent === pkg.name)
-      .map((child) => packageNode(child, boxes, edges, packages, rootUsages, usageNodes)),
+      .map((child) => packageNode(child, boxes, edges, packages, rootUsages, usageNodes, ownedEdges)),
   ];
   const memberIds = new Set([
     ...memberBoxes.map((box) => box.id),
+    ...memberBoxes.flatMap((box) => box.ports.map((port) => portElementId(box.id, port.name))),
     ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
   ]);
   const topPad = 40;
@@ -752,6 +1510,14 @@ function diamond(origin: ElkPoint, toward: ElkPoint, size: number): string {
   const left = { x: mid.x + vx * size * 0.45, y: mid.y + vy * size * 0.45 };
   const right = { x: mid.x - vx * size * 0.45, y: mid.y - vy * size * 0.45 };
   return `${origin.x},${origin.y} ${left.x},${left.y} ${tip.x},${tip.y} ${right.x},${right.y}`;
+}
+
+/** Filled semicircle on `origin`, bulging toward `toward`. The portion mark of 8.2.3.9. */
+function portionMark(origin: ElkPoint, toward: ElkPoint, radius: number): string {
+  const { vx, vy } = axis(origin, toward);
+  const left = { x: origin.x + vx * radius, y: origin.y + vy * radius };
+  const right = { x: origin.x - vx * radius, y: origin.y - vy * radius };
+  return `M${left.x},${left.y} A${radius},${radius} 0 0 1 ${right.x},${right.y} Z`;
 }
 
 /** Hollow triangle whose tip touches `tip` and whose base faces `away`. */
@@ -1367,21 +2133,36 @@ export const renderer: DiagramRenderer = {
     const rootUsages = db.getRootPartUsages();
     const packages = db.getPackages();
     const title = db.getDiagramTitle();
-    const boxes = buildBoxes(
-      db.getPartDefs(),
-      db.getPortDefs(),
-      db.getInterfaceDefs(),
-      db.getEnumDefs(),
-      db.getConnectionDefs(),
-      db.getRequirements(),
-      usages.filter((usage): usage is SysmlPartUsage => usage.kind === 'part'),
-      usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
-      usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
-    );
+    const boxes = [
+      ...buildBoxes(
+        db.getPartDefs(),
+        db.getPortDefs(),
+        db.getInterfaceDefs(),
+        db.getEnumDefs(),
+        db.getConnectionDefs(),
+        db.getRequirements(),
+        usages.filter((usage): usage is SysmlPartUsage => usage.kind === 'part'),
+        usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
+        usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
+      ),
+      ...buildActionBoxes(db.getActionDefs()),
+      ...buildStateBoxes(db.getStateDefs()),
+      ...buildConstructBoxes(db.getConstructDefs()),
+      ...buildConstructUsageBoxes(db.getConstructUsages()),
+    ];
+    const dependency = dependencyGraphics(db.getDependencies(), boxes);
+    boxes.push(...dependency.hubs);
+    const comments = commentGraphics(db.getComments(), boxes);
+    boxes.push(...comments.notes);
+    const metadataNotes = metadataGraphics(db.getMetadataFeatures(), boxes);
+    boxes.push(...metadataNotes.notes);
+    const actionEdges: LayoutEdge[] = [];
     const usageEdges: LayoutEdge[] = [];
     const usageNodes = new Map(
       rootUsages.map((usage) => [usage.name, usageNode(usage, undefined, boxes, usageEdges)] as const),
     );
+    const representations = representationGraphics(db.getRepresentations(), boxes);
+    boxes.push(...representations.notes);
     const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
     const edges = layoutEdges(
       db.getRelationships(),
@@ -1391,11 +2172,31 @@ export const renderer: DiagramRenderer = {
       db.getConnectionDefs(),
       (reference) => db.resolvePortDef(reference),
     );
+    const portions = occurrenceEdges(db.getConstructDefs(), boxes);
+    const allocations = allocationGraphics(db.getAllocations(), boxes);
+    boxes.push(...allocations.nodes);
+    const flows = flowGraphics(db.getFlowEdges(), boxes, ports);
+    const exhibits = exhibitGraphics(db.getExhibits(), boxes);
+    const exposed = exposeGraphics(db.getExposes(), boxes, packages);
+    boxes.push(...exposed.nodes);
+    edges.push(
+      ...dependency.edges,
+      ...comments.edges,
+      ...metadataNotes.edges,
+      ...representations.edges,
+      ...portions,
+      ...allocations.edges,
+      ...flows,
+      ...exhibits,
+      ...exposed.edges,
+    );
     const loose = boxes.filter((box) => !box.packageName && !box.usage);
     const pkgEdgeIds = new Set(
       packages.flatMap((pkg) => {
+        const memberBoxes = boxes.filter((box) => box.packageName === pkg.name && !box.usage);
         const members = new Set([
-          ...boxes.filter((box) => box.packageName === pkg.name && !box.usage).map((box) => box.id),
+          ...memberBoxes.map((box) => box.id),
+          ...memberBoxes.flatMap((box) => box.ports.map((port) => portElementId(box.id, port.name))),
           ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
         ]);
         return edges
@@ -1424,8 +2225,8 @@ export const renderer: DiagramRenderer = {
       children: [
         ...packages
           .filter((pkg) => !pkg.parent)
-          .map((pkg) => packageNode(pkg, boxes, edges, packages, rootUsages, usageNodes)),
-        ...loose.map(defNode),
+          .map((pkg) => packageNode(pkg, boxes, edges, packages, rootUsages, usageNodes, actionEdges)),
+        ...loose.map((box) => elkNodeFor(box, boxes, actionEdges)),
         ...rootUsages
           .filter((usage) => !usage.packageName)
           .flatMap((usage) => {
@@ -1451,7 +2252,7 @@ export const renderer: DiagramRenderer = {
     for (const child of laidOut.children ?? []) {
       collectLayout(child, 0, 0, boxById, packageByName, placed);
     }
-    const edgeById = new Map([...edges, ...usageEdges].map((edge) => [edge.id, edge]));
+    const edgeById = new Map([...edges, ...usageEdges, ...actionEdges].map((edge) => [edge.id, edge]));
     const portAnchors = new Map<string, ElkPoint>();
     for (const placedNode of placed.nodes) {
       if (placedNode.box.compound) {
@@ -1480,6 +2281,20 @@ export const renderer: DiagramRenderer = {
     const markerId = `${id}-sysml-end`;
     svg
       .append('defs')
+      .append('marker')
+      .attr('id', `${markerId}-filled`)
+      .attr('viewBox', '0 0 10 10')
+      .attr('refX', 10)
+      .attr('refY', 5)
+      .attr('markerWidth', 9)
+      .attr('markerHeight', 9)
+      .attr('orient', 'auto')
+      .attr('markerUnits', 'userSpaceOnUse')
+      .append('path')
+      .attr('class', 'sysml-arrowhead-filled')
+      .attr('d', 'M0,0 L10,5 L0,10 Z');
+    svg
+      .select('defs')
       .append('marker')
       .attr('id', markerId)
       .attr('viewBox', '0 0 10 10')
@@ -1583,17 +2398,23 @@ export const renderer: DiagramRenderer = {
       const targetNode = nodeById.get(meta.targets[0] ?? '');
       let points: ElkPoint[];
       const composed = compositionRoutes.get(meta.id);
-      const portSource = meta.kind === 'connect' ? portAnchors.get(meta.sources[0] ?? '') : undefined;
-      const portTarget = meta.kind === 'connect' ? portAnchors.get(meta.targets[0] ?? '') : undefined;
+      const alongPorts =
+        meta.kind === 'connect' || meta.kind === 'flow' || meta.kind === 'message' || meta.kind === 'succession-flow';
+      const portSource = alongPorts ? portAnchors.get(meta.sources[0] ?? '') : undefined;
+      const portTarget = alongPorts ? portAnchors.get(meta.targets[0] ?? '') : undefined;
       if (composed) {
         points = composed;
-      } else if (meta.kind === 'specialization' && sourceNode && targetNode) {
+      } else if (
+        (meta.kind === 'specialization' || meta.kind === 'succession' || meta.kind === 'transition') &&
+        sourceNode &&
+        targetNode
+      ) {
         points = routeAttached(
           visualBounds(sourceNode),
           visualBounds(targetNode),
           placed.nodes.filter((candidate) => candidate !== sourceNode && candidate !== targetNode).map(visualBounds),
         );
-      } else if (meta.kind === 'connect' && portSource && portTarget) {
+      } else if (alongPorts && portSource && portTarget) {
         const source = portSource;
         const target = portTarget;
         const obstacles = placed.nodes
@@ -1679,6 +2500,11 @@ export const renderer: DiagramRenderer = {
           .append('polygon')
           .attr('class', 'sysml-composition-diamond')
           .attr('points', diamond(origin, next, MARKER_SIZE));
+      } else if (meta.kind === 'portion' && points.length > 1) {
+        const radius = 7;
+        const start = moveToward(origin, next, radius);
+        drawn = [start, ...points.slice(1)];
+        markerLayer.append('path').attr('class', 'sysml-portion-mark').attr('d', portionMark(origin, next, radius));
       } else if (meta.kind === 'specialization' && points.length > 1) {
         const base = moveToward(origin, next, MARKER_SIZE);
         drawn = [base, ...points.slice(1)];
@@ -1705,8 +2531,22 @@ export const renderer: DiagramRenderer = {
         }
       }
       const edgePath = edgeLayer.append('path').attr('class', `sysml-edge sysml-edge-${meta.kind}${meta.onBox ? ' sysml-on-box' : ''}`).attr('d', pathOf(drawn));
-      if (meta.kind === 'end' || meta.kind === 'satisfy') {
+      if (
+        meta.kind === 'end' ||
+        meta.kind === 'satisfy' ||
+        meta.kind === 'verify' ||
+        meta.kind === 'include' ||
+        meta.kind === 'succession' ||
+        meta.kind === 'transition' ||
+        (meta.kind === 'dependency' && meta.head !== false) ||
+        meta.kind === 'event' ||
+        meta.kind === 'allocate' ||
+        meta.kind === 'exhibit' ||
+        meta.kind === 'expose'
+      ) {
         edgePath.attr('marker-end', `url(#${markerId})`);
+      } else if (meta.kind === 'flow' || meta.kind === 'message' || meta.kind === 'succession-flow') {
+        edgePath.attr('marker-end', `url(#${markerId}-filled)`);
       }
       routed.push({ drawn, ...(meta.label ? { label: meta.label } : {}), onBox: Boolean(meta.onBox) });
     }
@@ -1741,17 +2581,96 @@ export const renderer: DiagramRenderer = {
       const x = placedNode.x;
       const y = placedNode.y;
       const nodeHeight = node.height ?? box.height;
+      if (box.shape) {
+        const mark = nodeLayer.append('g').attr('class', `sysml-control sysml-control-${box.keyword ?? box.shape}`).attr('transform', `translate(${x},${y})`);
+        const nodeWidth = node.width ?? box.width;
+        if (box.shape === 'bar') {
+          mark.append('rect').attr('x', 4).attr('y', 4).attr('width', Math.max(nodeWidth - 8, 24)).attr('height', 8);
+          if (box.name !== box.keyword) {
+            mark.append('text').attr('class', 'sysml-item').attr('x', nodeWidth / 2).attr('y', 26).attr('text-anchor', 'middle').text(box.name);
+          }
+        } else if (box.shape === 'diamond') {
+          const mid = nodeWidth / 2;
+          mark.append('polygon').attr('points', `${mid},4 ${nodeWidth - 4},28 ${mid},52 4,28`);
+          if (box.name !== box.keyword) {
+            mark.append('text').attr('class', 'sysml-item').attr('x', mid).attr('y', 68).attr('text-anchor', 'middle').text(box.name);
+          }
+        } else {
+          const mid = nodeWidth / 2;
+          mark.append('circle').attr('cx', mid).attr('cy', 16).attr('r', 12);
+          mark.append('line').attr('x1', mid - 6).attr('y1', 10).attr('x2', mid + 6).attr('y2', 22);
+          mark.append('line').attr('x1', mid + 6).attr('y1', 10).attr('x2', mid - 6).attr('y2', 22);
+        }
+        continue;
+      }
+      if (box.kind === 'note') {
+        const nodeWidth = node.width ?? box.width;
+        const fold = 14;
+        const note = nodeLayer.append('g').attr('transform', `translate(${x},${y})`);
+        note
+          .append('path')
+          .attr('class', 'sysml-note')
+          .attr('d', `M0,0 H${nodeWidth - fold} L${nodeWidth},${fold} V${nodeHeight} H0 Z`);
+        note
+          .append('path')
+          .attr('class', 'sysml-note-fold')
+          .attr('d', `M${nodeWidth - fold},0 V${fold} H${nodeWidth}`);
+        let textY = 16;
+        if (box.keyword) {
+          note
+            .append('text')
+            .attr('class', 'sysml-block-stereotype')
+            .attr('x', 10)
+            .attr('y', textY)
+            .text(guillemet(box.keyword));
+          textY += 16;
+        }
+        if (box.name) {
+          note.append('text').attr('class', 'sysml-block-name').attr('x', 10).attr('y', textY).text(box.name);
+          textY += 16;
+        }
+        if (box.locale) {
+          note
+            .append('text')
+            .attr('class', 'sysml-item')
+            .attr('x', 10)
+            .attr('y', textY)
+            .text(`locale "${box.locale}"`);
+          textY += 16;
+        }
+        for (const line of box.compartments[0]?.lines ?? []) {
+          note.append('text').attr('class', 'sysml-item').attr('x', 10).attr('y', textY).text(line);
+          textY += 16;
+        }
+        continue;
+      }
+      if (box.kind === 'dot') {
+        const nodeWidth = node.width ?? box.width;
+        const cx = x + nodeWidth / 2;
+        const cy = y + nodeHeight - 6;
+        nodeLayer.append('circle').attr('class', 'sysml-dependency-dot').attr('cx', cx).attr('cy', cy).attr('r', 5);
+        if (box.label) {
+          nodeLayer
+            .append('text')
+            .attr('class', 'sysml-edge-label')
+            .attr('x', cx)
+            .attr('y', y + 12)
+            .attr('text-anchor', 'middle')
+            .text(box.label);
+        }
+        continue;
+      }
       const block = nodeLayer.append('g').attr('class', 'sysml-block').attr('transform', `translate(${x},${y})`);
       const body = block.append('g');
       const visualX = box.compound ? 0 : box.westPad;
       const visualWidth = box.compound ? (node.width ?? box.visualWidth) : box.visualWidth;
       body
         .append('rect')
-        .attr('class', 'sysml-block-frame')
+        .attr('class', `sysml-block-frame${box.ref ? ' sysml-state-ref' : ''}`)
         .attr('x', visualX)
         .attr('width', visualWidth)
         .attr('height', nodeHeight)
-        .attr('rx', box.usage || box.kind === 'requirement' ? 16 : 0);
+        .attr('rx', box.usage || box.rounded ? 16 : 0);
       const centerX = visualX + visualWidth / 2;
       const blockTitle =
         box.label ??
@@ -1763,10 +2682,19 @@ export const renderer: DiagramRenderer = {
       appendClassifierHeader(
         body,
         centerX,
-        guillemet(keywordOf(box.kind, box.usage || box.kind === 'requirement')),
+        guillemet(keywordOf(box.kind, box.usage || Boolean(box.rounded), box.keyword)),
         blockTitle,
         box.usage,
       );
+      if (box.parallel) {
+        body
+          .append('text')
+          .attr('class', 'sysml-block-stereotype')
+          .attr('x', centerX)
+          .attr('y', box.headerHeight - 4)
+          .attr('text-anchor', 'middle')
+          .text(guillemet('parallel'));
+      }
       if (box.compartments.length > 0) {
         body
           .append('line')

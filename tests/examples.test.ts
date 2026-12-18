@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sysmlDiagram } from '../src/index.js';
 import { parser } from '../src/parser/sysmlParser.js';
@@ -10,6 +10,20 @@ import { renderer } from '../src/sysmlRenderer.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 
 const markdown = readFileSync(join(process.cwd(), 'dev/examples.md'), 'utf8');
+
+/** Expand `%% include: ./models/...` the same way the VS Code preview does, relative to `dev/`. */
+export function expandModelIncludes(block: string): string {
+  return block.replace(/^([ \t]*)%%\s*include:\s*(.+?)\s*$/gim, (_match, indent: string, relPath: string) => {
+    const content = readFileSync(resolve(process.cwd(), 'dev', relPath.trim()), 'utf8').trimEnd();
+    if (!indent) {
+      return content;
+    }
+    return content
+      .split('\n')
+      .map((line) => (line ? indent + line : line))
+      .join('\n');
+  });
+}
 
 function mermaidBlocks(source: string): string[] {
   const blocks: string[] = [];
@@ -57,13 +71,14 @@ describe('dev/examples.md', () => {
     installBBox();
     for (const [index, block] of blocks.entries()) {
       expect(sysmlDiagram.detector(block), `detector ${index}`).toBe(true);
+      const source = expandModelIncludes(block);
       const db = new SysmlDB();
       parser.parser!.yy = db;
-      parser.parse(block);
+      parser.parse(source);
       const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       host.id = `example-${index}`;
       document.body.append(host);
-      await renderer.draw(block, host.id, '1', { db });
+      await renderer.draw(source, host.id, '1', { db });
       expect(host.querySelector('.sysml-diagram-frame'), `frame ${index}`).toBeNull();
       expect(host.querySelector('.sysml-diagram-header'), `header ${index}`).toBeNull();
       if (/^title[ \t]+\S/m.test(block)) {

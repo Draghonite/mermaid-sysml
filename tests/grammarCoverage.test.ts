@@ -143,8 +143,16 @@ describe('SysML grammar forms outside the original diagram subset', () => {
       typeName: '',
       packageName: 'Outer',
     });
-    expect(db.getDefinitions().some((definition) => definition.name === 'IgnoredAction')).toBe(false);
-    expect(db.getDefinitions().some((definition) => definition.name === 'Mass')).toBe(false);
+    expect(db.getActionDefs()).toContainEqual({
+      name: 'IgnoredAction',
+      packageName: 'Outer',
+      parameters: [],
+      actions: [],
+      successions: [],
+    });
+    expect(db.getConstructDefs()).toContainEqual(
+      expect.objectContaining({ kind: 'attribute', name: 'Mass', packageName: 'Outer' }),
+    );
   });
 
   it('copies multiplicity onto a boundary port synthesized from a part definition', () => {

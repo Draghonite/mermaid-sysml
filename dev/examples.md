@@ -175,6 +175,303 @@ sysml-beta
 %% include: ./models/camera.sysml
 ```
 
+## Action flow
+
+Reference model `dev/models/action-flow.sysml`. An `action def` is a square definition. Nested `action` steps are rounded usages inside it, and `first` / `then` draws the succession (8.2.3.17).
+
+```mermaid
+sysml-beta
+title Toast Bread
+
+%% include: ./models/action-flow.sysml
+```
+
+## State transition
+
+Reference model `dev/models/state-transition.sysml`. A `state def` is a square definition. Nested `state` steps are rounded usages, `entry` / `do` / `exit` are compartments, and `transition` draws the arrow (8.2.3.18).
+
+```mermaid
+sysml-beta
+title Toaster operating states
+
+%% include: ./models/state-transition.sysml
+```
+
+## Items, calculations, and requirements
+
+Reference model `dev/models/definition-constructs.sysml`. Square definition nodes for `item def` (8.2.3.10), `calc def` (8.2.3.19), `analysis def` (8.2.3.23), `requirement def` (8.2.3.21), `allocation def` (8.2.3.15), and `metadata def` (8.2.3.27). Nested requirements stay rounded `«requirement»` usages.
+
+```mermaid
+sysml-beta
+title Toaster obligations
+
+%% include: ./models/definition-constructs.sysml
+```
+
+## Constraints
+
+Reference model `dev/models/constraint.sysml`. A `constraint def` is a square definition (8.2.3.20). Parameters sit in a compartment, and the Boolean result expression is the `result` compartment. Specialization uses the same hollow triangle as other definitions.
+
+```mermaid
+sysml-beta
+title Toaster temperature limits
+
+%% include: ./models/constraint.sysml
+```
+
+## Cases
+
+Reference model `dev/models/case.sysml`. A `case def` is a square definition (8.2.3.22). The subject, actors, and objective are compartments.
+
+```mermaid
+sysml-beta
+title Toast a slice
+
+%% include: ./models/case.sysml
+```
+
+## Verification
+
+Reference model `dev/models/verification.sysml`. A `verification def` is a square definition (8.2.3.24). The subject, actors, and objective are compartments, and `verify` draws a dashed arrow to the requirement.
+
+```mermaid
+sysml-beta
+title Toaster heat test
+
+%% include: ./models/verification.sysml
+```
+
+## Use cases
+
+Reference model `dev/models/use-case.sysml`. A `use case def` is a square definition (8.2.3.25). The subject, actors, and objective are compartments, and `include use case` draws a dashed arrow to the included use case.
+
+```mermaid
+sysml-beta
+title Make toast
+
+%% include: ./models/use-case.sysml
+```
+
+## Views
+
+Reference model `dev/models/view.sysml`. A `view def` is a square definition (8.2.3.26). `filter` and `render` are compartments. The diagram stays one view.
+
+```mermaid
+sysml-beta
+title Toaster structure
+
+%% include: ./models/view.sysml
+```
+
+## Viewpoints
+
+Reference model `dev/models/viewpoint.sysml`. A `viewpoint def` is a square definition (8.2.3.26). The subject, stakeholders, and require constraint are compartments. The diagram stays one view.
+
+```mermaid
+sysml-beta
+title Toaster safety viewpoint
+
+%% include: ./models/viewpoint.sysml
+```
+
+## Renderings
+
+Reference model `dev/models/rendering.sysml`. A `rendering def` is a square definition (8.2.3.26). Attributes sit in a compartment, the same way as other part-like definitions.
+
+```mermaid
+sysml-beta
+title Toaster tree rendering
+
+%% include: ./models/rendering.sysml
+```
+
+## Concerns
+
+Reference model `dev/models/concern.sysml`. A `concern def` is a square definition (8.2.3.21). The subject, stakeholders, and require constraint are compartments.
+
+```mermaid
+sysml-beta
+title Toaster safety concern
+
+%% include: ./models/concern.sysml
+```
+
+## Occurrences
+
+Reference model `dev/models/occurrence.sysml`. An `occurrence def` is a square definition (8.2.3.9). Attributes sit in a compartment.
+
+```mermaid
+sysml-beta
+title Heating cycle
+
+%% include: ./models/occurrence.sysml
+```
+
+## Flows
+
+Reference model `dev/models/flow.sysml`. A `flow def` is a square definition (8.2.3.16). Attributes sit in a compartment.
+
+```mermaid
+sysml-beta
+title Heat flow
+
+%% include: ./models/flow.sysml
+```
+
+## Individuals
+
+Reference model `dev/models/individual.sysml`. An `individual def` is a square definition for one occurrence (8.2.3.9). Attributes sit in a compartment.
+
+```mermaid
+sysml-beta
+title Bench toaster
+
+%% include: ./models/individual.sysml
+```
+
+## Attributes
+
+Reference model `dev/models/attribute.sysml`. An `attribute def` is a square definition (8.2.3.7). Nested attributes sit in a compartment.
+
+```mermaid
+sysml-beta
+title Element temperature
+
+%% include: ./models/attribute.sysml
+```
+
+## Extended definitions
+
+Reference model `dev/models/extended.sysml`. A metadata prefix before `def` is a square definition (8.2.3.6). `#Safety def` is drawn as `«Safety def»`.
+
+```mermaid
+sysml-beta
+title Heating hazard
+
+%% include: ./models/extended.sysml
+```
+
+## Dependencies
+
+Reference model `dev/models/dependency.sysml`. A dependency is a dashed arrow from the client to the supplier (8.2.3.3). The name labels the line. Several clients or suppliers meet at a filled dot.
+
+```mermaid
+sysml-beta
+title Heating dependency
+
+%% include: ./models/dependency.sysml
+```
+
+## Comments
+
+Reference model `dev/models/comment.sysml`. A comment is a note with a folded corner (8.2.3.4). `about` draws a dashed line to the annotated element. The line has no arrowhead.
+
+```mermaid
+sysml-beta
+title Crumb tray note
+
+%% include: ./models/comment.sysml
+```
+
+## Textual representations
+
+Reference model `dev/models/representation.sysml`. A `rep` is a folded note labeled `«rep»` (8.2.3.4). The language is shown as `language = "..."`, and a dashed line with no arrowhead runs to the owning element.
+
+```mermaid
+sysml-beta
+title Crumb tray representation
+
+%% include: ./models/representation.sysml
+```
+
+## Occurrence portions
+
+Reference model `dev/models/portion.sysml`. A timeslice or snapshot is a rounded usage (8.2.3.9). A filled portion mark sits on the occurrence it portions. An `event occurrence` is a rounded usage, and a solid `«event»` arrow points to it.
+
+```mermaid
+sysml-beta
+title Heating cycle portions
+
+%% include: ./models/portion.sysml
+```
+
+## Allocations
+
+Reference model `dev/models/allocation.sysml`. An allocation usage is a rounded `«allocation»` node (8.2.3.15). `allocate Source to Target` is a solid arrow labeled `«allocate»`.
+
+```mermaid
+sysml-beta
+title Power allocation
+
+%% include: ./models/allocation.sysml
+```
+
+## Flows between parts
+
+Reference model `dev/models/flow-edge.sysml`. A `flow` and a `message` are solid arrows with a filled head (8.2.3.16). A `succession flow` is the same arrow drawn dashed. The keyword and the payload label the line.
+
+```mermaid
+sysml-beta
+title Crumb flow
+
+%% include: ./models/flow-edge.sysml
+```
+
+## Action control
+
+Reference model `dev/models/action-control.sysml`. Control nodes sit inside the action (8.2.3.17). Decide and merge are hollow diamonds. Fork and join are filled bars. Terminate is a circled cross. Send, accept, assign, if, and loops are rounded nodes.
+
+```mermaid
+sysml-beta
+title Toast control
+
+%% include: ./models/action-control.sysml
+```
+
+## Nested states
+
+Reference model `dev/models/state-nested.sysml`. A state usage can contain its own transition view (8.2.3.18). `parallel` adds `«parallel»`. A typed state is dashed. `exhibit state` is `«exhibit-state»`. A part `exhibit` draws `«exhibit»` to the state definition. A transition effect follows `/`.
+
+```mermaid
+sysml-beta
+title Nested toaster states
+
+%% include: ./models/state-nested.sysml
+```
+
+## Expose
+
+Reference model `dev/models/expose.sysml`. `expose` is an arrow from an element into a view usage (8.2.3.26). A membership expose is `«expose»`, a namespace expose is `«expose»*`, and a recursive expose is `«expose»**`. The `view def` stays one square node.
+
+```mermaid
+sysml-beta
+title Toaster assembly view
+
+%% include: ./models/expose.sysml
+```
+
+## Metadata features
+
+Reference model `dev/models/metadata-feature.sysml`. A metadata feature is a folded note labeled `«metadata»` (8.2.3.27). The declaration and `name = expression` lines sit in the note. A dashed line joins it to each `about` element. `metadata def` stays a square definition.
+
+```mermaid
+sysml-beta
+title Heating safety metadata
+
+%% include: ./models/metadata-feature.sysml
+```
+
+## Construct usages
+
+Reference model `dev/models/construct-usage.sysml`. Where clause 8.2.3 gives a usage its own keyword, the usage is a rounded node and the definition stays square. The model pairs `item`, `occurrence`, `individual`, `flow`, `rendering`, `calc`, `constraint`, `concern`, `case`, `analysis`, `verification`, `use case`, and `viewpoint`.
+
+```mermaid
+sysml-beta
+title Toaster construct usages
+
+%% include: ./models/construct-usage.sysml
+```
+
 ## Toaster-System
 
 ```mermaid

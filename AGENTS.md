@@ -35,3 +35,10 @@ Table 34 names the standard views and the subclause that renders each one: Gener
 - Do not add a view switch unless the task is specifically to implement views from 8.2.3.26 and 9.2.20.
 - Keep the fixed light palette in `src/styles.ts`: white fills, black text, black borders, and black connector marks. Do not follow Mermaid's dark, forest, or neutral themes.
 - Parse with the grammars in `src/grammars` and `src/parser`. Layout and symbols live in `src/sysmlRenderer.ts`.
+- Documentation text is stored on the element and omitted from the drawing. Perform-action swimlanes (8.2.3.17) stay deferred until a later request.
+
+## Notation still to draw
+
+Take the next open item when the request is "Next". One construct at a time. Match the figure in the clause, add a toaster model under `dev/models`, a gallery section, tests, and keep coverage above the thresholds in `vitest.config.ts`.
+
+1. Highlighting of single-quoted names.
