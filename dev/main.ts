@@ -4,6 +4,30 @@ import type { Token, Tokens } from 'marked';
 import { sysmlDiagram } from '../src/index.js';
 import examples from './examples.md?raw';
 
+const modelSources = import.meta.glob('./models/*.sysml', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+function expandModelIncludes(code: string): string {
+  return code.replace(/^([ \t]*)%%\s*include:\s*(.+?)\s*$/gim, (match, indent: string, relPath: string) => {
+    const key = relPath.trim().replace(/^\.\//, './');
+    const content = modelSources[key];
+    if (content === undefined) {
+      return match;
+    }
+    const body = content.trimEnd();
+    if (!indent) {
+      return body;
+    }
+    return body
+      .split('\n')
+      .map((line) => (line ? indent + line : line))
+      .join('\n');
+  });
+}
+
 const gallery = document.querySelector('#gallery');
 
 function isMermaidCode(token: Token): token is Tokens.Code {
@@ -25,7 +49,7 @@ function mountExamples(markdown: string, host: HTMLElement): HTMLElement[] {
       section.className = 'diagram-block';
       const pre = document.createElement('pre');
       pre.className = 'mermaid';
-      pre.textContent = token.text;
+      pre.textContent = expandModelIncludes(token.text);
       const error = document.createElement('p');
       error.className = 'diagram-error';
       error.hidden = true;

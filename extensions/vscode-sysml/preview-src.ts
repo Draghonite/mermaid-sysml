@@ -1,5 +1,17 @@
 import type { MermaidConfig } from 'mermaid';
 import { sysmlDiagram } from '../../src/index.ts';
+import { setPreviewDocumentation } from '../../src/documentationOption.ts';
+import { parseSysml } from '../../src/parser/sysmlParser.ts';
+import {
+  choiceForElement,
+  defaultPreviewChoice,
+  enclosingElement,
+  needsViewSwitcher,
+  previewChoices,
+  setPreviewScope,
+  type PreviewChoice,
+} from '../../src/previewView.ts';
+import { SysmlDB } from '../../src/sysmlDb.ts';
 import { isSysmlSource } from './fence.js';
 
 interface MermaidApi {
@@ -55,22 +67,47 @@ async function getMermaid(): Promise<MermaidApi> {
   });
 }
 
+type ExportFormat = 'svg' | 'png' | 'jpg';
+
+interface PreviewState {
+  exportFormat?: ExportFormat;
+  showDocs?: boolean;
+}
+
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
+  getState(): PreviewState | undefined;
+  setState(state: PreviewState): void;
 };
 
 interface SysmlRenderMessage {
-  type: 'render';
-  code: string;
+  type: 'render' | 'cursor';
+  code?: string;
+  line?: number;
+  name?: string;
 }
 
-let vscodeApi: { postMessage(message: unknown): void } | undefined;
+let vscodeApi:
+  | {
+      postMessage(message: unknown): void;
+      getState(): PreviewState | undefined;
+      setState(state: PreviewState): void;
+    }
+  | undefined;
 
 let registered: Promise<void> | undefined;
 let zoomMode: 'fit' | 'manual' = 'fit';
 let currentZoom = 1;
 let naturalWidth = 0;
 let naturalHeight = 0;
+let lastCode = '';
+let choices: PreviewChoice[] = [];
+let selectedId = '';
+let followCursor = false;
+let showDocs = false;
+let exportFormat: ExportFormat = 'svg';
+let cursorLine = 0;
+let cursorName = '';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ALLOWED_SVG_TAGS = new Set([
@@ -221,7 +258,7 @@ function applyZoom(): void {
   let scale = currentZoom;
   if (zoomMode === 'fit') {
     const availW = Math.max(viewport.clientWidth - 48, 100);
-    const availH = Math.max(viewport.clientHeight - 68, 100);
+    const availH = Math.max(viewport.clientHeight - 40, 100);
     scale = Math.min(availW / naturalWidth, availH / naturalHeight, 1);
     currentZoom = scale;
   }
@@ -236,13 +273,57 @@ function applyZoom(): void {
   }
 }
 
+function exportChoices(): { format: ExportFormat; label: string }[] {
+  return [
+    { format: 'svg', label: 'SVG' },
+    { format: 'png', label: 'PNG' },
+    { format: 'jpg', label: 'JPG' },
+  ];
+}
+
+function activeExportFormat(): ExportFormat {
+  return exportFormat;
+}
+
+function refreshExportButton(): void {
+  const run = document.getElementById('sysml-export-run');
+  const format = activeExportFormat();
+  if (run) {
+    run.textContent = `Export ${format.toUpperCase()}`;
+  }
+  const menu = document.getElementById('sysml-export-options');
+  if (!menu) {
+    return;
+  }
+  menu.replaceChildren();
+  for (const choice of exportChoices()) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.format = choice.format;
+    button.textContent = choice.label;
+    menu.append(button);
+  }
+}
+
 function setExportEnabled(enabled: boolean): void {
-  for (const id of ['sysml-export-svg', 'sysml-export-png', 'sysml-export-jpg']) {
+  for (const id of ['sysml-export-run', 'sysml-export-menu']) {
     const button = document.getElementById(id);
     if (button instanceof HTMLButtonElement) {
       button.disabled = !enabled;
     }
   }
+  if (!enabled) {
+    const menu = document.getElementById('sysml-export-options');
+    if (menu) {
+      menu.hidden = true;
+    }
+  }
+}
+
+function rememberExportFormat(format: ExportFormat): void {
+  exportFormat = format;
+  vscodeApi?.setState({ ...(vscodeApi.getState() ?? {}), exportFormat: format });
+  refreshExportButton();
 }
 
 function diagramSvg(): SVGSVGElement | null {
@@ -292,9 +373,13 @@ async function rasterData(svgMarkup: string, mime: 'image/png' | 'image/jpeg'): 
   return url.slice(comma + 1);
 }
 
-async function exportDiagram(format: 'svg' | 'png' | 'jpg'): Promise<void> {
+async function exportDiagram(format: ExportFormat): Promise<void> {
+  if (!vscodeApi) {
+    setStandaloneError('Nothing to export yet.');
+    return;
+  }
   const svg = diagramSvg();
-  if (!svg || !vscodeApi) {
+  if (!svg) {
     setStandaloneError('Nothing to export yet.');
     return;
   }
@@ -302,6 +387,7 @@ async function exportDiagram(format: 'svg' | 'png' | 'jpg'): Promise<void> {
     const markup = exportMarkup(svg);
     const data =
       format === 'svg' ? markup : await rasterData(markup, format === 'png' ? 'image/png' : 'image/jpeg');
+    rememberExportFormat(format);
     vscodeApi.postMessage({ type: 'export', format, data });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -335,14 +421,50 @@ function setupStandaloneControls(): void {
     applyZoom();
   });
 
-  document.getElementById('sysml-export-svg')?.addEventListener('click', () => {
-    void exportDiagram('svg');
+  document.getElementById('sysml-view')?.addEventListener('change', (event) => {
+    const select = event.currentTarget;
+    if (select instanceof HTMLSelectElement) {
+      selectedId = select.value;
+      void renderStandalone(lastCode);
+    }
   });
-  document.getElementById('sysml-export-png')?.addEventListener('click', () => {
-    void exportDiagram('png');
+  document.getElementById('sysml-follow')?.addEventListener('change', (event) => {
+    const input = event.currentTarget;
+    followCursor = input instanceof HTMLInputElement && input.checked;
+    if (followCursor) {
+      applyCursorFocus();
+    }
   });
-  document.getElementById('sysml-export-jpg')?.addEventListener('click', () => {
-    void exportDiagram('jpg');
+  document.getElementById('sysml-docs')?.addEventListener('change', (event) => {
+    const input = event.currentTarget;
+    showDocs = input instanceof HTMLInputElement && input.checked;
+    vscodeApi?.setState({ ...(vscodeApi.getState() ?? {}), showDocs });
+    if (lastCode) {
+      void renderStandalone(lastCode);
+    }
+  });
+  document.getElementById('sysml-export-run')?.addEventListener('click', () => {
+    void exportDiagram(activeExportFormat());
+  });
+  document.getElementById('sysml-export-menu')?.addEventListener('click', () => {
+    const menu = document.getElementById('sysml-export-options');
+    if (menu) {
+      menu.hidden = !menu.hidden;
+    }
+  });
+  document.getElementById('sysml-export-options')?.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement) || !target.dataset.format) {
+      return;
+    }
+    const format = target.dataset.format;
+    const menu = document.getElementById('sysml-export-options');
+    if (menu) {
+      menu.hidden = true;
+    }
+    if (format === 'svg' || format === 'png' || format === 'jpg') {
+      void exportDiagram(format);
+    }
   });
 
   viewport.addEventListener(
@@ -425,6 +547,8 @@ async function renderBlock(block: HTMLElement): Promise<void> {
       securityLevel: 'strict',
       theme: 'default',
     } as MermaidConfig);
+    setPreviewScope({ kind: 'all' });
+    setPreviewDocumentation(false);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
     mountSvg(block, svg);
@@ -465,6 +589,87 @@ function setStandaloneError(message: string | null): void {
   }
 }
 
+function readModel(source: string): SysmlDB | undefined {
+  try {
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    return db;
+  } catch {
+    return undefined;
+  }
+}
+
+function fillViewSwitcher(db: SysmlDB | undefined): PreviewChoice | undefined {
+  const select = document.getElementById('sysml-view');
+  const controls = document.getElementById('sysml-view-controls');
+  if (!(select instanceof HTMLSelectElement) || !db || !needsViewSwitcher(db)) {
+    choices = [];
+    selectedId = 'all';
+    if (controls) {
+      controls.hidden = true;
+    }
+    return undefined;
+  }
+  if (controls) {
+    controls.hidden = false;
+  }
+  choices = previewChoices(db);
+  const current = choices.find((choice) => choice.id === selectedId) ?? defaultPreviewChoice(choices);
+  selectedId = current?.id ?? 'all';
+  select.replaceChildren();
+  const groups: { id: PreviewChoice['group']; label: string }[] = [
+    { id: 'all', label: 'Model' },
+    { id: 'standard', label: 'Standard views' },
+    { id: 'package', label: 'Packages' },
+    { id: 'view', label: 'Views' },
+  ];
+  for (const group of groups) {
+    const items = choices.filter((choice) => choice.group === group.id);
+    if (items.length === 0) {
+      continue;
+    }
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = group.label;
+    for (const choice of items) {
+      const option = document.createElement('option');
+      option.value = choice.id;
+      option.textContent = choice.label;
+      option.selected = choice.id === selectedId;
+      optgroup.append(option);
+    }
+    select.append(optgroup);
+  }
+  return current;
+}
+
+function scrollToName(name: string): void {
+  if (!name) {
+    return;
+  }
+  const root = document.getElementById('sysml-preview-root');
+  const match = [...(root?.querySelectorAll('text') ?? [])].find((node) => (node.textContent ?? '').includes(name));
+  match?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function applyCursorFocus(): void {
+  if (!followCursor || !lastCode) {
+    return;
+  }
+  const source = normalizeStandaloneSource(lastCode);
+  const db = readModel(source);
+  if (!db) {
+    return;
+  }
+  const name = cursorName || enclosingElement(lastCode, cursorLine) || '';
+  const choice = name && choices.length > 0 ? choiceForElement(choices, db, name) : undefined;
+  if (choice && choice.id !== selectedId) {
+    selectedId = choice.id;
+    void renderStandalone(lastCode).then(() => scrollToName(name));
+    return;
+  }
+  scrollToName(name);
+}
+
 async function renderStandalone(rawCode: string): Promise<void> {
   const root = document.getElementById('sysml-preview-root');
   const viewport = document.getElementById('sysml-viewport');
@@ -472,6 +677,7 @@ async function renderStandalone(rawCode: string): Promise<void> {
     return;
   }
 
+  lastCode = rawCode;
   const source = normalizeStandaloneSource(rawCode);
   if (!source) {
     setStandaloneError(null);
@@ -486,8 +692,11 @@ async function renderStandalone(rawCode: string): Promise<void> {
 
   const savedScrollLeft = viewport?.scrollLeft ?? 0;
   const savedScrollTop = viewport?.scrollTop ?? 0;
+  const db = readModel(source);
+  const choice = fillViewSwitcher(db);
 
   try {
+    refreshExportButton();
     await ensureRegistered();
     const mermaid = await getMermaid();
     mermaid.initialize({
@@ -495,6 +704,8 @@ async function renderStandalone(rawCode: string): Promise<void> {
       securityLevel: 'strict',
       theme: 'default',
     } as MermaidConfig);
+    setPreviewScope(choice?.scope ?? { kind: 'all' });
+    setPreviewDocumentation(showDocs);
     const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
     setStandaloneError(null);
@@ -553,12 +764,27 @@ window.addEventListener('message', (event: MessageEvent<SysmlRenderMessage>) => 
   if (msg && msg.type === 'render' && typeof msg.code === 'string') {
     void renderStandalone(msg.code);
   }
+  if (msg && msg.type === 'cursor' && typeof msg.line === 'number') {
+    cursorLine = msg.line;
+    cursorName = typeof msg.name === 'string' ? msg.name : '';
+    applyCursorFocus();
+  }
 });
 
 if (document.getElementById('sysml-preview-root')) {
   if (typeof acquireVsCodeApi === 'function') {
     vscodeApi = acquireVsCodeApi();
+    const saved = vscodeApi.getState()?.exportFormat;
+    if (saved === 'svg' || saved === 'png' || saved === 'jpg') {
+      exportFormat = saved;
+    }
+    showDocs = vscodeApi.getState()?.showDocs === true;
+    const docsToggle = document.getElementById('sysml-docs');
+    if (docsToggle instanceof HTMLInputElement) {
+      docsToggle.checked = showDocs;
+    }
   }
+  refreshExportButton();
   setupStandaloneControls();
   vscodeApi?.postMessage({ type: 'ready' });
 }

@@ -44,6 +44,10 @@
     "strings": {
       "patterns": [
         {
+          "name": "entity.name.unrestricted.sysml",
+          "match": "'(?:\\\\'|[^'\\\\])*'"
+        },
+        {
           "name": "string.quoted.double.sysml",
           "begin": "\"",
           "end": "\"",

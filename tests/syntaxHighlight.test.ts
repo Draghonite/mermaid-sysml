@@ -39,6 +39,15 @@ describe('SysML editor keywords', () => {
     expect(extra).toEqual([]);
   });
 
+  it('marks a single-quoted unrestricted name', () => {
+    const grammar = JSON.parse(
+      readFileSync(new URL('../extensions/vscode-sysml/syntaxes/sysml.tmLanguage.json', import.meta.url), 'utf8'),
+    ) as { repository: { strings: { patterns: { name: string; match?: string }[] } } };
+    const unrestricted = grammar.repository.strings.patterns.find((pattern) => pattern.name === 'entity.name.unrestricted.sysml');
+    expect(unrestricted?.match).toBeTruthy();
+    expect(new RegExp(unrestricted?.match ?? '').test("'Heating-Element'")).toBe(true);
+  });
+
   it('uses scopes the default theme colors differently from plain text', () => {
     const grammar = JSON.parse(
       readFileSync(new URL('../extensions/vscode-sysml/syntaxes/sysml.tmLanguage.json', import.meta.url), 'utf8'),

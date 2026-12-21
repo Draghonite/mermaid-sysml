@@ -45,7 +45,8 @@
     "typecheck": "npm run generate:parser && tsc -p tsconfig.json --noEmit",
     "lint": "eslint src tests",
     "prepublishOnly": "npm run lint && npm run typecheck && npm run test:coverage && npm run build",
-    "package:vsix": "npm run build:vscode && cp LICENSE extensions/vscode-sysml/LICENSE && (cd extensions/vscode-sysml && npx --yes @vscode/vsce@latest package --no-dependencies -o ../../dist/mermaid-sysml-preview.vsix)"
+    "package:vsix": "npm run build:vscode && cp LICENSE extensions/vscode-sysml/LICENSE && (cd extensions/vscode-sysml && npx --yes @vscode/vsce@latest package --no-dependencies -o ../../dist/mermaid-sysml-preview.vsix)",
+    "zip:bundle": "mkdir -p temp && rm -f temp/project-bundle.zip && zip -r temp/project-bundle.zip src dev extensions tests package.json AGENTS.md README.md -x '*/node_modules/*' 'node_modules/*' '*.DS_Store' '*.vsix' 'extensions/vscode-sysml/media/*'"
   },
   "peerDependencies": {
     "mermaid": "^11.0.0 || ^12.0.0"

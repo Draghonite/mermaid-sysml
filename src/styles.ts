@@ -131,8 +131,52 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke-linecap: round;
       stroke-linejoin: round;
     }
-    .sysml-edge-satisfy {
+    .sysml-arrowhead-filled {
+      fill: #000000;
+      stroke: none;
+    }
+    .sysml-edge-succession-flow {
       stroke-dasharray: 6 4;
+    }
+    .sysml-state-ref,
+    .sysml-unresolved,
+    .sysml-swimlane {
+      stroke-dasharray: 6 4;
+    }
+    .sysml-edge-satisfy,
+    .sysml-edge-verify,
+    .sysml-edge-include,
+    .sysml-edge-dependency,
+    .sysml-edge-annotation {
+      stroke-dasharray: 6 4;
+    }
+    .sysml-note {
+      fill: #ffffff;
+      stroke: #000000;
+      stroke-width: 1.5;
+    }
+    .sysml-note-fold {
+      fill: none;
+      stroke: #000000;
+      stroke-width: 1.25;
+    }
+    .sysml-control-fork rect,
+    .sysml-control-join rect {
+      fill: #000000;
+      stroke: none;
+    }
+    .sysml-control-decide polygon,
+    .sysml-control-merge polygon,
+    .sysml-control-terminate circle,
+    .sysml-control-terminate line {
+      fill: #ffffff;
+      stroke: #000000;
+      stroke-width: 1.5;
+    }
+    .sysml-dependency-dot,
+    .sysml-portion-mark {
+      fill: #000000;
+      stroke: none;
     }
     .sysml-edge-label {
       font-family: ${fontFamily};

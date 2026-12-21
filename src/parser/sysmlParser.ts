@@ -65,6 +65,7 @@ export function parseSysml(text: string, db: SysmlDB): void {
   if (header.title) {
     db.setDiagramTitle(header.title);
   }
+  db.setShowDocumentation(Boolean(header.docs));
   populateModel(tree, parser, db);
   db.finalize();
 }
