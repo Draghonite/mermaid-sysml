@@ -47,7 +47,20 @@ attribute open = "unterminated
   it('leaves SysML text unchanged when there is no diagram keyword', () => {
     const header = extractDiagramHeader('part def Lone;');
     expect(header.title).toBeUndefined();
+    expect(header.docs).toBeUndefined();
     expect(header.source).toContain('part def Lone;');
+  });
+
+  it('blanks a top-level docs directive and leaves a package doc alone', () => {
+    const header = extractDiagramHeader(`sysml-beta
+docs
+package P {
+  doc /* Kept. */
+}
+`);
+    expect(header.docs).toBe(true);
+    expect(header.source).not.toMatch(/^\s*docs\s*$/m);
+    expect(header.source).toContain('doc /* Kept. */');
   });
 });
 
@@ -99,7 +112,7 @@ describe('SysML grammar forms outside the original diagram subset', () => {
     expect(db.getPackages()).toEqual([
       {
         name: 'Outer',
-        doc: 'Named documentation.\nSecond documentation line.',
+        doc: 'note\nNamed documentation.\nSecond documentation line.',
       },
       { name: 'Inner', parent: 'Lib' },
       { name: 'Lib' },

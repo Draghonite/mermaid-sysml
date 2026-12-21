@@ -265,6 +265,14 @@ export interface SysmlExhibit {
   packageName?: string;
 }
 
+/** A `view` usage. `render` targets decide whether the preview draws a table (9.2.19). */
+export interface SysmlViewUsage {
+  name: string;
+  typeName?: string;
+  renderings: string[];
+  packageName?: string;
+}
+
 /**
  * `expose` from an element into a view usage (8.2.3.26).
  * `member` is `«expose»`, `toplevel` is `«expose»*`, and `recursive` is `«expose»**`.
@@ -313,6 +321,16 @@ export interface SysmlActionDef {
   actions: string[];
   successions: SysmlSuccession[];
   controls?: SysmlActionControl[];
+  /** Nested `perform` usages drawn as `«perform action»`. */
+  performs?: string[];
+}
+
+/** A `perform` owned by a part or an action. The performer is the swimlane when the owner is a part (8.2.3.17). */
+export interface SysmlPerform {
+  performer: string;
+  performed: string;
+  name: string;
+  packageName?: string;
 }
 
 export interface SysmlInterfaceFlow {
@@ -423,6 +441,7 @@ export class SysmlDB implements DiagramDB {
   private flowEdges: SysmlFlowEdge[] = [];
   private exhibits: SysmlExhibit[] = [];
   private exposes: SysmlExpose[] = [];
+  private viewUsages: SysmlViewUsage[] = [];
   private enumDefs: SysmlEnumDef[] = [];
   private actionDefs: SysmlActionDef[] = [];
   private stateDefs: SysmlStateDef[] = [];
@@ -432,6 +451,9 @@ export class SysmlDB implements DiagramDB {
   private usages: SysmlUsage[] = [];
   private connections: SysmlConnection[] = [];
   private title = '';
+  private showDocumentation = false;
+  private performs: SysmlPerform[] = [];
+  private unrestricted = new Set<string>();
 
   addPackage(pkg: SysmlPackage): void {
     this.packages.push(copyPackage(pkg));
@@ -489,6 +511,14 @@ export class SysmlDB implements DiagramDB {
 
   getRequirements(): SysmlRequirement[] {
     return this.requirements.map(copyRequirement);
+  }
+
+  addViewUsage(usage: SysmlViewUsage): void {
+    this.viewUsages.push(defined({ ...usage, renderings: [...usage.renderings] }));
+  }
+
+  getViewUsages(): SysmlViewUsage[] {
+    return this.viewUsages.map((usage) => defined({ ...usage, renderings: [...usage.renderings] }));
   }
 
   addExpose(expose: SysmlExpose): void {
@@ -589,6 +619,28 @@ export class SysmlDB implements DiagramDB {
 
   getActionDefs(): SysmlActionDef[] {
     return this.actionDefs.map(copyActionDef);
+  }
+
+  addPerform(perform: SysmlPerform): void {
+    this.performs.push({ ...perform });
+  }
+
+  getPerforms(): SysmlPerform[] {
+    return this.performs.map((perform) => ({ ...perform }));
+  }
+
+  addUnrestricted(name: string): void {
+    if (name) {
+      this.unrestricted.add(name);
+    }
+  }
+
+  isUnrestricted(name: string): boolean {
+    return this.unrestricted.has(name);
+  }
+
+  getUnrestrictedNames(): string[] {
+    return [...this.unrestricted];
   }
 
   addStateDef(definition: SysmlStateDef): void {
@@ -773,6 +825,14 @@ export class SysmlDB implements DiagramDB {
     return this.title;
   }
 
+  setShowDocumentation(show: boolean): void {
+    this.showDocumentation = show;
+  }
+
+  getShowDocumentation(): boolean {
+    return this.showDocumentation;
+  }
+
   clear(): void {
     this.packages = [];
     this.imports = [];
@@ -790,6 +850,7 @@ export class SysmlDB implements DiagramDB {
     this.flowEdges = [];
     this.exhibits = [];
     this.exposes = [];
+    this.viewUsages = [];
     this.enumDefs = [];
     this.actionDefs = [];
     this.stateDefs = [];
@@ -799,6 +860,9 @@ export class SysmlDB implements DiagramDB {
     this.usages = [];
     this.connections = [];
     this.title = '';
+    this.showDocumentation = false;
+    this.performs = [];
+    this.unrestricted = new Set();
   }
 }
 
@@ -1067,6 +1131,7 @@ function copyActionDef(definition: SysmlActionDef): SysmlActionDef {
     actions: [...definition.actions],
     successions: definition.successions.map((step) => ({ ...step })),
     controls: definition.controls && definition.controls.length > 0 ? definition.controls.map((control) => ({ ...control })) : undefined,
+    performs: definition.performs && definition.performs.length > 0 ? [...definition.performs] : undefined,
   });
 }
 

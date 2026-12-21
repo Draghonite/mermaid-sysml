@@ -2,11 +2,13 @@ export interface DiagramHeader {
   /** SysML text with Mermaid directives blanked out so line and column numbers stay put. */
   source: string;
   title?: string;
+  /** Top-level `docs` draws documentation compartments. Off unless that directive is present. */
+  docs?: boolean;
 }
 
 /**
  * Mermaid diagram directives are not part of the SysML grammar.
- * Blank `sysml` / `sysml-beta`, top-level `title` lines, YAML frontmatter, and `%%`
+ * Blank `sysml` / `sysml-beta`, top-level `title` and `docs` lines, YAML frontmatter, and `%%`
  * comments without shifting later tokens.
  */
 export function extractDiagramHeader(text: string): DiagramHeader {
@@ -18,6 +20,7 @@ export function extractDiagramHeader(text: string): DiagramHeader {
   }
 
   let title: string | undefined;
+  let docs = false;
   let depth = 0;
   let lineStart = true;
   let headerPending = true;
@@ -78,6 +81,15 @@ export function extractDiagramHeader(text: string): DiagramHeader {
         lineStart = false;
         continue;
       }
+      const docsMatch = /^docs(?![A-Za-z0-9_])[ \t]*$/.exec(slice(chars, index).split('\n')[0] ?? '');
+      if (docsMatch) {
+        docs = true;
+        const end = index + docsMatch[0].length;
+        blank(chars, index, end);
+        index = end;
+        lineStart = false;
+        continue;
+      }
     }
 
     if (current === '{') {
@@ -92,6 +104,7 @@ export function extractDiagramHeader(text: string): DiagramHeader {
   return {
     source: chars.join(''),
     ...(title ? { title } : {}),
+    ...(docs ? { docs } : {}),
   };
 }
 

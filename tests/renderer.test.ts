@@ -192,7 +192,7 @@ describe('sysmlRenderer edge cases', () => {
       expect(text).toContain('supply');
       expect(text).toContain('consumer');
       expect(text).toContain('engine [1]');
-      expect(host.querySelectorAll('.sysml-edge-end')).toHaveLength(2);
+      expect(host.querySelectorAll('.sysml-edge-end')).toHaveLength(3);
       expect(host.querySelectorAll('.sysml-composition-diamond')).toHaveLength(1);
     } finally {
       host.remove();

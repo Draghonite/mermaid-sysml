@@ -138,7 +138,9 @@ export function styles(theme: SysmlThemeVariables = {}): string {
     .sysml-edge-succession-flow {
       stroke-dasharray: 6 4;
     }
-    .sysml-state-ref {
+    .sysml-state-ref,
+    .sysml-unresolved,
+    .sysml-swimlane {
       stroke-dasharray: 6 4;
     }
     .sysml-edge-satisfy,

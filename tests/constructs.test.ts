@@ -445,8 +445,8 @@ describe('additional definition nodes', () => {
       expect(host.querySelectorAll('.sysml-specialization-triangle').length).toBe(10);
       expect(text).toContain("<'H'> Shared");
       expect(host.querySelectorAll('.sysml-dependency-dot').length).toBe(1);
-      expect(host.querySelectorAll('.sysml-edge-dependency').length).toBe(4);
-      expect(host.querySelectorAll('.sysml-edge-dependency[marker-end]').length).toBe(2);
+      expect(host.querySelectorAll('.sysml-edge-dependency').length).toBe(5);
+      expect(host.querySelectorAll('.sysml-edge-dependency[marker-end]').length).toBe(3);
       expect(text).toContain('«comment»');
       expect(text).toContain('The tray catches crumbs.');
       expect(text).toContain('Loose crumbs.');
@@ -458,7 +458,7 @@ describe('additional definition nodes', () => {
       expect(text).toContain('Empty the tray after each use.');
       expect(text).toContain('Wash the tray.');
       expect(text).toContain('Sitting beside the parts.');
-      expect(host.querySelectorAll('.sysml-edge-annotation').length).toBe(3);
+      expect(host.querySelectorAll('.sysml-edge-annotation').length).toBe(4);
       expect(text).toContain('«timeslice»');
       expect(text).toContain('«snapshot»');
       expect(text).toContain('«event occurrence»');
@@ -469,8 +469,8 @@ describe('additional definition nodes', () => {
       expect(text).toContain('«allocation»');
       expect(text).toContain('«allocate»');
       expect(text).toContain('powerAlloc');
-      expect(host.querySelectorAll('.sysml-edge-allocate').length).toBe(1);
-      expect(host.querySelectorAll('.sysml-edge-allocate[marker-end]').length).toBe(1);
+      expect(host.querySelectorAll('.sysml-edge-allocate').length).toBe(2);
+      expect(host.querySelectorAll('.sysml-edge-allocate[marker-end]').length).toBe(2);
       expect(text).toContain('«flow» Crumb');
       expect(text).toContain('«message» crumbMsg of Crumb');
       expect(text).toContain('«succession flow» Heat');

@@ -472,7 +472,64 @@ title Toaster construct usages
 %% include: ./models/construct-usage.sysml
 ```
 
+## Documentation compartments
+
+Reference model `dev/models/documentation.sysml`. A `doc` is a compartment labeled `doc`, with the identification when the documentation is named and the text block under it (8.2.3.4, 8.2.3.5). Documentation compartments stay off unless the fence has a top-level `docs` directive. The standalone preview has a Docs checkbox, off by default.
+
+```mermaid
+sysml-beta
+docs
+title Toaster documentation
+
+%% include: ./models/documentation.sysml
+```
+
+## Standard views
+
+Reference model `dev/models/standard-views.sysml`. The standalone preview can show the General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), and State Transition View (`stv`) from 9.2.20. A fence still draws the combined diagram.
+
+```mermaid
+sysml-beta
+title Toaster standard views
+
+%% include: ./models/standard-views.sysml
+```
+
+## Views and unresolved references
+
+Reference model `dev/models/element-table.sysml`. A `view def` and a `view` usage stay in the graphical notation (8.2.3.26), including a `render asElementTable` compartment. `MissingTray` is drawn as a dashed placeholder.
+
+```mermaid
+sysml-beta
+title Toaster views
+
+%% include: ./models/element-table.sysml
+```
+
+## Perform-action swimlanes
+
+Reference model `dev/models/swimlanes.sysml`. A swimlane is a dashed rectangle with the performer name at the top. Lanes sit side by side and share the top and bottom edges of the action flow (8.2.3.17).
+
+```mermaid
+sysml-beta
+title Toaster swimlanes
+
+%% include: ./models/swimlanes.sysml
+```
+
+## Unrestricted names
+
+Reference model `dev/models/quoted-names.sysml`. An unrestricted name is written in single quotes. The quotes are not part of the name, and the diagram shows the quoted form so the name is marked as unrestricted.
+
+```mermaid
+sysml-beta
+title Toaster unrestricted names
+
+%% include: ./models/quoted-names.sysml
+```
+
 ## Toaster-System
+
 
 ```mermaid
 sysml-beta

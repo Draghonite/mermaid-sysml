@@ -857,6 +857,51 @@ describe('reference models', () => {
     }
   });
 
+  it('renders perform-action swimlanes', async () => {
+    const source = model('swimlanes.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getPerforms()).toEqual([
+      { performer: 'Lever', performed: 'ToastBread.lowerBread', name: 'lowerBread', packageName: 'ToasterBehavior' },
+      { performer: 'Lever', performed: 'ToastBread.raiseToast', name: 'raiseToast', packageName: 'ToasterBehavior' },
+      { performer: 'HeatingElement', performed: 'ToastBread.heatElements', name: 'heatElements', packageName: 'ToasterBehavior' },
+    ]);
+    const host = await render(source, 'model-swimlanes');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«action def»');
+      expect(text).toContain('lowerBread');
+      expect(text).toContain('heatElements');
+      expect(text).toContain('raiseToast');
+      expect(text).toContain('Lever');
+      expect(text).toContain('HeatingElement');
+      expect(host.querySelectorAll('.sysml-swimlane').length).toBe(2);
+      expect(host.querySelectorAll('.sysml-edge-succession').length).toBe(2);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('marks unrestricted names in the diagram', async () => {
+    const source = model('quoted-names.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getPartDefs().map((definition) => definition.name)).toEqual(['Heating-Element', 'Toaster']);
+    expect(db.isUnrestricted('Heating-Element')).toBe(true);
+    expect(db.isUnrestricted('max-temp')).toBe(true);
+    expect(db.getUsages().find((usage) => usage.name === 'heater')?.typeName).toBe('Heating-Element');
+    const host = await render(source, 'model-quoted-names');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain("'Heating-Element'");
+      expect(text).toContain("'max-temp'");
+      expect(text).toContain('Toaster');
+      expect(text).not.toContain('«unresolved»');
+    } finally {
+      host.remove();
+    }
+  });
+
   it('renders the flow-edge model', async () => {
     const source = model('flow-edge.sysml');
     const db = new SysmlDB();

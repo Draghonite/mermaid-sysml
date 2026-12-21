@@ -15,9 +15,11 @@ import {
   type SysmlPartUsage,
   type SysmlPortDef,
   type SysmlPortUsage,
+  type SysmlUsage,
   type SysmlRelationship,
   type SysmlEnumDef,
   type SysmlActionDef,
+  type SysmlPerform,
   type SysmlActionControl,
   type SysmlActionParameter,
   type SysmlAllocation,
@@ -34,6 +36,8 @@ import {
   type SysmlMetadataFeature,
   type SysmlRepresentation,
 } from './sysmlDb.js';
+import { getPreviewDocumentation } from './documentationOption.js';
+import { applyPreviewScope, getPreviewScope, viewMemberIds } from './previewView.js';
 
 const HEADER_PAD = 10;
 const STEREOTYPE_SIZE = 11;
@@ -88,6 +92,12 @@ interface BoxModel {
   parallel?: boolean;
   /** Typed state usage, drawn with a dashed frame (8.2.3.18). */
   ref?: boolean;
+  /** Named reference with no element in the model. Drawn with a dashed frame. */
+  unresolved?: boolean;
+  /** Perform-action swimlane (8.2.3.17). */
+  swimlane?: boolean;
+  /** Position of an action step in the action flow, used to order swimlanes. */
+  order?: number;
   typeName?: string;
   subsets?: string;
   multiplicity?: string;
@@ -163,11 +173,104 @@ function guillemet(keyword: string): string {
   return `${GUILLEMET_OPEN}${keyword}${GUILLEMET_CLOSE}`;
 }
 
+/** Show an unrestricted name in the single quotes that mark it. The quotes are not part of the name. */
+function markUnrestricted(db: SysmlDB, text: string): string {
+  let marked = text;
+  for (const name of db.getUnrestrictedNames()) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    marked = marked.replace(new RegExp(`(?<![\\w'])${escaped}(?![\\w'])`, 'g'), `'${name}'`);
+  }
+  return marked;
+}
+
 function compartmentHeight(lines: string[]): number {
   if (lines.length === 0) {
     return 0;
   }
   return COMPARTMENT_PAD + (lines.length + 1) * ROW_HEIGHT;
+}
+
+const DOC_WRAP = 64;
+
+/** Documentation compartment lines (8.2.3.4). */
+function documentationLines(doc: string): string[] {
+  const lines: string[] = [];
+  for (const raw of doc.split('\n')) {
+    let rest = raw.trim();
+    if (!rest) {
+      continue;
+    }
+    while (rest.length > DOC_WRAP) {
+      const cut = rest.lastIndexOf(' ', DOC_WRAP);
+      const at = cut >= 16 ? cut : DOC_WRAP;
+      lines.push(rest.slice(0, at).trim());
+      rest = rest.slice(at).trim();
+    }
+    if (rest) {
+      lines.push(rest);
+    }
+  }
+  return lines;
+}
+
+function documentationByName(db: SysmlDB): Map<string, string> {
+  const docs = new Map<string, string>();
+  const add = (name: string, doc: string | undefined): void => {
+    if (doc) {
+      docs.set(name, doc);
+    }
+  };
+  for (const definition of db.getPartDefs()) {
+    add(definition.name, definition.doc);
+  }
+  for (const definition of db.getPortDefs()) {
+    add(definition.name, definition.doc);
+  }
+  for (const definition of db.getInterfaceDefs()) {
+    add(definition.name, definition.doc);
+  }
+  for (const definition of db.getEnumDefs()) {
+    add(definition.name, definition.doc);
+  }
+  for (const definition of db.getConnectionDefs()) {
+    add(definition.name, definition.doc);
+  }
+  for (const requirement of db.getRequirements()) {
+    add(requirement.name, requirement.doc);
+  }
+  for (const definition of db.getActionDefs()) {
+    add(definition.name, definition.doc);
+  }
+  for (const definition of db.getStateDefs()) {
+    add(definition.name, definition.doc);
+  }
+  for (const definition of db.getConstructDefs()) {
+    add(definition.name, definition.doc);
+  }
+  return docs;
+}
+
+function attachDocumentation(boxes: BoxModel[], docs: Map<string, string>): void {
+  for (const box of boxes) {
+    if (box.id.includes('/') || box.kind === 'note' || box.kind === 'dot' || box.unresolved) {
+      continue;
+    }
+    const doc = docs.get(box.id) ?? docs.get(box.name);
+    if (!doc) {
+      continue;
+    }
+    const lines = documentationLines(doc);
+    if (lines.length === 0) {
+      continue;
+    }
+    box.compartments = [{ caption: 'doc', lines }, ...box.compartments];
+    box.height += compartmentHeight(lines);
+    const widest = Math.max(box.visualWidth, textWidth('doc'), ...lines.map(textWidth));
+    if (widest > box.visualWidth) {
+      box.width += widest - box.visualWidth;
+      box.visualWidth = widest;
+    }
+  }
 }
 
 function boxFrom(
@@ -441,7 +544,9 @@ function nestedPortId(usage: SysmlPartUsage, path: string, id: string): string |
 function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: BoxModel[], edges: LayoutEdge[]): ElkNode {
   const id = parentId ? `${parentId}/${usage.name}` : usage.name;
   const box = usageBox(usage, id);
-  boxes.push(box);
+  if (!boxes.some((candidate) => candidate.id === id)) {
+    boxes.push(box);
+  }
   const children = (usage.children ?? []).map((child) => usageNode(child, id, boxes, edges));
   const owned: LayoutEdge[] = [];
   (usage.connections ?? []).forEach((connection, index) => {
@@ -748,6 +853,125 @@ function representationGraphics(
   return { notes, edges };
 }
 
+/** Names a relationship uses that the model does not define. */
+function referencedNames(db: SysmlDB): { name: string; packageName?: string }[] {
+  const found: { name: string; packageName?: string }[] = [];
+  const add = (raw: string | undefined, packageName?: string) => {
+    if (!raw) {
+      return;
+    }
+    const name = endpointId(raw);
+    if (!name || name.includes('.')) {
+      return;
+    }
+    found.push({ name, ...(packageName ? { packageName } : {}) });
+  };
+  for (const relationship of db.getRelationships()) {
+    add(relationship.source);
+    add(relationship.target);
+  }
+  for (const usage of db.getUsages()) {
+    if (usage.kind === 'part') {
+      add(usage.typeName, usage.packageName);
+    }
+  }
+  for (const usage of db.getConstructUsages()) {
+    add(usage.typeName, usage.packageName);
+  }
+  for (const usage of db.getViewUsages()) {
+    add(usage.typeName, usage.packageName);
+  }
+  for (const dependency of db.getDependencies()) {
+    for (const client of dependency.clients) {
+      add(client, dependency.packageName);
+    }
+    for (const supplier of dependency.suppliers) {
+      add(supplier, dependency.packageName);
+    }
+  }
+  for (const comment of db.getComments()) {
+    for (const target of comment.about) {
+      add(target, comment.packageName);
+    }
+  }
+  for (const feature of db.getMetadataFeatures()) {
+    for (const target of feature.about) {
+      add(target, feature.packageName);
+    }
+  }
+  for (const representation of db.getRepresentations()) {
+    add(representation.owner, representation.packageName);
+  }
+  for (const allocation of db.getAllocations()) {
+    add(allocation.source, allocation.packageName);
+    add(allocation.target, allocation.packageName);
+  }
+  for (const flow of db.getFlowEdges()) {
+    add(flow.source, flow.packageName);
+    add(flow.target, flow.packageName);
+  }
+  for (const exhibit of db.getExhibits()) {
+    add(exhibit.source, exhibit.packageName);
+    add(exhibit.target, exhibit.packageName);
+  }
+  for (const expose of db.getExposes()) {
+    add(expose.target, expose.packageName);
+    add(expose.view, expose.packageName);
+  }
+  for (const definition of db.getInterfaceDefs()) {
+    for (const end of definition.ends) {
+      add(end.typeName, definition.packageName);
+    }
+  }
+  for (const definition of db.getConnectionDefs()) {
+    for (const end of definition.ends) {
+      add(end.typeName, definition.packageName);
+    }
+  }
+  return found;
+}
+
+/** Dashed placeholder for each referenced name that has no node (unresolved reference). */
+function addUnresolvedPlaceholders(db: SysmlDB, boxes: BoxModel[]): void {
+  const known = new Set(boxes.map((box) => box.id));
+  for (const pkg of db.getPackages()) {
+    known.add(pkg.name);
+  }
+  for (const reference of referencedNames(db)) {
+    if (known.has(reference.name)) {
+      continue;
+    }
+    const box = boxFrom('part', reference.name, undefined, reference.packageName, [], [], undefined, true, 'unresolved');
+    box.unresolved = true;
+    boxes.push(box);
+    known.add(reference.name);
+  }
+}
+
+/** Composition from a part usage to a type that was missing and is now a placeholder. */
+function missingTypeEdges(usages: SysmlUsage[], boxes: BoxModel[]): LayoutEdge[] {
+  const unresolved = new Set(boxes.filter((box) => box.unresolved).map((box) => box.id));
+  const nodes = new Set(boxes.map((box) => box.id));
+  const edges: LayoutEdge[] = [];
+  usages.forEach((usage, index) => {
+    if (usage.kind !== 'part' || !usage.owner || !usage.typeName) {
+      return;
+    }
+    const target = endpointId(usage.typeName);
+    if (!nodes.has(usage.owner) || !unresolved.has(target)) {
+      return;
+    }
+    edges.push({
+      id: `composition-unresolved-${index}`,
+      kind: 'composition',
+      label: usage.name,
+      sources: [usage.owner],
+      targets: [target],
+    });
+  });
+  return edges;
+}
+
 function layoutEdges(
   relationships: SysmlRelationship[],
   boxes: BoxModel[],
@@ -826,7 +1050,8 @@ function layoutEdges(
   for (const definition of interfaceDefs) {
     for (const end of definition.ends) {
       const portDef = resolvePortDef(end.typeName);
-      if (!portDef || !nodes.has(definition.name) || !nodes.has(portDef.name)) {
+      const targetName = portDef?.name ?? (end.typeName ? endpointId(end.typeName) : undefined);
+      if (!targetName || !nodes.has(definition.name) || !nodes.has(targetName)) {
         continue;
       }
       edges.push({
@@ -834,7 +1059,7 @@ function layoutEdges(
         kind: 'end',
         role: end.name,
         sources: [definition.name],
-        targets: [portDef.name],
+        targets: [targetName],
       });
     }
   }
@@ -1276,7 +1501,19 @@ function controlBox(owner: string, control: SysmlActionControl): BoxModel {
   return box;
 }
 
-function buildActionBoxes(definitions: SysmlActionDef[]): BoxModel[] {
+function performedStep(definition: SysmlActionDef, performed: string): string | undefined {
+  const parts = performed.split('.').filter((part) => part.length > 0);
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && parts[0] === definition.name && last && definition.actions.includes(last)) {
+    return last;
+  }
+  if (last && definition.actions.includes(last) && (parts.length === 1 || parts[0] === definition.name)) {
+    return last;
+  }
+  return undefined;
+}
+
+function buildActionBoxes(definitions: SysmlActionDef[], performs: SysmlPerform[]): BoxModel[] {
   const boxes: BoxModel[] = [];
   for (const definition of definitions) {
     const compartments = [
@@ -1293,21 +1530,69 @@ function buildActionBoxes(definitions: SysmlActionDef[]): BoxModel[] {
       compartments,
       [],
     );
+    const lanes = new Map<string, string[]>();
+    for (const perform of performs) {
+      if (perform.performer === definition.name) {
+        continue;
+      }
+      const step = performedStep(definition, perform.performed);
+      if (!step) {
+        continue;
+      }
+      const owned = lanes.get(perform.performer) ?? [];
+      if (!owned.includes(step)) {
+        owned.push(step);
+      }
+      lanes.set(perform.performer, owned);
+    }
+    const laneOf = new Map<string, string>();
+    for (const [performer, steps] of lanes) {
+      for (const step of steps) {
+        if (!laneOf.has(step)) {
+          laneOf.set(step, performer);
+        }
+      }
+    }
+    const laneBoxes: BoxModel[] = [];
+    for (const performer of lanes.keys()) {
+      const lane = boxFrom('part', performer, undefined, definition.packageName, [], [], undefined, true);
+      lane.id = `${definition.name}/lane:${performer}`;
+      lane.usage = true;
+      lane.swimlane = true;
+      lane.compound = true;
+      laneBoxes.push(lane);
+    }
     const steps = [
-      ...definition.actions.map((name) => {
-        const step = boxFrom('action', name, undefined, definition.packageName, [], []);
-        step.id = `${definition.name}/${name}`;
+      ...definition.actions.map((name, index) => {
+        const step = boxFrom(
+          'action',
+          name,
+          undefined,
+          definition.packageName,
+          [],
+          [],
+          undefined,
+          true,
+          definition.performs?.includes(name) ? 'perform action' : undefined,
+        );
+        const performer = laneOf.get(name);
+        step.id = performer ? `${definition.name}/lane:${performer}/${name}` : `${definition.name}/${name}`;
         step.usage = true;
+        step.order = index;
         return step;
       }),
       ...(definition.controls ?? []).map((control) => controlBox(definition.name, control)),
     ];
+    const idOf = (name: string): string => {
+      const performer = laneOf.get(name);
+      return performer ? `${definition.name}/lane:${performer}/${name}` : `${definition.name}/${name}`;
+    };
     const known = new Set(steps.map((step) => step.id));
-    parent.compound = steps.length > 0;
+    parent.compound = steps.length > 0 || laneBoxes.length > 0;
     parent.successions = definition.successions
-      .map((step) => ({ source: `${definition.name}/${step.source}`, target: `${definition.name}/${step.target}` }))
+      .map((step) => ({ source: idOf(step.source), target: idOf(step.target) }))
       .filter((step) => known.has(step.source) && known.has(step.target));
-    boxes.push(parent, ...steps);
+    boxes.push(parent, ...laneBoxes, ...steps);
   }
   return boxes;
 }
@@ -1319,8 +1604,12 @@ function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]):
     return defNode(box);
   }
   const childIds = new Set(children.map((child) => child.id));
+  const nestedIds = new Set(
+    boxes.filter((candidate) => candidate.id === box.id || candidate.id.startsWith(`${box.id}/`)).map((candidate) => candidate.id),
+  );
+  const endpointIds = box.kind === 'action' ? nestedIds : childIds;
   const owned = (box.successions ?? [])
-    .filter((step) => childIds.has(step.source) && childIds.has(step.target))
+    .filter((step) => endpointIds.has(step.source) && endpointIds.has(step.target))
     .map((step, index): LayoutEdge => ({
       id: `${box.id}.${box.kind === 'state' ? 'transition' : 'succession'}.${index}`,
       kind: box.kind === 'state' ? 'transition' : 'succession',
@@ -1335,7 +1624,7 @@ function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]):
     id: box.id,
     layoutOptions: {
       'elk.algorithm': 'layered',
-      'elk.direction': 'DOWN',
+      'elk.direction': children.some((child) => child.swimlane) ? 'RIGHT' : 'DOWN',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.layered.layering.strategy': 'LONGEST_PATH',
@@ -1343,8 +1632,8 @@ function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]):
       'elk.nodeSize.constraints': 'MINIMUM_SIZE',
       'elk.nodeSize.minimum': `(${box.visualWidth},${box.height})`,
       'elk.padding': `[top=${padTop},left=28,bottom=18,right=28]`,
-      'elk.spacing.nodeNode': '36',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '48',
+      'elk.spacing.nodeNode': children.some((child) => child.swimlane) ? '0' : '36',
+      'elk.layered.spacing.nodeNodeBetweenLayers': children.some((child) => child.swimlane) ? '0' : '48',
       'elk.spacing.edgeNode': '16',
     },
     children: children.map((child) => elkNodeFor(child, boxes, ownedEdges)),
@@ -1365,6 +1654,76 @@ function defNode(box: BoxModel): ElkNode {
       layoutOptions: { 'elk.port.side': index % 2 === 0 ? 'EAST' : 'WEST' },
     })),
   };
+}
+
+function shiftPlaced(node: PlacedNode, dx: number, dy: number): void {
+  node.x += dx;
+  node.y += dy;
+  node.elk.x = (node.elk.x ?? 0) + dx;
+  node.elk.y = (node.elk.y ?? 0) + dy;
+}
+
+function laneChildren(lane: PlacedNode, nodes: PlacedNode[]): PlacedNode[] {
+  const prefix = `${lane.box.id}/`;
+  return nodes.filter((node) => node.box.id.startsWith(prefix) && !node.box.id.slice(prefix.length).includes('/'));
+}
+
+/** Swimlanes share vertical edges and the top and bottom edges of the action flow (8.2.3.17). */
+function alignSwimlanes(nodes: PlacedNode[]): void {
+  const lanes = nodes.filter((node) => node.box.swimlane);
+  const groups = new Map<string, PlacedNode[]>();
+  for (const lane of lanes) {
+    const owner = lane.box.id.slice(0, lane.box.id.indexOf('/lane:'));
+    groups.set(owner, [...(groups.get(owner) ?? []), lane]);
+  }
+  for (const group of groups.values()) {
+    const orderOf = (lane: PlacedNode): number =>
+      Math.min(...laneChildren(lane, nodes).map((child) => child.box.order ?? Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER);
+    group.sort((left, right) => orderOf(left) - orderOf(right) || left.x - right.x);
+    for (const lane of group) {
+      const children = laneChildren(lane, nodes).sort(
+        (left, right) => (left.box.order ?? 0) - (right.box.order ?? 0) || left.y - right.y,
+      );
+      let cursor = lane.y + lane.box.headerHeight + 12;
+      for (const child of children) {
+        const dy = cursor - child.y;
+        if (dy !== 0) {
+          for (const node of nodes) {
+            if (node === child || node.box.id.startsWith(`${child.box.id}/`)) {
+              shiftPlaced(node, 0, dy);
+            }
+          }
+        }
+        cursor += (child.elk.height ?? child.box.height) + 36;
+      }
+    }
+    const top = Math.min(...group.map((lane) => lane.y));
+    let cursorX = Math.min(...group.map((lane) => lane.x));
+    let height = 0;
+    for (const lane of group) {
+      const dx = cursorX - lane.x;
+      const dy = top - lane.y;
+      if (dx !== 0 || dy !== 0) {
+        shiftPlaced(lane, dx, dy);
+        for (const node of nodes) {
+          if (node.box.id.startsWith(`${lane.box.id}/`)) {
+            shiftPlaced(node, dx, dy);
+          }
+        }
+      }
+      const childBottom = Math.max(
+        lane.y + lane.box.headerHeight,
+        ...laneChildren(lane, nodes).map((child) => child.y + (child.elk.height ?? child.box.height)),
+      );
+      height = Math.max(height, childBottom + 18 - lane.y, lane.elk.height ?? lane.box.height);
+      cursorX += lane.elk.width ?? lane.box.visualWidth;
+    }
+    for (const lane of group) {
+      lane.y = top;
+      lane.elk.y = top;
+      lane.elk.height = height;
+    }
+  }
 }
 
 function packageNode(
@@ -1394,7 +1753,10 @@ function packageNode(
     ...memberBoxes.flatMap((box) => box.ports.map((port) => portElementId(box.id, port.name))),
     ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
   ]);
-  const topPad = 40;
+  const docLines = documentationLines(pkg.doc ?? '');
+  const docBand = docLines.length > 0 ? compartmentHeight(docLines) + 8 : 0;
+  const docWidth = docLines.length > 0 ? Math.max(textWidth('doc'), ...docLines.map(textWidth)) + 24 : 0;
+  const topPad = 40 + docBand;
   return {
     id: `pkg:${pkg.name}`,
     layoutOptions: {
@@ -1405,6 +1767,8 @@ function packageNode(
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
       'elk.separateConnectedComponents': 'true',
       'elk.aspectRatio': '1.15',
+      'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+      'elk.nodeSize.minimum': `(${Math.max(160, docWidth)},${topPad + 36})`,
       'elk.padding': `[top=${topPad},left=28,bottom=22,right=36]`,
       'elk.spacing.nodeNode': '40',
       'elk.layered.spacing.nodeNodeBetweenLayers': '56',
@@ -2130,10 +2494,10 @@ export const renderer: DiagramRenderer = {
     host.querySelectorAll(':scope > g').forEach((node) => node.remove());
 
     const usages = db.getUsages();
-    const rootUsages = db.getRootPartUsages();
-    const packages = db.getPackages();
+    let rootUsages = db.getRootPartUsages();
+    let packages = db.getPackages();
     const title = db.getDiagramTitle();
-    const boxes = [
+    let boxes = [
       ...buildBoxes(
         db.getPartDefs(),
         db.getPortDefs(),
@@ -2145,26 +2509,50 @@ export const renderer: DiagramRenderer = {
         usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
         usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
       ),
-      ...buildActionBoxes(db.getActionDefs()),
+      ...buildActionBoxes(db.getActionDefs(), db.getPerforms()),
       ...buildStateBoxes(db.getStateDefs()),
       ...buildConstructBoxes(db.getConstructDefs()),
       ...buildConstructUsageBoxes(db.getConstructUsages()),
     ];
+    boxes.push(...commentGraphics(db.getComments(), boxes).notes);
+    boxes.push(...metadataGraphics(db.getMetadataFeatures(), boxes).notes);
+    boxes.push(...representationGraphics(db.getRepresentations(), boxes).notes);
+    boxes.push(...allocationGraphics(db.getAllocations(), boxes).nodes);
+    boxes.push(...exposeGraphics(db.getExposes(), boxes, packages).nodes);
+    const showDocs = db.getShowDocumentation() || getPreviewDocumentation();
+    if (showDocs) {
+      attachDocumentation(boxes, documentationByName(db));
+    }
+    for (const usage of db.getViewUsages()) {
+      if (boxes.some((box) => box.id === usage.name)) {
+        continue;
+      }
+      boxes.push(
+        boxFrom(
+          'view',
+          usage.name,
+          undefined,
+          usage.packageName,
+          [],
+          [],
+          usage.typeName ? `${usage.name} : ${usage.typeName}` : undefined,
+          true,
+        ),
+      );
+    }
+    const usageScratch: LayoutEdge[] = [];
+    for (const usage of rootUsages) {
+      usageNode(usage, undefined, boxes, usageScratch);
+    }
+    addUnresolvedPlaceholders(db, boxes);
     const dependency = dependencyGraphics(db.getDependencies(), boxes);
     boxes.push(...dependency.hubs);
     const comments = commentGraphics(db.getComments(), boxes);
-    boxes.push(...comments.notes);
     const metadataNotes = metadataGraphics(db.getMetadataFeatures(), boxes);
-    boxes.push(...metadataNotes.notes);
     const actionEdges: LayoutEdge[] = [];
-    const usageEdges: LayoutEdge[] = [];
-    const usageNodes = new Map(
-      rootUsages.map((usage) => [usage.name, usageNode(usage, undefined, boxes, usageEdges)] as const),
-    );
     const representations = representationGraphics(db.getRepresentations(), boxes);
-    boxes.push(...representations.notes);
     const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
-    const edges = layoutEdges(
+    let edges = layoutEdges(
       db.getRelationships(),
       boxes,
       ports,
@@ -2172,13 +2560,12 @@ export const renderer: DiagramRenderer = {
       db.getConnectionDefs(),
       (reference) => db.resolvePortDef(reference),
     );
+    edges.push(...missingTypeEdges(usages, boxes));
     const portions = occurrenceEdges(db.getConstructDefs(), boxes);
     const allocations = allocationGraphics(db.getAllocations(), boxes);
-    boxes.push(...allocations.nodes);
     const flows = flowGraphics(db.getFlowEdges(), boxes, ports);
     const exhibits = exhibitGraphics(db.getExhibits(), boxes);
     const exposed = exposeGraphics(db.getExposes(), boxes, packages);
-    boxes.push(...exposed.nodes);
     edges.push(
       ...dependency.edges,
       ...comments.edges,
@@ -2189,6 +2576,35 @@ export const renderer: DiagramRenderer = {
       ...flows,
       ...exhibits,
       ...exposed.edges,
+    );
+    const scope = getPreviewScope();
+    const members = scope.kind === 'view' ? viewMemberIds(db, scope.name) : new Set<string>();
+    const scoped = applyPreviewScope(boxes, edges, packages, scope, members);
+    boxes = scoped.boxes;
+    edges = scoped.edges;
+    packages = showDocs
+      ? scoped.packages
+      : scoped.packages.map((pkg) => ({
+          name: pkg.name,
+          ...(pkg.parent ? { parent: pkg.parent } : {}),
+        }));
+    if (scope.kind === 'standard' && scope.view === 'gv') {
+      for (const box of boxes) {
+        if (box.kind !== 'action' && box.kind !== 'state') {
+          continue;
+        }
+        const nested = boxes.some((child) => child.usage && isDirectChild(box.id, child.id));
+        box.compound = nested;
+        if (!nested) {
+          box.successions = [];
+        }
+      }
+    }
+    const keptIds = new Set(boxes.map((box) => box.id));
+    rootUsages = rootUsages.filter((usage) => keptIds.has(usage.name));
+    const usageEdges: LayoutEdge[] = [];
+    const usageNodes = new Map(
+      rootUsages.map((usage) => [usage.name, usageNode(usage, undefined, boxes, usageEdges)] as const),
     );
     const loose = boxes.filter((box) => !box.packageName && !box.usage);
     const pkgEdgeIds = new Set(
@@ -2263,6 +2679,7 @@ export const renderer: DiagramRenderer = {
         portAnchors.set(port.id, visualPortPoint(placedNode.elk, placedNode.box, port));
       }
     }
+    alignSwimlanes(placed.nodes);
 
     let width = laidOut.width ?? 0;
     let height = laidOut.height ?? 0;
@@ -2337,7 +2754,7 @@ export const renderer: DiagramRenderer = {
         .attr('class', 'sysml-package-name')
         .attr('x', 12)
         .attr('y', 17)
-        .text(pkg.name);
+        .text(markUnrestricted(db, pkg.name));
       pkgGroup
         .append('rect')
         .attr('class', 'sysml-package-body')
@@ -2345,6 +2762,32 @@ export const renderer: DiagramRenderer = {
         .attr('y', pkgTabH)
         .attr('width', pkgWidth)
         .attr('height', Math.max(pkg.height - pkgTabH, 24));
+      const docLines = documentationLines(pkg.doc ?? '');
+      if (docLines.length > 0) {
+        const docTop = pkgTabH + 4;
+        pkgGroup
+          .append('text')
+          .attr('class', 'sysml-compartment-label')
+          .attr('x', pkgWidth / 2)
+          .attr('y', docTop + 13)
+          .attr('text-anchor', 'middle')
+          .text('doc');
+        docLines.forEach((line, index) => {
+          pkgGroup
+            .append('text')
+            .attr('class', 'sysml-item')
+            .attr('x', 10)
+            .attr('y', docTop + 13 + (index + 1) * ROW_HEIGHT)
+            .text(markUnrestricted(db, line));
+        });
+        pkgGroup
+          .append('line')
+          .attr('class', 'sysml-compartment-divider')
+          .attr('x1', 0)
+          .attr('x2', pkgWidth)
+          .attr('y1', docTop + compartmentHeight(docLines))
+          .attr('y2', docTop + compartmentHeight(docLines));
+      }
     }
     const nodeLayer = canvas.append('g').attr('class', 'sysml-nodes');
     const edgeLayer = canvas.append('g').attr('class', 'sysml-edges');
@@ -2572,7 +3015,7 @@ export const renderer: DiagramRenderer = {
         .attr('y', spot.y)
         .attr('text-anchor', spot.anchor)
         .attr('dominant-baseline', spot.baseline)
-        .text(route.label);
+        .text(markUnrestricted(db, route.label));
     }
 
     for (const placedNode of placed.nodes) {
@@ -2666,19 +3109,21 @@ export const renderer: DiagramRenderer = {
       const visualWidth = box.compound ? (node.width ?? box.visualWidth) : box.visualWidth;
       body
         .append('rect')
-        .attr('class', `sysml-block-frame${box.ref ? ' sysml-state-ref' : ''}`)
+        .attr('class', `sysml-block-frame${box.ref ? ' sysml-state-ref' : ''}${box.unresolved ? ' sysml-unresolved' : ''}${box.swimlane ? ' sysml-swimlane' : ''}`)
         .attr('x', visualX)
         .attr('width', visualWidth)
         .attr('height', nodeHeight)
-        .attr('rx', box.usage || box.rounded ? 16 : 0);
+        .attr('rx', box.swimlane ? 0 : box.usage || box.rounded ? 16 : 0);
       const centerX = visualX + visualWidth / 2;
-      const blockTitle =
+      const blockTitle = markUnrestricted(
+        db,
         box.label ??
-        (box.usage
-          ? usageHeading(box)
-          : box.specializes && box.specializes.length > 0
-            ? `${box.name} :> ${box.specializes.join(', ')}`
-            : box.name);
+          (box.usage
+            ? usageHeading(box)
+            : box.specializes && box.specializes.length > 0
+              ? `${box.name} :> ${box.specializes.join(', ')}`
+              : box.name),
+      );
       appendClassifierHeader(
         body,
         centerX,
@@ -2732,7 +3177,7 @@ export const renderer: DiagramRenderer = {
             .attr('class', 'sysml-item')
             .attr('x', visualX + 10)
             .attr('y', cursor + 13 + (index + 1) * ROW_HEIGHT)
-            .text(line);
+            .text(markUnrestricted(db, line));
         });
         cursor += compartmentHeight(lines);
       };

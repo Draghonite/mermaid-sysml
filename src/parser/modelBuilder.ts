@@ -4,6 +4,7 @@ import type {
   SysmlStateMember,
   SysmlStateTransition,
   SysmlExpose,
+  SysmlViewUsage,
   SysmlConstructUsage,
   SysmlAttributeUsage,
   SysmlConnection,
@@ -40,9 +41,16 @@ interface UsageSink {
 }
 
 /** Walk a `rootNamespace` tree and record the diagram subset `SysmlDB` already renders. */
+let unrestrictedDb: SysmlDB | undefined;
+
 export function populateModel(tree: ParserRuleContext, parser: SysMLv2Parser, db: SysmlDB): void {
-  for (const element of childrenNamed(parser, tree, 'packageBodyElement')) {
-    collectPackageElement(parser, element, db, undefined, undefined);
+  unrestrictedDb = db;
+  try {
+    for (const element of childrenNamed(parser, tree, 'packageBodyElement')) {
+      collectPackageElement(parser, element, db, undefined, undefined);
+    }
+  } finally {
+    unrestrictedDb = undefined;
   }
 }
 
@@ -228,7 +236,7 @@ function collectActionDefinition(
   const name = identificationName(parser, declaration);
   const specializes = specializesOf(parser, declaration);
   const body = childNamed(parser, ctx, 'actionBody');
-  const collected = body ? collectActionBody(parser, body) : { parameters: [], actions: [], successions: [], controls: [], docs: [] };
+  const collected = body ? collectActionBody(parser, body) : { parameters: [], actions: [], successions: [], controls: [], docs: [], performs: [] };
   const doc = joinDocs(collected.docs);
   db.addActionDef({
     name,
@@ -236,6 +244,7 @@ function collectActionDefinition(
     actions: collected.actions,
     successions: collected.successions,
     ...(collected.controls.length > 0 ? { controls: collected.controls } : {}),
+    ...(collected.performs.length > 0 ? { performs: collected.performs } : {}),
     ...(specializes ? { specializes } : {}),
     ...(doc ? { doc } : {}),
     ...(packageName ? { packageName } : {}),
@@ -248,12 +257,14 @@ function collectActionBody(parser: SysMLv2Parser, body: ParserRuleContext): {
   successions: { source: string; target: string }[];
   controls: SysmlActionControl[];
   docs: string[];
+  performs: string[];
 } {
   const parameters: { direction?: 'in' | 'out' | 'inout'; name: string; typeName?: string }[] = [];
   const actions: string[] = [];
   const successions: { source: string; target: string }[] = [];
   const controls: SysmlActionControl[] = [];
   const docs: string[] = [];
+  const performs: string[] = [];
   const used = new Set<string>();
   const stop = new Set(['actionBody', 'ifNode', 'whileLoopNode', 'forLoopNode']);
   for (const item of childrenNamed(parser, body, 'actionBodyItem')) {
@@ -281,6 +292,16 @@ function collectActionBody(parser: SysMLv2Parser, body: ParserRuleContext): {
         actions.push(feature.name);
       }
     }
+    const performUsage = descendant(parser, item, 'performActionUsage', stop);
+    if (performUsage) {
+      const perform = performFrom(parser, performUsage);
+      if (perform.name && !actions.includes(perform.name)) {
+        actions.push(perform.name);
+      }
+      if (perform.name && !performs.includes(perform.name)) {
+        performs.push(perform.name);
+      }
+    }
     const actionNode = descendant(parser, item, 'actionNode', new Set(['actionBody']));
     const actionChild = actionNode ? childRules(actionNode)[0] : undefined;
     const controlNode = actionChild && ruleName(parser, actionChild) === 'controlNode' ? childRules(actionChild)[0] : actionChild;
@@ -294,9 +315,9 @@ function collectActionBody(parser: SysMLv2Parser, body: ParserRuleContext): {
     if (!initial) {
       continue;
     }
-    let previous = descendant(parser, initial, 'qualifiedName', stop)?.getText();
+    let previous = bareQualifiedName(descendant(parser, initial, 'qualifiedName', stop)?.getText() ?? '');
     for (const step of childrenNamed(parser, item, 'actionTargetSuccessionMember')) {
-      const next = descendant(parser, step, 'qualifiedName', stop)?.getText();
+      const next = bareQualifiedName(descendant(parser, step, 'qualifiedName', stop)?.getText() ?? '');
       if (previous && next && previous !== next) {
         successions.push({ source: previous, target: next });
       }
@@ -305,7 +326,7 @@ function collectActionBody(parser: SysMLv2Parser, body: ParserRuleContext): {
       }
     }
   }
-  return { parameters, actions, successions, controls, docs };
+  return { parameters, actions, successions, controls, docs, performs };
 }
 
 function freshName(base: string, used: Set<string>): string {
@@ -1146,29 +1167,50 @@ function collectViewUsage(
   const feature = featureOf(parser, ctx);
   const view = feature.name || 'view';
   const body = childNamed(parser, ctx, 'viewBody');
-  if (!body) {
-    return;
+  const renderings: string[] = [];
+  if (body) {
+    for (const item of childrenNamed(parser, body, 'viewBodyItem')) {
+      const rendering = descendant(parser, item, 'viewRenderingUsage');
+      if (rendering) {
+        const reference = descendant(parser, rendering, 'ownedReferenceSubsetting')?.getText();
+        if (reference) {
+          renderings.push(reference);
+        } else {
+          const rendered = featureOf(parser, rendering);
+          if (rendered.name) {
+            renderings.push(rendered.typeName ? `${rendered.name} : ${rendered.typeName}` : rendered.name);
+          }
+        }
+      }
+      const expose = descendant(parser, item, 'expose');
+      if (!expose) {
+        continue;
+      }
+      const imported = descendant(parser, expose, 'membershipImport') ?? descendant(parser, expose, 'namespaceImport');
+      const path = imported?.getText() ?? '';
+      if (!path) {
+        continue;
+      }
+      const kind: SysmlExpose['kind'] = path.endsWith('::**') ? 'recursive' : path.endsWith('::*') ? 'toplevel' : 'member';
+      const target = path.replace(/::\*\*$/, '').replace(/::\*$/, '');
+      db.addExpose({
+        view,
+        target,
+        path,
+        kind,
+        ...(feature.typeName ? { viewType: feature.typeName } : {}),
+        ...(packageName ? { packageName } : {}),
+      });
+    }
   }
-  for (const item of childrenNamed(parser, body, 'viewBodyItem')) {
-    const expose = descendant(parser, item, 'expose');
-    if (!expose) {
-      continue;
-    }
-    const imported = descendant(parser, expose, 'membershipImport') ?? descendant(parser, expose, 'namespaceImport');
-    const path = imported?.getText() ?? '';
-    if (!path) {
-      continue;
-    }
-    const kind: SysmlExpose['kind'] = path.endsWith('::**') ? 'recursive' : path.endsWith('::*') ? 'toplevel' : 'member';
-    const target = path.replace(/::\*\*$/, '').replace(/::\*$/, '');
-    db.addExpose({
-      view,
-      target,
-      path,
-      kind,
-      ...(feature.typeName ? { viewType: feature.typeName } : {}),
+  if (feature.name) {
+    const usage: SysmlViewUsage = {
+      name: feature.name,
+      renderings,
+      ...(feature.typeName ? { typeName: feature.typeName } : {}),
       ...(packageName ? { packageName } : {}),
-    });
+    };
+    db.addViewUsage(usage);
   }
 }
 
@@ -1611,6 +1653,9 @@ function dispatchUsage(
     case 'exhibitStateUsage':
       collectExhibit(parser, ctx, db, packageName, owner);
       return;
+    case 'performActionUsage':
+      collectPerform(parser, ctx, db, packageName, owner);
+      return;
     case 'viewUsage':
       collectViewUsage(parser, ctx, db, packageName);
       return;
@@ -1832,12 +1877,17 @@ function featureOf(parser: SysMLv2Parser, ctx: ParserRuleContext): FeatureInfo {
     typeName = nonempty(childNamed(parser, conjugated, 'qualifiedName')?.getText());
     conjugate = true;
   }
+  if (typeName) {
+    typeName = bareQualifiedName(typeName);
+  }
+  const subsets = nonempty(subsetting?.getText());
+  const redefines = nonempty(redefinition?.getText());
   return {
     name: identificationName(parser, declaration),
     conjugate,
     ...(typeName ? { typeName } : {}),
-    ...(nonempty(subsetting?.getText()) ? { subsets: subsetting?.getText() } : {}),
-    ...(nonempty(redefinition?.getText()) ? { redefines: redefinition?.getText() } : {}),
+    ...(subsets ? { subsets: bareQualifiedName(subsets) } : {}),
+    ...(redefines ? { redefines: bareQualifiedName(redefines) } : {}),
     ...(multiplicityText(bounds?.getText()) ? { multiplicity: multiplicityText(bounds?.getText()) } : {}),
     ...literal,
   };
@@ -1871,7 +1921,58 @@ function shortNameOf(parser: SysMLv2Parser, declaration: ParserRuleContext | und
 }
 
 function stripQuotes(text: string): string {
-  return text.length >= 2 && text.startsWith("'") && text.endsWith("'") ? text.slice(1, -1) : text;
+  if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
+    const name = text.slice(1, -1);
+    unrestrictedDb?.addUnrestricted(name);
+    return name;
+  }
+  return text;
+}
+
+function bareQualifiedName(text: string): string {
+  return text
+    .split('::')
+    .map((part) => stripQuotes(part.trim()))
+    .join('::');
+}
+
+function simpleName(name: string): string {
+  const bare = name.includes('::') ? name.slice(name.lastIndexOf('::') + 2) : name;
+  return bare.includes('.') ? bare.slice(bare.lastIndexOf('.') + 1) : bare;
+}
+
+function performFrom(parser: SysMLv2Parser, ctx: ParserRuleContext): { name: string; performed: string } {
+  const declaration = descendant(parser, ctx, 'performActionUsageDeclaration') ?? ctx;
+  const referenced = descendant(parser, declaration, 'ownedReferenceSubsetting')?.getText() ?? '';
+  const performed = referenced
+    .split('.')
+    .map((part) => stripQuotes(part.includes('::') ? part.slice(part.lastIndexOf('::') + 2) : part))
+    .join('.');
+  const declared = identificationName(parser, descendant(parser, declaration, 'usageDeclaration'));
+  const name = declared || simpleName(performed);
+  return { name, performed: performed || name };
+}
+
+function collectPerform(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+  db: SysmlDB,
+  packageName: string | undefined,
+  owner: string | undefined,
+): void {
+  if (!owner) {
+    return;
+  }
+  const perform = performFrom(parser, ctx);
+  if (!perform.name) {
+    return;
+  }
+  db.addPerform({
+    performer: owner,
+    performed: perform.performed,
+    name: perform.name,
+    ...(packageName ? { packageName } : {}),
+  });
 }
 
 function spacedText(parser: SysMLv2Parser, ctx: ParserRuleContext): string {
@@ -1926,6 +2027,17 @@ function documentationText(parser: SysMLv2Parser, ctx: ParserRuleContext): strin
     return undefined;
   }
   const text = docText(comment.getText());
+  const identification = childNamed(parser, doc, 'identification');
+  const names = identification
+    ? childrenNamed(parser, identification, 'name').map((name) => stripQuotes(name.getText()))
+    : [];
+  const label = names[names.length - 1] ?? '';
+  if (label && text.length > 0) {
+    return `${label}\n${text}`;
+  }
+  if (label) {
+    return label;
+  }
   return text.length > 0 ? text : undefined;
 }
 
