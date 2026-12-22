@@ -4,6 +4,8 @@ This repository renders SysML v2 text as one Mermaid diagram (`sysml` / `sysml-b
 
 Open that PDF when a symbol, compartment, edge, or keyword is in question. Do not reconstruct specification text into source files, tests, or docs. Cite the clause and match the figure.
 
+For a complete construct-by-construct mapping from the specification PDF to the application code, see `dev/reference/constructs-mapping.md`.
+
 ## Which clause to use
 
 Clause 7 (page 47) is the informative language description. It explains how the constructs are used. It is not the graphical notation.
@@ -40,7 +42,7 @@ Clause 8 (page 195) is the normative metamodel. A model conforms when it meets t
 
 Table 34 names eight standard views. The preview offers General View (`gv`, 8.2.3.5), Interconnection View (`iv`, 8.2.3.11), Action Flow View (`afv`, 8.2.3.17), State Transition View (`stv`, 8.2.3.18), Sequence View (`sv`, 8.2.3.9), Geometry View (`gev`, 9.2.20.2.4), Grid View (`grv`, 9.2.20.2.5), and Browser View (`bv`, 9.2.20.2.2). User-defined views may go beyond that set (8.2.3.26).
 
-## Drawing rules already in force
+## Drawing rules in force
 
 - Draw one diagram for a `sysml` / `sysml-beta` fence. The standalone preview can show the standard views from 9.2.20, Table 34: General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), Sequence View (`sv`), Geometry View (`gev`), Grid View (`grv`), and Browser View (`bv`).
 - Definition nodes are square and labeled `«… def»`. Usage nodes are rounded and labeled with the usage keyword, such as `«part»` or `«requirement»` (8.2.3.6, 8.2.3.11, 8.2.3.21).
@@ -66,14 +68,3 @@ Table 34 names eight standard views. The preview offers General View (`gv`, 8.2.
 - Grid View (`grv`) draws a view rendered `asElementTable` as a table of exposed elements and a relationship matrix. A `×` marks `satisfy` (9.2.20.2.5, Table 34).
 - Browser View (`bv`) draws a view rendered `asTreeDiagram` as an indented list of the exposed root and its members. A branch row collapses and expands (9.2.20.2.2, Table 34).
 - An unrestricted name is drawn in the single quotes that mark it. The editor grammar highlights the quoted name. The quotes are not part of the name.
-
-## Remaining concepts
-
-The standard views in 9.2.20, Table 34 are drawn. Clause 7 is not a source for new symbols. User-defined views may go beyond that set (8.2.3.26).
-
-- `first` / `then` as its own statement, including the action flow and the use-case flow. `entry; then <state>` is dropped, and a transition name is dropped.
-- Use-case `decide`, `if` / `else`, `terminate`, and `succession flow`. `#precondition` and `#postcondition` constraints, `perform` on the subject and actor, the use-case short name, and actor subsetting.
-- A metadata feature on an item definition. Metadata-definition bodies (`:> annotatedElement`, `:>> baseType = … meta …`) and their short names. `abstract` and `nonunique`. `library package` is an ordinary package.
-- `in item` / `out item` on a port definition. An item usage's multiplicity and subset, including several spatial items that share one name.
-- A calculation result expression, and an analysis `return`.
-- A rendering body: nested column views, `:> asElementTable`, and `view :>> columnView`. A view usage typed by an undeclared standard view does not inherit that view.
