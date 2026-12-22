@@ -10,7 +10,9 @@ import {
   type SysmlConnectionDef,
   type SysmlInterfaceDef,
   type SysmlPackage,
+  type SysmlImport,
   type SysmlRequirement,
+  type SysmlRequirementConstraint,
   type SysmlPartDef,
   type SysmlPartUsage,
   type SysmlPortDef,
@@ -26,10 +28,12 @@ import {
   type SysmlConstructDef,
   type SysmlConstructUsage,
   type SysmlOccurrenceMember,
+  type SysmlSequence,
   type SysmlStateDef,
   type SysmlStateMember,
   type SysmlStateTransition,
   type SysmlExhibit,
+  type SysmlAssertion,
   type SysmlExpose,
   type SysmlDependency,
   type SysmlComment,
@@ -100,14 +104,33 @@ interface BoxModel {
   order?: number;
   typeName?: string;
   subsets?: string;
+  /** Short name inside `<'…'>`, part of the identification (8.2.3.2). */
+  shortName?: string;
+  /** `«alias»` names drawn under the element name (8.2.3.6). */
+  aliases?: string[];
   multiplicity?: string;
   /** Succession or transition steps between nested usages, as node ids. */
   successions?: { source: string; target: string; label?: string }[];
+  /** Lifelines and messages in the sequence compartment (8.2.3.9). */
+  sequence?: SequenceGraphic;
+}
+
+interface SequenceGraphic {
+  width: number;
+  height: number;
+  lifelines: {
+    label: string;
+    x: number;
+    headWidth: number;
+    events: { name: string; y: number; anchor: 'start' | 'end' }[];
+  }[];
+  messages: { label: string; x1: number; x2: number; y: number }[];
+  successions: { label: string; x: number; y1: number; y2: number }[];
 }
 
 interface LayoutEdge {
   id: string;
-  kind: SysmlRelationship['kind'] | 'end' | 'succession' | 'transition' | 'dependency' | 'annotation' | 'portion' | 'event' | 'allocate' | 'flow' | 'message' | 'succession-flow' | 'exhibit' | 'expose';
+  kind: SysmlRelationship['kind'] | 'end' | 'succession' | 'transition' | 'dependency' | 'annotation' | 'portion' | 'event' | 'allocate' | 'flow' | 'message' | 'succession-flow' | 'exhibit' | 'expose' | 'bind' | 'assert' | 'import' | 'subset' | 'redefine';
   label?: string;
   /** Client links of an n-ary dependency have no arrowhead (8.2.3.3). */
   head?: boolean;
@@ -125,10 +148,14 @@ function featureText(name: string, typeName: string | undefined, multiplicity: s
   return subsets ? `${typed} :> ${subsets}${mult}` : `${typed}${mult}`;
 }
 
-function usageHeading(box: Pick<BoxModel, 'name' | 'typeName' | 'subsets' | 'multiplicity'>): string {
+function withShortName(name: string, shortName: string | undefined): string {
+  return shortName ? `<'${shortName}'> ${name}` : name;
+}
+
+function usageHeading(box: Pick<BoxModel, 'name' | 'typeName' | 'subsets' | 'multiplicity' | 'shortName'>): string {
   const subsets = box.subsets ? ` :> ${box.subsets}` : '';
   const multiplicity = box.multiplicity ? ` [${box.multiplicity}]` : '';
-  return `${box.name}${box.typeName ? ` : ${box.typeName}` : ''}${subsets}${multiplicity}`;
+  return `${withShortName(box.name, box.shortName)}${box.typeName ? ` : ${box.typeName}` : ''}${subsets}${multiplicity}`;
 }
 
 function flowLine(flow: SysmlFlowFeature): string {
@@ -145,6 +172,11 @@ function boundaryDirection(db: SysmlDB, port: SysmlPortUsage): SysmlFlowFeature[
     return undefined;
   }
   return definition.flows.every((flow) => flow.direction === first) ? first : 'inout';
+}
+
+function interfaceEndLine(end: { name: string; typeName: string; conjugate?: boolean }): string {
+  const typeName = `${end.conjugate ? '~' : ''}${end.typeName}`;
+  return `${end.name} : ${typeName}`;
 }
 
 function portLabel(port: SysmlPortUsage): string {
@@ -241,11 +273,20 @@ function documentationByName(db: SysmlDB): Map<string, string> {
   for (const definition of db.getActionDefs()) {
     add(definition.name, definition.doc);
   }
+  for (const usage of db.getActionUsages()) {
+    add(usage.name, usage.doc);
+  }
   for (const definition of db.getStateDefs()) {
     add(definition.name, definition.doc);
   }
+  for (const usage of db.getStateUsages()) {
+    add(usage.name, usage.doc);
+  }
   for (const definition of db.getConstructDefs()) {
     add(definition.name, definition.doc);
+  }
+  for (const usage of db.getConstructUsages()) {
+    add(usage.name, usage.doc);
   }
   return docs;
 }
@@ -336,6 +377,13 @@ function buildBoxes(
   const boxes: BoxModel[] = [];
   for (const definition of partDefs) {
     const owned = <T extends { owner?: string }>(items: T[]): T[] => items.filter((item) => item.owner === definition.name);
+    const identified = withShortName(definition.name, definition.shortName);
+    const label =
+      definition.shortName || (definition.specializes && definition.specializes.length > 0)
+        ? definition.specializes && definition.specializes.length > 0
+          ? `${identified} :> ${definition.specializes.join(', ')}`
+          : identified
+        : undefined;
     boxes.push(
       boxFrom(
         'part',
@@ -351,8 +399,14 @@ function buildBoxes(
             caption: 'attributes',
             lines: owned(attributeUsages).map((attribute) => attributeLine(attribute)),
           },
+          ...(definition.variants && definition.variants.length > 0
+            ? [{ caption: 'variants', lines: definition.variants }]
+            : []),
         ],
         owned(portUsages),
+        label,
+        false,
+        definition.keyword ? `${definition.keyword} part` : undefined,
       ),
     );
   }
@@ -376,7 +430,7 @@ function buildBoxes(
         definition.specializes,
         definition.packageName,
         [
-          { caption: 'ends', lines: definition.ends.map((end) => `${end.name} : ${end.typeName}`) },
+          { caption: 'ends', lines: definition.ends.map(interfaceEndLine) },
           {
             caption: 'flows',
             lines: definition.flows.map((flow) => `${flow.source} → ${flow.target}`),
@@ -461,14 +515,19 @@ function attributeLine(attribute: SysmlAttributeUsage): string {
 }
 
 function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
+  const keyword = usage.keyword ? `${usage.keyword} part` : undefined;
   const title = usageHeading({
     name: usage.name,
     typeName: usage.typeName,
     subsets: usage.subsets,
     multiplicity: usage.multiplicity,
+    shortName: usage.shortName,
   });
   const attributeLines = (usage.attributes ?? []).map(attributeLine);
-  const compartments = attributeLines.length > 0 ? [{ caption: 'attributes', lines: attributeLines }] : [];
+  const compartments = [
+    ...(attributeLines.length > 0 ? [{ caption: 'attributes', lines: attributeLines }] : []),
+    ...(usage.variants && usage.variants.length > 0 ? [{ caption: 'variants', lines: usage.variants }] : []),
+  ];
   const ports = usage.ports ?? [];
   let westPad = 0;
   let eastPad = 0;
@@ -480,7 +539,7 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
       westPad = Math.max(westPad, span);
     }
   });
-  const lines = [guillemet('part'), title, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
+  const lines = [guillemet(keywordOf('part', true, keyword)), title, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
   const visualWidth = Math.max(168, ...lines.map(textWidth));
   const body = compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0);
   const compound = (usage.children?.length ?? 0) > 0;
@@ -491,6 +550,8 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
     name: usage.name,
     typeName: usage.typeName,
     ...(usage.subsets ? { subsets: usage.subsets } : {}),
+    ...(usage.shortName ? { shortName: usage.shortName } : {}),
+    ...(keyword ? { keyword } : {}),
     ...(usage.multiplicity ? { multiplicity: usage.multiplicity } : {}),
     ...(usage.packageName ? { packageName: usage.packageName } : {}),
     usage: true,
@@ -505,6 +566,15 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
     ports,
     flowDirections: {},
   };
+}
+
+function bindingEnd(usage: SysmlPartUsage, path: string, id: string): string | undefined {
+  const direct = nestedEndpointId(usage, path, id);
+  if (direct) {
+    return direct;
+  }
+  const head = path.split('.')[0] ?? '';
+  return head && head !== path ? nestedEndpointId(usage, head, id) : undefined;
 }
 
 function nestedEndpointId(usage: SysmlPartUsage, path: string, id: string): string | undefined {
@@ -543,8 +613,9 @@ function nestedPortId(usage: SysmlPartUsage, path: string, id: string): string |
 
 function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: BoxModel[], edges: LayoutEdge[]): ElkNode {
   const id = parentId ? `${parentId}/${usage.name}` : usage.name;
-  const box = usageBox(usage, id);
-  if (!boxes.some((candidate) => candidate.id === id)) {
+  const existing = boxes.find((candidate) => candidate.id === id);
+  const box = existing ?? usageBox(usage, id);
+  if (!existing) {
     boxes.push(box);
   }
   const children = (usage.children ?? []).map((child) => usageNode(child, id, boxes, edges));
@@ -569,6 +640,40 @@ function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: B
       sources: [source],
       targets: [target],
       ...(label ? { label } : {}),
+    };
+    owned.push(edge);
+    edges.push(edge);
+  });
+  (usage.flows ?? []).forEach((flow, index) => {
+    const source = nestedPortId(usage, flow.source, id);
+    const target = nestedPortId(usage, flow.target, id);
+    if (!source || !target) {
+      return;
+    }
+    const edge: LayoutEdge = {
+      id: `${id}.flow.${index}`,
+      kind: flow.kind === 'succession' ? 'succession-flow' : flow.kind,
+      label: flowLabel(flow),
+      onBox: true,
+      sources: [source],
+      targets: [target],
+    };
+    owned.push(edge);
+    edges.push(edge);
+  });
+  (usage.bindings ?? []).forEach((binding, index) => {
+    const source = bindingEnd(usage, binding.source, id);
+    const target = bindingEnd(usage, binding.target, id);
+    if (!source || !target) {
+      return;
+    }
+    const edge: LayoutEdge = {
+      id: `${id}.bind.${index}`,
+      kind: 'bind',
+      label: '=',
+      onBox: true,
+      sources: [source],
+      targets: [target],
     };
     owned.push(edge);
     edges.push(edge);
@@ -914,6 +1019,10 @@ function referencedNames(db: SysmlDB): { name: string; packageName?: string }[] 
     add(exhibit.source, exhibit.packageName);
     add(exhibit.target, exhibit.packageName);
   }
+  for (const assertion of db.getAssertions()) {
+    add(assertion.source, assertion.packageName);
+    add(assertion.target, assertion.packageName);
+  }
   for (const expose of db.getExposes()) {
     add(expose.target, expose.packageName);
     add(expose.view, expose.packageName);
@@ -1143,12 +1252,64 @@ function flowLabel(edge: SysmlFlowEdge): string {
 }
 
 /** Filled arrows for `flow`, `message`, and dashed `succession flow` (8.2.3.16). */
+function nestedPortEndpoint(ref: string, boxes: BoxModel[]): string | undefined {
+  const segments = ref.split('.');
+  if (segments.length < 2) {
+    return undefined;
+  }
+  const portName = segments[segments.length - 1] ?? '';
+  const suffix = segments.slice(0, -1).join('/');
+  const matches = boxes.filter(
+    (box) => (box.id === suffix || box.id.endsWith(`/${suffix}`)) && box.ports.some((port) => port.name === portName),
+  );
+  const box = matches.sort((left, right) => left.id.length - right.id.length)[0];
+  return box ? portElementId(box.id, portName) : undefined;
+}
+
+function flowEndpoint(ref: string, ports: SysmlPortUsage[], known: Set<string>, boxes: BoxModel[]): string | undefined {
+  const port = resolvePort(ref, ports);
+  if (port) {
+    return port;
+  }
+  const nested = nestedPortEndpoint(ref, boxes);
+  if (nested) {
+    return nested;
+  }
+  const direct = resolveMemberId(ref, '', known);
+  if (direct) {
+    return direct;
+  }
+  const head = ref.includes('.') ? ref.slice(0, ref.indexOf('.')) : '';
+  return head ? resolveMemberId(head, '', known) : undefined;
+}
+
+/** `bind a = b` is a solid edge labeled `=` (8.2.3.13). */
+function bindGraphics(bindings: { source: string; target: string }[], boxes: BoxModel[]): LayoutEdge[] {
+  const known = new Set(boxes.map((box) => box.id));
+  const edges: LayoutEdge[] = [];
+  bindings.forEach((binding, index) => {
+    const source = resolveMemberId(binding.source, '', known) ?? nestedPortEndpoint(binding.source, boxes);
+    const target = resolveMemberId(binding.target, '', known) ?? nestedPortEndpoint(binding.target, boxes);
+    if (!source || !target) {
+      return;
+    }
+    edges.push({
+      id: `bind-${index}`,
+      kind: 'bind',
+      label: '=',
+      sources: [source],
+      targets: [target],
+    });
+  });
+  return edges;
+}
+
 function flowGraphics(flows: SysmlFlowEdge[], boxes: BoxModel[], ports: SysmlPortUsage[]): LayoutEdge[] {
   const known = new Set(boxes.map((box) => box.id));
   const edges: LayoutEdge[] = [];
   flows.forEach((flow, index) => {
-    const source = resolvePort(flow.source, ports) ?? resolveMemberId(flow.source, '', known);
-    const target = resolvePort(flow.target, ports) ?? resolveMemberId(flow.target, '', known);
+    const source = flowEndpoint(flow.source, ports, known, boxes);
+    const target = flowEndpoint(flow.target, ports, known, boxes);
     if (!source || !target) {
       return;
     }
@@ -1293,6 +1454,67 @@ function stateCompartments(member: { entry?: string; do?: string; exit?: string 
   ];
 }
 
+/** `«alias»` sits under the name (8.2.3.6). */
+function attachAliases(boxes: BoxModel[], aliases: { name: string; target: string }[]): void {
+  const byTarget = new Map<string, string[]>();
+  for (const alias of aliases) {
+    const target = endpointId(alias.target);
+    if (!target) {
+      continue;
+    }
+    byTarget.set(target, [...(byTarget.get(target) ?? []), alias.name]);
+  }
+  for (const box of boxes) {
+    const names = byTarget.get(box.name);
+    if (!names || names.length === 0) {
+      continue;
+    }
+    box.aliases = names;
+    box.headerHeight += ROW_HEIGHT;
+    box.height += ROW_HEIGHT;
+    const line = `${guillemet('alias')} ${names.join(', ')}`;
+    const width = textWidth(line);
+    if (width > box.visualWidth) {
+      box.width += width - box.visualWidth;
+      box.visualWidth = width;
+    }
+  }
+}
+
+/** Subsetting is an open arrow. Redefinition is that arrow with a bar (8.2.3.6). */
+function featureEdges(usages: SysmlPartUsage[], boxes: BoxModel[]): LayoutEdge[] {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const edges: LayoutEdge[] = [];
+  const walk = (usage: SysmlPartUsage, id: string, parentId: string | undefined) => {
+    const resolve = (raw: string | undefined): string | undefined => {
+      if (!raw) {
+        return undefined;
+      }
+      const name = endpointId(raw);
+      const sibling = parentId ? `${parentId}/${name}` : name;
+      if (nodes.has(sibling)) {
+        return sibling;
+      }
+      return nodes.has(name) ? name : undefined;
+    };
+    const subset = resolve(usage.subsets);
+    if (subset && nodes.has(id)) {
+      edges.push({ id: `subset-${id}`, kind: 'subset', sources: [id], targets: [subset] });
+    }
+    const redefined = resolve(usage.redefines);
+    if (redefined && nodes.has(id)) {
+      edges.push({ id: `redefine-${id}`, kind: 'redefine', sources: [id], targets: [redefined] });
+    }
+    for (const child of usage.children ?? []) {
+      walk(child, `${id}/${child.name}`, id);
+    }
+  };
+  for (const usage of usages) {
+    walk(usage, usage.name, usage.owner);
+  }
+  return edges;
+}
+
 function markParallel(box: BoxModel): void {
   if (!box.parallel) {
     return;
@@ -1303,7 +1525,7 @@ function markParallel(box: BoxModel): void {
 
 function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageName: string | undefined): BoxModel[] {
   const boxes: BoxModel[] = [];
-  for (const member of members) {
+  members.forEach((member, index) => {
     const id = `${ownerId}/${member.name}`;
     const box = boxFrom(
       'state',
@@ -1318,6 +1540,7 @@ function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageN
     );
     box.id = id;
     box.usage = true;
+    box.order = index;
     if (member.parallel) {
       box.parallel = true;
       markParallel(box);
@@ -1339,7 +1562,7 @@ function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageN
       })
       .filter((transition) => childIds.has(transition.source) && childIds.has(transition.target));
     boxes.push(box, ...children);
-  }
+  });
   return boxes;
 }
 
@@ -1348,25 +1571,283 @@ function isDirectChild(parentId: string, childId: string): boolean {
   return childId.startsWith(prefix) && !childId.slice(prefix.length).includes('/');
 }
 
-function buildConstructUsageBoxes(usages: SysmlConstructUsage[]): BoxModel[] {
-  return usages.map((usage) =>
-    boxFrom(
+function caseUsageCompartments(usage: SysmlConstructUsage): BoxCompartment[] {
+  return [
+    ...(usage.subject
+      ? [{ caption: 'subject', lines: [featureText(usage.subject.name, usage.subject.typeName, undefined)] }]
+      : []),
+    ...(usage.objectives && usage.objectives.length > 0 ? [{ caption: 'objective', lines: usage.objectives }] : []),
+    ...(usage.actors && usage.actors.length > 0 ? [{ caption: 'actors', lines: usage.actors }] : []),
+    ...(usage.verifies && usage.verifies.length > 0 ? [{ caption: 'verifies', lines: usage.verifies }] : []),
+    ...(usage.includes && usage.includes.length > 0 ? [{ caption: 'include use cases', lines: usage.includes }] : []),
+    ...(usage.calcs && usage.calcs.length > 0 ? [{ caption: 'calcs', lines: usage.calcs }] : []),
+    ...(usage.stakeholders && usage.stakeholders.length > 0 ? [{ caption: 'stakeholders', lines: usage.stakeholders }] : []),
+    ...(usage.frames && usage.frames.length > 0 ? [{ caption: 'frames', lines: usage.frames }] : []),
+    ...constraintCompartments(usage.constraints),
+  ];
+}
+
+function constraintCompartments(constraints: SysmlRequirementConstraint[] | undefined): BoxCompartment[] {
+  const groups = new Map<string, string[]>();
+  for (const constraint of constraints ?? []) {
+    const caption = constraint.kind === 'assume' ? 'assume constraints' : 'require constraints';
+    groups.set(caption, [...(groups.get(caption) ?? []), constraint.text]);
+  }
+  return [...groups].map(([caption, lines]) => ({ caption, lines }));
+}
+
+function sequenceShown(): boolean {
+  const scope = getPreviewScope();
+  return scope.kind === 'all' || (scope.kind === 'standard' && scope.view === 'sv');
+}
+
+/** Heads across the top, dashed lifelines, and messages on a shared time row (8.2.3.9). */
+function layoutSequence(sequence: SysmlSequence): SequenceGraphic {
+  const headHeight = 54;
+  const rank = new Map<string, number>();
+  const key = (lifeline: string, event: string) => `${lifeline}.${event}`;
+  for (const lifeline of sequence.lifelines) {
+    lifeline.events.forEach((event, index) => rank.set(key(lifeline.name, event), index));
+  }
+  const locate = (ref: string): { lifeline: string; event: string } | undefined => {
+    const dot = ref.indexOf('.');
+    if (dot > 0) {
+      return { lifeline: ref.slice(0, dot), event: ref.slice(dot + 1) };
+    }
+    const owners = sequence.lifelines.filter((lifeline) => lifeline.events.includes(ref));
+    const owner = owners.length === 1 ? owners[0] : undefined;
+    return owner ? { lifeline: owner.name, event: ref } : undefined;
+  };
+  const bump = (lifelineName: string, event: string, to: number): void => {
+    const lifeline = sequence.lifelines.find((candidate) => candidate.name === lifelineName);
+    if (!lifeline) {
+      return;
+    }
+    const index = lifeline.events.indexOf(event);
+    if (index < 0) {
+      return;
+    }
+    const current = rank.get(key(lifelineName, event)) ?? 0;
+    const delta = to - current;
+    if (delta <= 0) {
+      return;
+    }
+    for (let cursor = index; cursor < lifeline.events.length; cursor += 1) {
+      const eventName = lifeline.events[cursor] ?? '';
+      rank.set(key(lifelineName, eventName), (rank.get(key(lifelineName, eventName)) ?? 0) + delta);
+    }
+  };
+  for (const message of sequence.messages) {
+    const source = locate(message.source);
+    const target = locate(message.target);
+    if (!source || !target) {
+      continue;
+    }
+    const shared = Math.max(rank.get(key(source.lifeline, source.event)) ?? 0, rank.get(key(target.lifeline, target.event)) ?? 0);
+    bump(source.lifeline, source.event, shared);
+    bump(target.lifeline, target.event, shared);
+  }
+  for (const succession of sequence.successions) {
+    const source = locate(succession.source);
+    const target = locate(succession.target);
+    if (!source || !target) {
+      continue;
+    }
+    bump(target.lifeline, target.event, (rank.get(key(source.lifeline, source.event)) ?? 0) + 1);
+  }
+  const heads = sequence.lifelines.map((lifeline) => {
+    const label = lifeline.typeName ? `${lifeline.name} : ${lifeline.typeName}` : lifeline.name;
+    const headWidth = Math.max(148, textWidth(guillemet('part')), textWidth(label), ...lifeline.events.map((event) => textWidth(event)));
+    return { lifeline, label, headWidth };
+  });
+  let cursor = 16;
+  const placed = heads.map((head) => {
+    const x = cursor + head.headWidth / 2;
+    cursor += head.headWidth + 72;
+    return { ...head, x };
+  });
+  const width = Math.max(cursor - 72 + 16, 160);
+  const maxRank = Math.max(0, ...[...rank.values()]);
+  const yOf = (value: number) => headHeight + 28 + value * 52;
+  const lifelines = placed.map((head, index) => ({
+    label: head.label,
+    x: head.x,
+    headWidth: head.headWidth,
+    events: head.lifeline.events.map((event) => ({
+      name: event,
+      y: yOf(rank.get(key(head.lifeline.name, event)) ?? 0),
+      anchor: (index === 0 ? 'end' : 'start') as 'start' | 'end',
+    })),
+  }));
+  const center = new Map(lifelines.map((lifeline, index) => [sequence.lifelines[index]?.name ?? '', lifeline.x]));
+  const messages = sequence.messages.flatMap((message) => {
+    const source = locate(message.source);
+    const target = locate(message.target);
+    if (!source || !target) {
+      return [];
+    }
+    const x1 = center.get(source.lifeline);
+    const x2 = center.get(target.lifeline);
+    if (x1 === undefined || x2 === undefined || x1 === x2) {
+      return [];
+    }
+    const direction = x2 > x1 ? 1 : -1;
+    const label = [message.name, message.payload].filter((part) => part && part.length > 0).join(' : ');
+    return [{ label, x1: x1 + direction * 8, x2: x2 - direction * 10, y: yOf(rank.get(key(source.lifeline, source.event)) ?? 0) }];
+  });
+  const successions = sequence.successions.flatMap((succession) => {
+    const source = locate(succession.source);
+    const target = locate(succession.target);
+    if (!source || !target || source.lifeline !== target.lifeline) {
+      return [];
+    }
+    const x = center.get(source.lifeline);
+    if (x === undefined) {
+      return [];
+    }
+    return [{
+      label: succession.name ? succession.name : guillemet('succession'),
+      x: x + 16,
+      y1: yOf(rank.get(key(source.lifeline, source.event)) ?? 0),
+      y2: yOf(rank.get(key(target.lifeline, target.event)) ?? 0),
+    }];
+  });
+  return {
+    width,
+    height: yOf(maxRank) + 28,
+    lifelines,
+    messages,
+    successions,
+  };
+}
+
+function drawSequence(body: Selection<SVGGElement, unknown, null, undefined>, graphic: SequenceGraphic, originX: number, originY: number, markerId: string): void {
+  const layer = body.append('g').attr('class', 'sysml-sequence').attr('transform', `translate(${originX},${originY})`);
+  for (const lifeline of graphic.lifelines) {
+    const headX = lifeline.x - lifeline.headWidth / 2;
+    layer
+      .append('rect')
+      .attr('class', 'sysml-block-frame')
+      .attr('x', headX)
+      .attr('y', 0)
+      .attr('width', lifeline.headWidth)
+      .attr('height', 54)
+      .attr('rx', 16);
+    layer
+      .append('text')
+      .attr('class', 'sysml-block-stereotype')
+      .attr('x', lifeline.x)
+      .attr('y', 18)
+      .attr('text-anchor', 'middle')
+      .text(guillemet('part'));
+    layer
+      .append('text')
+      .attr('class', 'sysml-usage-name')
+      .attr('x', lifeline.x)
+      .attr('y', 38)
+      .attr('text-anchor', 'middle')
+      .text(lifeline.label);
+    layer
+      .append('line')
+      .attr('class', 'sysml-lifeline')
+      .attr('x1', lifeline.x)
+      .attr('x2', lifeline.x)
+      .attr('y1', 54)
+      .attr('y2', graphic.height - 8);
+    for (const event of lifeline.events) {
+      layer.append('circle').attr('class', 'sysml-sequence-event').attr('cx', lifeline.x).attr('cy', event.y).attr('r', 4);
+      layer
+        .append('text')
+        .attr('class', 'sysml-item')
+        .attr('x', event.anchor === 'end' ? lifeline.x - 10 : lifeline.x + 10)
+        .attr('y', event.y + 4)
+        .attr('text-anchor', event.anchor)
+        .text(event.name);
+    }
+  }
+  for (const message of graphic.messages) {
+    layer
+      .append('path')
+      .attr('class', 'sysml-edge sysml-edge-message')
+      .attr('d', `M${message.x1},${message.y} L${message.x2},${message.y}`)
+      .attr('marker-end', `url(#${markerId}-filled)`);
+    if (message.label) {
+      layer
+        .append('text')
+        .attr('class', 'sysml-edge-label')
+        .attr('x', (message.x1 + message.x2) / 2)
+        .attr('y', message.y - 8)
+        .attr('text-anchor', 'middle')
+        .text(message.label);
+    }
+  }
+  for (const succession of graphic.successions) {
+    layer
+      .append('path')
+      .attr('class', 'sysml-edge sysml-edge-succession')
+      .attr('d', `M${succession.x},${succession.y1} L${succession.x},${succession.y2}`)
+      .attr('marker-end', `url(#${markerId})`);
+    layer
+      .append('text')
+      .attr('class', 'sysml-edge-label')
+      .attr('x', succession.x + 8)
+      .attr('y', (succession.y1 + succession.y2) / 2)
+      .text(succession.label);
+  }
+}
+
+function buildConstructUsageBoxes(usages: SysmlConstructUsage[], sequences: SysmlSequence[] = []): BoxModel[] {
+  const byName = new Map(sequences.map((sequence) => [sequence.name, sequence]));
+  return usages.flatMap((usage) => {
+    const parent = boxFrom(
       usage.kind,
       usage.name,
       undefined,
       usage.packageName,
-      [],
+      caseUsageCompartments(usage),
       [],
       usage.typeName ? `${usage.name} : ${usage.typeName}` : undefined,
       true,
-    ),
-  );
+      usage.keyword,
+    );
+    const steps = (usage.actions ?? []).map((name, index) => {
+      const step = boxFrom('action', name, undefined, usage.packageName, [], [], undefined, true);
+      step.id = `${usage.name}/${name}`;
+      step.usage = true;
+      step.order = index;
+      return step;
+    });
+    const known = new Set(steps.map((step) => step.id));
+    parent.compound = steps.length > 0;
+    parent.successions = (usage.successions ?? [])
+      .map((step) => ({ source: `${usage.name}/${step.source}`, target: `${usage.name}/${step.target}` }))
+      .filter((step) => known.has(step.source) && known.has(step.target));
+    const sequence = byName.get(usage.name);
+    if (sequence && steps.length === 0) {
+      const graphic = layoutSequence(sequence);
+      parent.sequence = graphic;
+      parent.visualWidth = Math.max(parent.visualWidth, graphic.width + 24);
+      parent.width = parent.visualWidth + parent.westPad + parent.eastPad;
+      parent.height = parent.headerHeight + 22 + graphic.height + 12;
+    }
+    return [parent, ...steps];
+  });
 }
 
 function buildStateBoxes(definitions: SysmlStateDef[]): BoxModel[] {
   const boxes: BoxModel[] = [];
   for (const definition of definitions) {
-    const parent = boxFrom('state', definition.name, definition.specializes, definition.packageName, stateCompartments(definition), []);
+    const parent = boxFrom(
+      'state',
+      definition.name,
+      definition.specializes,
+      definition.packageName,
+      stateCompartments(definition),
+      [],
+      definition.typeName ? `${definition.name} : ${definition.typeName}` : undefined,
+      Boolean(definition.usage),
+      definition.exhibit ? 'exhibit-state' : undefined,
+    );
     if (definition.parallel) {
       parent.parallel = true;
       markParallel(parent);
@@ -1387,6 +1868,82 @@ function buildStateBoxes(definitions: SysmlStateDef[]): BoxModel[] {
     boxes.push(parent, ...states);
   }
   return boxes;
+}
+
+/** `import` is a dashed arrow between namespace nodes (8.2.3.5). */
+function importGraphics(
+  imports: SysmlImport[],
+  packages: SysmlPackage[],
+): { edges: LayoutEdge[]; packages: SysmlPackage[] } {
+  const known = new Set(packages.map((pkg) => pkg.name));
+  const extra: SysmlPackage[] = [];
+  const edges: LayoutEdge[] = [];
+  imports.forEach((statement, index) => {
+    if (!statement.packageName || !statement.path) {
+      return;
+    }
+    const target = importedNamespace(statement.path, known);
+    if (!target || target === statement.packageName) {
+      return;
+    }
+    if (!known.has(target)) {
+      known.add(target);
+      extra.push({ name: target, imported: true });
+    }
+    edges.push({
+      id: `import-${index}`,
+      kind: 'import',
+      label: importLabel(statement),
+      sources: [`pkg:${statement.packageName}`],
+      targets: [`pkg:${target}`],
+    });
+  });
+  return { edges, packages: extra };
+}
+
+function importLabel(statement: SysmlImport): string {
+  const visibility = statement.visibility ? `${statement.visibility} ` : '';
+  const stars = statement.path.endsWith('::**') ? '**' : statement.path.endsWith('::*') ? '*' : '';
+  return `${guillemet(`${visibility}import`)}${stars}`;
+}
+
+/** Namespace named by an import path. A starred import names the package before `::*` or `::**`. */
+function importedNamespace(path: string, packages: Set<string>): string {
+  let body = path;
+  if (body.endsWith('::**')) {
+    body = body.slice(0, -4);
+  } else if (body.endsWith('::*')) {
+    body = body.slice(0, -3);
+  }
+  if (!body.includes('::')) {
+    return body;
+  }
+  const tail = body.slice(body.lastIndexOf('::') + 2);
+  const owner = body.slice(0, body.lastIndexOf('::'));
+  const ownerName = owner.includes('::') ? owner.slice(owner.lastIndexOf('::') + 2) : owner;
+  if (packages.has(tail)) {
+    return tail;
+  }
+  return ownerName || tail;
+}
+
+/** `assert constraint` is a dashed `«assert»` arrow (8.2.3.20). */
+function assertGraphics(assertions: SysmlAssertion[], boxes: BoxModel[]): LayoutEdge[] {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const edges: LayoutEdge[] = [];
+  assertions.forEach((assertion, index) => {
+    const target = endpointId(assertion.target);
+    if (nodes.has(assertion.source) && nodes.has(target)) {
+      edges.push({
+        id: `assert-${index}`,
+        kind: 'assert',
+        label: guillemet('assert'),
+        sources: [assertion.source],
+        targets: [target],
+      });
+    }
+  });
+  return edges;
 }
 
 function exhibitGraphics(exhibits: SysmlExhibit[], boxes: BoxModel[]): LayoutEdge[] {
@@ -1529,6 +2086,8 @@ function buildActionBoxes(definitions: SysmlActionDef[], performs: SysmlPerform[
       definition.packageName,
       compartments,
       [],
+      definition.typeName ? `${definition.name} : ${definition.typeName}` : undefined,
+      Boolean(definition.usage),
     );
     const lanes = new Map<string, string[]>();
     for (const perform of performs) {
@@ -1668,6 +2227,59 @@ function laneChildren(lane: PlacedNode, nodes: PlacedNode[]): PlacedNode[] {
   return nodes.filter((node) => node.box.id.startsWith(prefix) && !node.box.id.slice(prefix.length).includes('/'));
 }
 
+/** Nested states stay in declaration order, top to bottom (8.2.3.18). */
+function orderStateChildren(nodes: PlacedNode[]): Set<string> {
+  const packages = new Set<string>();
+  for (const parent of nodes) {
+    if (parent.box.kind !== 'state' || !parent.box.compound) {
+      continue;
+    }
+    const children = nodes
+      .filter((node) => node.box.kind === 'state' && isDirectChild(parent.box.id, node.box.id))
+      .sort((left, right) => (left.box.order ?? 0) - (right.box.order ?? 0));
+    if (children.length < 2) {
+      continue;
+    }
+    const alreadyOrdered = children.every((child, index) => index === 0 || child.y >= (children[index - 1]?.y ?? child.y));
+    if (alreadyOrdered) {
+      continue;
+    }
+    let cursor = Math.min(...children.map((child) => child.y));
+    for (const child of children) {
+      const dy = cursor - child.y;
+      if (dy !== 0) {
+        for (const node of nodes) {
+          if (node === child || node.box.id.startsWith(`${child.box.id}/`)) {
+            shiftPlaced(node, 0, dy);
+          }
+        }
+      }
+      cursor += (child.elk.height ?? child.box.height) + 36;
+    }
+    const bottom = Math.max(...children.map((child) => child.y + (child.elk.height ?? child.box.height)));
+    parent.elk.height = Math.max(parent.box.headerHeight + 18, bottom + 18 - parent.y);
+    if (parent.box.packageName) {
+      packages.add(parent.box.packageName);
+    }
+  }
+  return packages;
+}
+
+/** After nested states are restacked, the package follows the shorter machine. */
+function fitRestackedPackages(names: Set<string>, packages: PlacedPackage[], nodes: PlacedNode[]): void {
+  for (const pkg of packages) {
+    if (!names.has(pkg.name)) {
+      continue;
+    }
+    const members = nodes.filter((node) => node.box.packageName === pkg.name && !node.box.usage);
+    if (members.length === 0) {
+      continue;
+    }
+    const bottom = Math.max(...members.map((node) => node.y + (node.elk.height ?? node.box.height)));
+    pkg.height = Math.min(pkg.height, Math.max(40, bottom + 22 - pkg.y));
+  }
+}
+
 /** Swimlanes share vertical edges and the top and bottom edges of the action flow (8.2.3.17). */
 function alignSwimlanes(nodes: PlacedNode[]): void {
   const lanes = nodes.filter((node) => node.box.swimlane);
@@ -1788,6 +2400,7 @@ function packageNode(
 interface PlacedPackage {
   name: string;
   doc?: string;
+  imported?: boolean;
   x: number;
   y: number;
   width: number;
@@ -1822,6 +2435,7 @@ function collectLayout(
     placed.packages.push({
       name: pkg?.name ?? node.id.slice(4),
       ...(pkg?.doc ? { doc: pkg.doc } : {}),
+      ...(pkg?.imported ? { imported: true } : {}),
       x,
       y,
       width: node.width ?? 0,
@@ -2456,6 +3070,7 @@ function appendClassifierHeader(
   stereotype: string | undefined,
   title: string,
   usage: boolean,
+  alias?: string,
 ): void {
   const nameY = stereotype ? HEADER_PAD + STEREOTYPE_SIZE + 4 + NAME_SIZE : HEADER_PAD + NAME_SIZE;
   if (stereotype) {
@@ -2474,6 +3089,15 @@ function appendClassifierHeader(
     .attr('y', nameY)
     .attr('text-anchor', 'middle')
     .text(title);
+  if (alias) {
+    body
+      .append('text')
+      .attr('class', 'sysml-block-stereotype')
+      .attr('x', centerX)
+      .attr('y', nameY + ROW_HEIGHT)
+      .attr('text-anchor', 'middle')
+      .text(alias);
+  }
 }
 
 /** Lay the model out with ELK and draw one SysML v2 diagram. */
@@ -2509,10 +3133,10 @@ export const renderer: DiagramRenderer = {
         usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
         usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
       ),
-      ...buildActionBoxes(db.getActionDefs(), db.getPerforms()),
-      ...buildStateBoxes(db.getStateDefs()),
+      ...buildActionBoxes([...db.getActionDefs(), ...db.getActionUsages()], db.getPerforms()),
+      ...buildStateBoxes([...db.getStateDefs(), ...db.getStateUsages()]),
       ...buildConstructBoxes(db.getConstructDefs()),
-      ...buildConstructUsageBoxes(db.getConstructUsages()),
+      ...buildConstructUsageBoxes(db.getConstructUsages(), sequenceShown() ? db.getSequences() : []),
     ];
     boxes.push(...commentGraphics(db.getComments(), boxes).notes);
     boxes.push(...metadataGraphics(db.getMetadataFeatures(), boxes).notes);
@@ -2564,7 +3188,11 @@ export const renderer: DiagramRenderer = {
     const portions = occurrenceEdges(db.getConstructDefs(), boxes);
     const allocations = allocationGraphics(db.getAllocations(), boxes);
     const flows = flowGraphics(db.getFlowEdges(), boxes, ports);
+    const binds = bindGraphics(db.getBindings(), boxes);
     const exhibits = exhibitGraphics(db.getExhibits(), boxes);
+    const assertions = assertGraphics(db.getAssertions(), boxes);
+    const imported = importGraphics(db.getImports(), packages);
+    packages = [...packages, ...imported.packages];
     const exposed = exposeGraphics(db.getExposes(), boxes, packages);
     edges.push(
       ...dependency.edges,
@@ -2574,7 +3202,10 @@ export const renderer: DiagramRenderer = {
       ...portions,
       ...allocations.edges,
       ...flows,
+      ...binds,
       ...exhibits,
+      ...assertions,
+      ...imported.edges,
       ...exposed.edges,
     );
     const scope = getPreviewScope();
@@ -2587,6 +3218,7 @@ export const renderer: DiagramRenderer = {
       : scoped.packages.map((pkg) => ({
           name: pkg.name,
           ...(pkg.parent ? { parent: pkg.parent } : {}),
+          ...(pkg.imported ? { imported: true } : {}),
         }));
     if (scope.kind === 'standard' && scope.view === 'gv') {
       for (const box of boxes) {
@@ -2602,6 +3234,8 @@ export const renderer: DiagramRenderer = {
     }
     const keptIds = new Set(boxes.map((box) => box.id));
     rootUsages = rootUsages.filter((usage) => keptIds.has(usage.name));
+    attachAliases(boxes, db.getAliases());
+    edges.push(...featureEdges(rootUsages, boxes));
     const usageEdges: LayoutEdge[] = [];
     const usageNodes = new Map(
       rootUsages.map((usage) => [usage.name, usageNode(usage, undefined, boxes, usageEdges)] as const),
@@ -2680,6 +3314,7 @@ export const renderer: DiagramRenderer = {
       }
     }
     alignSwimlanes(placed.nodes);
+    fitRestackedPackages(orderStateChildren(placed.nodes), placed.packages, placed.nodes);
 
     let width = laidOut.width ?? 0;
     let height = laidOut.height ?? 0;
@@ -2737,7 +3372,7 @@ export const renderer: DiagramRenderer = {
     for (const pkg of placed.packages) {
       const pkgGroup = packageLayer
         .append('g')
-        .attr('class', 'sysml-package')
+        .attr('class', `sysml-package${pkg.imported ? ' sysml-imported' : ''}`)
         .attr('transform', `translate(${pkg.x},${pkg.y})`);
       const pkgTabW = Math.max(96, labelWidth(pkg.name) + 24);
       const pkgTabH = 24;
@@ -2842,7 +3477,7 @@ export const renderer: DiagramRenderer = {
       let points: ElkPoint[];
       const composed = compositionRoutes.get(meta.id);
       const alongPorts =
-        meta.kind === 'connect' || meta.kind === 'flow' || meta.kind === 'message' || meta.kind === 'succession-flow';
+        meta.kind === 'connect' || meta.kind === 'flow' || meta.kind === 'message' || meta.kind === 'succession-flow' || meta.kind === 'bind';
       const portSource = alongPorts ? portAnchors.get(meta.sources[0] ?? '') : undefined;
       const portTarget = alongPorts ? portAnchors.get(meta.targets[0] ?? '') : undefined;
       if (composed) {
@@ -2985,9 +3620,28 @@ export const renderer: DiagramRenderer = {
         meta.kind === 'event' ||
         meta.kind === 'allocate' ||
         meta.kind === 'exhibit' ||
-        meta.kind === 'expose'
+        meta.kind === 'expose' ||
+        meta.kind === 'assert' ||
+        meta.kind === 'import' ||
+        meta.kind === 'subset' ||
+        meta.kind === 'redefine'
       ) {
         edgePath.attr('marker-end', `url(#${markerId})`);
+        if (meta.kind === 'redefine' && points.length > 1) {
+          const tip = points[points.length - 1];
+          const prev = points[points.length - 2];
+          if (tip && prev) {
+            const barAt = moveToward(tip, prev, MARKER_SIZE + 3);
+            const { vx, vy } = axis(prev, tip);
+            markerLayer
+              .append('line')
+              .attr('class', 'sysml-redefine-bar')
+              .attr('x1', barAt.x + vx * 6)
+              .attr('y1', barAt.y + vy * 6)
+              .attr('x2', barAt.x - vx * 6)
+              .attr('y2', barAt.y - vy * 6);
+          }
+        }
       } else if (meta.kind === 'flow' || meta.kind === 'message' || meta.kind === 'succession-flow') {
         edgePath.attr('marker-end', `url(#${markerId}-filled)`);
       }
@@ -3121,8 +3775,8 @@ export const renderer: DiagramRenderer = {
           (box.usage
             ? usageHeading(box)
             : box.specializes && box.specializes.length > 0
-              ? `${box.name} :> ${box.specializes.join(', ')}`
-              : box.name),
+              ? `${withShortName(box.name, box.shortName)} :> ${box.specializes.join(', ')}`
+              : withShortName(box.name, box.shortName)),
       );
       appendClassifierHeader(
         body,
@@ -3130,6 +3784,7 @@ export const renderer: DiagramRenderer = {
         guillemet(keywordOf(box.kind, box.usage || Boolean(box.rounded), box.keyword)),
         blockTitle,
         box.usage,
+        box.aliases && box.aliases.length > 0 ? `${guillemet('alias')} ${box.aliases.join(', ')}` : undefined,
       );
       if (box.parallel) {
         body
@@ -3183,6 +3838,26 @@ export const renderer: DiagramRenderer = {
       };
       for (const compartment of box.compartments) {
         drawCompartment(compartment.caption, compartment.lines);
+      }
+      if (box.sequence) {
+        if (cursor !== box.headerHeight) {
+          body
+            .append('line')
+            .attr('class', 'sysml-compartment-divider')
+            .attr('x1', visualX)
+            .attr('x2', visualX + visualWidth)
+            .attr('y1', cursor)
+            .attr('y2', cursor);
+        }
+        body
+          .append('text')
+          .attr('class', 'sysml-compartment-label')
+          .attr('x', visualX + visualWidth / 2)
+          .attr('y', cursor + 14)
+          .attr('text-anchor', 'middle')
+          .text('sequence');
+        const graphicX = visualX + Math.max(12, (visualWidth - box.sequence.width) / 2);
+        drawSequence(body, box.sequence, graphicX, cursor + 22, markerId);
       }
 
       if (box.kind !== 'part') {

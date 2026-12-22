@@ -10,6 +10,8 @@ export interface SysmlPackage {
   name: string;
   doc?: string;
   parent?: string;
+  /** Drawn for a namespace that is imported and not declared in the model (8.2.3.5). */
+  imported?: boolean;
 }
 
 export interface SysmlImport {
@@ -22,6 +24,19 @@ export interface SysmlPartDef {
   name: string;
   specializes?: string[];
   doc?: string;
+  packageName?: string;
+  /** Metadata prefix before `part def`, such as `Safety` for `#Safety part def` (8.2.3.6). */
+  keyword?: string;
+  /** Short name inside `<'…'>`, part of the identification (8.2.3.2). */
+  shortName?: string;
+  /** `variant` members of a variation, drawn in a `variants` compartment (8.2.3.6). */
+  variants?: string[];
+}
+
+/** `alias Name for Element`. Drawn as `«alias» Name` under that element's name (8.2.3.6). */
+export interface SysmlAlias {
+  name: string;
+  target: string;
   packageName?: string;
 }
 
@@ -51,6 +66,8 @@ export interface SysmlEnumDef {
 export interface SysmlInterfaceEnd {
   name: string;
   typeName: string;
+  /** Set when the end is typed `~Port` (8.2.3.12, 8.2.3.14). */
+  conjugate?: boolean;
 }
 
 export interface SysmlConnectionEnd {
@@ -157,6 +174,33 @@ export interface SysmlActionParameter {
   multiplicity?: string;
 }
 
+/** One part head in a sequence view, with the event occurrences on its lifeline (8.2.3.9). */
+export interface SysmlSequenceLifeline {
+  name: string;
+  typeName?: string;
+  events: string[];
+}
+
+/** A message or succession between event occurrences in a sequence view (8.2.3.9). */
+export interface SysmlSequenceLink {
+  source: string;
+  target: string;
+  name?: string;
+  payload?: string;
+}
+
+/**
+ * Lifelines and messages owned by an occurrence usage.
+ * Sequence View (`sv`) is the default compartment for an occurrence (8.2.3.9, Table 34).
+ */
+export interface SysmlSequence {
+  name: string;
+  packageName?: string;
+  lifelines: SysmlSequenceLifeline[];
+  messages: SysmlSequenceLink[];
+  successions: SysmlSequenceLink[];
+}
+
 /** A timeslice, snapshot, or event occurrence owned by an occurrence (8.2.3.9). */
 export interface SysmlOccurrenceMember {
   kind: 'timeslice' | 'snapshot' | 'event';
@@ -186,8 +230,26 @@ export interface SysmlConstructUsage {
     | 'use case'
     | 'viewpoint';
   name: string;
+  /** Usage keyword when it is not the kind word, such as `assert constraint` (8.2.3.20). */
+  keyword?: string;
   typeName?: string;
   packageName?: string;
+  doc?: string;
+  /** Subject of an analysis, verification, use-case, concern, or viewpoint usage. */
+  subject?: { name: string; typeName?: string };
+  /** Stakeholders of a concern or viewpoint usage (8.2.3.21, 8.2.3.26). */
+  stakeholders?: string[];
+  /** Concerns named by `frame` (8.2.3.21). */
+  frames?: string[];
+  constraints?: SysmlRequirementConstraint[];
+  objectives?: string[];
+  actors?: string[];
+  verifies?: string[];
+  includes?: string[];
+  calcs?: string[];
+  /** Nested actions drawn in the usage action-flow view. */
+  actions?: string[];
+  successions?: { source: string; target: string }[];
 }
 
 /** A definition node beyond parts, ports, and actions. Drawn as a square `«… def»`. */
@@ -265,6 +327,13 @@ export interface SysmlExhibit {
   packageName?: string;
 }
 
+/** `assert constraint` from an owning usage or definition to a constraint (8.2.3.20). */
+export interface SysmlAssertion {
+  source: string;
+  target: string;
+  packageName?: string;
+}
+
 /** A `view` usage. `render` targets decide whether the preview draws a table (9.2.19). */
 export interface SysmlViewUsage {
   name: string;
@@ -303,6 +372,10 @@ export interface SysmlStateDef {
   exit?: string;
   states: SysmlStateMember[];
   transitions: SysmlStateTransition[];
+  /** State usage or exhibit-state usage, drawn rounded (8.2.3.18). */
+  usage?: boolean;
+  exhibit?: boolean;
+  typeName?: string;
 }
 
 /** A control node drawn inside an action flow (8.2.3.17). */
@@ -323,6 +396,9 @@ export interface SysmlActionDef {
   controls?: SysmlActionControl[];
   /** Nested `perform` usages drawn as `«perform action»`. */
   performs?: string[];
+  /** Action usage, drawn rounded with `«action»` (8.2.3.17). */
+  usage?: boolean;
+  typeName?: string;
 }
 
 /** A `perform` owned by a part or an action. The performer is the swimlane when the owner is a part (8.2.3.17). */
@@ -375,11 +451,31 @@ export interface SysmlPartUsage extends SysmlFeature {
   typeName: string;
   /** Feature this usage subsets, written `:> sensors`. */
   subsets?: string;
+  /** Feature this usage redefines, written `:>> element`. */
+  redefines?: string;
+  /** Metadata prefix before `part`, such as `Safety` for `#Safety part` (8.2.3.6). */
+  keyword?: string;
+  /** Short name inside `<'…'>`, part of the identification (8.2.3.2). */
+  shortName?: string;
+  /** `variant` members of a variation, drawn in a `variants` compartment (8.2.3.6). */
+  variants?: string[];
   packageName?: string;
   children?: SysmlPartUsage[];
   attributes?: SysmlAttributeUsage[];
   ports?: SysmlPortUsage[];
   connections?: SysmlConnectionUsage[];
+  /** `flow` / `message` / `succession flow` between nested features (8.2.3.16). */
+  flows?: SysmlFlowEdge[];
+  /** `bind a = b` edges between nested usages (8.2.3.13). */
+  bindings?: SysmlBinding[];
+}
+
+/** A `bind a = b` connection. The edge is labeled `=` (8.2.3.13). */
+export interface SysmlBinding {
+  source: string;
+  target: string;
+  name?: string;
+  packageName?: string;
 }
 
 /** A `port` usage. `conjugate` is set by the `~Type` form. */
@@ -427,6 +523,7 @@ export interface SysmlRelationship {
 export class SysmlDB implements DiagramDB {
   private packages: SysmlPackage[] = [];
   private imports: SysmlImport[] = [];
+  private aliases: SysmlAlias[] = [];
   private partDefs: SysmlPartDef[] = [];
   private portDefs: SysmlPortDef[] = [];
   private interfaceDefs: SysmlInterfaceDef[] = [];
@@ -439,12 +536,17 @@ export class SysmlDB implements DiagramDB {
   private representations: SysmlRepresentation[] = [];
   private allocations: SysmlAllocation[] = [];
   private flowEdges: SysmlFlowEdge[] = [];
+  private sequences: SysmlSequence[] = [];
+  private bindings: SysmlBinding[] = [];
   private exhibits: SysmlExhibit[] = [];
+  private assertions: SysmlAssertion[] = [];
   private exposes: SysmlExpose[] = [];
   private viewUsages: SysmlViewUsage[] = [];
   private enumDefs: SysmlEnumDef[] = [];
   private actionDefs: SysmlActionDef[] = [];
+  private actionUsages: SysmlActionDef[] = [];
   private stateDefs: SysmlStateDef[] = [];
+  private stateUsages: SysmlStateDef[] = [];
   private constructDefs: SysmlConstructDef[] = [];
   private constructUsages: SysmlConstructUsage[] = [];
   private orderedDefs: SysmlDefinition[] = [];
@@ -469,6 +571,14 @@ export class SysmlDB implements DiagramDB {
 
   getImports(): SysmlImport[] {
     return this.imports.map(copyImport);
+  }
+
+  addAlias(alias: SysmlAlias): void {
+    this.aliases.push(defined({ ...alias }));
+  }
+
+  getAliases(): SysmlAlias[] {
+    return this.aliases.map((alias) => defined({ ...alias }));
   }
 
   addPartDef(definition: SysmlPartDef): void {
@@ -537,8 +647,32 @@ export class SysmlDB implements DiagramDB {
     return this.exhibits.map((exhibit) => defined({ ...exhibit }));
   }
 
+  addAssertion(assertion: SysmlAssertion): void {
+    this.assertions.push(defined({ ...assertion }));
+  }
+
+  getAssertions(): SysmlAssertion[] {
+    return this.assertions.map((assertion) => defined({ ...assertion }));
+  }
+
   addFlowEdge(edge: SysmlFlowEdge): void {
     this.flowEdges.push(copyFlowEdge(edge));
+  }
+
+  addSequence(sequence: SysmlSequence): void {
+    this.sequences.push(copySequence(sequence));
+  }
+
+  getSequences(): SysmlSequence[] {
+    return this.sequences.map(copySequence);
+  }
+
+  addBinding(binding: SysmlBinding): void {
+    this.bindings.push(copyBinding(binding));
+  }
+
+  getBindings(): SysmlBinding[] {
+    return this.bindings.map(copyBinding);
   }
 
   getFlowEdges(): SysmlFlowEdge[] {
@@ -621,6 +755,14 @@ export class SysmlDB implements DiagramDB {
     return this.actionDefs.map(copyActionDef);
   }
 
+  addActionUsage(usage: SysmlActionDef): void {
+    this.actionUsages.push(copyActionDef({ ...usage, usage: true }));
+  }
+
+  getActionUsages(): SysmlActionDef[] {
+    return this.actionUsages.map(copyActionDef);
+  }
+
   addPerform(perform: SysmlPerform): void {
     this.performs.push({ ...perform });
   }
@@ -650,6 +792,14 @@ export class SysmlDB implements DiagramDB {
 
   getStateDefs(): SysmlStateDef[] {
     return this.stateDefs.map(copyStateDef);
+  }
+
+  addStateUsage(usage: SysmlStateDef): void {
+    this.stateUsages.push(copyStateDef({ ...usage, usage: true }));
+  }
+
+  getStateUsages(): SysmlStateDef[] {
+    return this.stateUsages.map(copyStateDef);
   }
 
   addConstructDef(definition: SysmlConstructDef): void {
@@ -722,7 +872,7 @@ export class SysmlDB implements DiagramDB {
   finalize(): void {
     for (const usage of this.usages) {
       if (usage.kind === 'part') {
-        synthesizeBoundaryPorts(usage, this.usages);
+        synthesizeBoundaryPorts(usage, this.usages, this.flowEdges);
       }
     }
   }
@@ -788,11 +938,31 @@ export class SysmlDB implements DiagramDB {
       }
       if (definition.kind === 'use case') {
         for (const included of definition.includes) {
-          const typed = included.includes(' : ') ? included.slice(included.lastIndexOf(' : ') + 3) : included;
           relationships.push({
             kind: 'include',
             source: definition.name,
-            target: typed,
+            target: includeTarget(included),
+          });
+        }
+      }
+    }
+
+    for (const usage of this.constructUsages) {
+      if (usage.kind === 'verification') {
+        for (const requirement of usage.verifies ?? []) {
+          relationships.push({
+            kind: 'verify',
+            source: usage.name,
+            target: requirement,
+          });
+        }
+      }
+      if (usage.kind === 'use case') {
+        for (const included of usage.includes ?? []) {
+          relationships.push({
+            kind: 'include',
+            source: usage.name,
+            target: includeTarget(included),
           });
         }
       }
@@ -836,6 +1006,7 @@ export class SysmlDB implements DiagramDB {
   clear(): void {
     this.packages = [];
     this.imports = [];
+    this.aliases = [];
     this.partDefs = [];
     this.portDefs = [];
     this.interfaceDefs = [];
@@ -848,12 +1019,17 @@ export class SysmlDB implements DiagramDB {
     this.representations = [];
     this.allocations = [];
     this.flowEdges = [];
+    this.sequences = [];
+    this.bindings = [];
     this.exhibits = [];
+    this.assertions = [];
     this.exposes = [];
     this.viewUsages = [];
     this.enumDefs = [];
     this.actionDefs = [];
+    this.actionUsages = [];
     this.stateDefs = [];
+    this.stateUsages = [];
     this.constructDefs = [];
     this.constructUsages = [];
     this.orderedDefs = [];
@@ -866,13 +1042,17 @@ export class SysmlDB implements DiagramDB {
   }
 }
 
-function synthesizeBoundaryPorts(part: SysmlPartUsage, usages: SysmlUsage[]): void {
+function synthesizeBoundaryPorts(part: SysmlPartUsage, usages: SysmlUsage[], flows: SysmlFlowEdge[]): void {
   for (const child of part.children ?? []) {
-    synthesizeBoundaryPorts(child, usages);
+    synthesizeBoundaryPorts(child, usages, flows);
   }
-  for (const connection of part.connections ?? []) {
-    ensureBoundaryPort(part, connection.source, usages);
-    ensureBoundaryPort(part, connection.target, usages);
+  const ends = [
+    ...(part.connections ?? []).flatMap((connection) => [connection.source, connection.target]),
+    ...flows.flatMap((flow) => [flow.source, flow.target]),
+    ...(part.flows ?? []).flatMap((flow) => [flow.source, flow.target]),
+  ];
+  for (const end of ends) {
+    ensureBoundaryPort(part, end, usages);
   }
 }
 
@@ -915,8 +1095,37 @@ function ensureBoundaryPort(scope: SysmlPartUsage, path: string, usages: SysmlUs
   current.ports = [...(current.ports ?? []), port];
 }
 
+function includeTarget(included: string): string {
+  return included.includes(' : ') ? included.slice(included.lastIndexOf(' : ') + 3) : included;
+}
+
 function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter((entry) => entry[1] !== undefined)) as T;
+}
+
+function copyBinding(binding: SysmlBinding): SysmlBinding {
+  return defined({
+    source: binding.source,
+    target: binding.target,
+    name: binding.name,
+    packageName: binding.packageName,
+  });
+}
+
+function copySequence(sequence: SysmlSequence): SysmlSequence {
+  return defined({
+    name: sequence.name,
+    packageName: sequence.packageName,
+    lifelines: sequence.lifelines.map((lifeline) =>
+      defined({
+        name: lifeline.name,
+        typeName: lifeline.typeName,
+        events: [...lifeline.events],
+      }),
+    ),
+    messages: sequence.messages.map((message) => defined({ ...message })),
+    successions: sequence.successions.map((succession) => defined({ ...succession })),
+  });
 }
 
 function copyFlowEdge(edge: SysmlFlowEdge): SysmlFlowEdge {
@@ -975,7 +1184,7 @@ function copySpecializes(specializes: string[] | undefined): string[] | undefine
 }
 
 function copyPackage(pkg: SysmlPackage): SysmlPackage {
-  return defined({ name: pkg.name, doc: pkg.doc, parent: pkg.parent });
+  return defined({ name: pkg.name, doc: pkg.doc, parent: pkg.parent, imported: pkg.imported });
 }
 
 function copyImport(statement: SysmlImport): SysmlImport {
@@ -992,6 +1201,9 @@ function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
     specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
     packageName: definition.packageName,
+    keyword: definition.keyword,
+    shortName: definition.shortName,
+    variants: present(definition.variants),
   });
 }
 
@@ -1118,6 +1330,9 @@ function copyStateDef(definition: SysmlStateDef): SysmlStateDef {
     exit: definition.exit,
     states: definition.states.map(copyStateMember),
     transitions: definition.transitions.map((transition) => ({ ...transition })),
+    usage: definition.usage,
+    exhibit: definition.exhibit,
+    typeName: definition.typeName,
   });
 }
 
@@ -1132,6 +1347,8 @@ function copyActionDef(definition: SysmlActionDef): SysmlActionDef {
     successions: definition.successions.map((step) => ({ ...step })),
     controls: definition.controls && definition.controls.length > 0 ? definition.controls.map((control) => ({ ...control })) : undefined,
     performs: definition.performs && definition.performs.length > 0 ? [...definition.performs] : undefined,
+    usage: definition.usage,
+    typeName: definition.typeName,
   });
 }
 
@@ -1187,6 +1404,10 @@ function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
     name: usage.name,
     typeName: usage.typeName,
     subsets: usage.subsets,
+    redefines: usage.redefines,
+    keyword: usage.keyword,
+    shortName: usage.shortName,
+    variants: present(usage.variants),
     owner: usage.owner,
     multiplicity: usage.multiplicity,
     packageName: usage.packageName,
@@ -1194,6 +1415,8 @@ function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
     attributes: present(usage.attributes?.map(copyAttribute)),
     ports: present(usage.ports?.map(copyPort)),
     connections: present(usage.connections?.map(copyConnection)),
+    flows: present(usage.flows?.map(copyFlowEdge)),
+    bindings: present(usage.bindings?.map(copyBinding)),
   });
 }
 

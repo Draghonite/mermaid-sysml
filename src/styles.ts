@@ -109,6 +109,10 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke: #000000;
       stroke-width: 1.5;
     }
+    .sysml-imported .sysml-package-tab,
+    .sysml-imported .sysml-package-body {
+      stroke-dasharray: 6 4;
+    }
     .sysml-package-doc {
       font-family: ${fontFamily};
       font-size: 12px;
@@ -117,6 +121,11 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke: none;
     }
     .sysml-edge {
+      fill: none;
+      stroke: #000000;
+      stroke-width: 1.5;
+    }
+    .sysml-redefine-bar {
       fill: none;
       stroke: #000000;
       stroke-width: 1.5;
@@ -138,6 +147,16 @@ export function styles(theme: SysmlThemeVariables = {}): string {
     .sysml-edge-succession-flow {
       stroke-dasharray: 6 4;
     }
+    .sysml-lifeline {
+      fill: none;
+      stroke: #000000;
+      stroke-width: 1.5;
+      stroke-dasharray: 6 4;
+    }
+    .sysml-sequence-event {
+      fill: #000000;
+      stroke: none;
+    }
     .sysml-state-ref,
     .sysml-unresolved,
     .sysml-swimlane {
@@ -146,6 +165,8 @@ export function styles(theme: SysmlThemeVariables = {}): string {
     .sysml-edge-satisfy,
     .sysml-edge-verify,
     .sysml-edge-include,
+    .sysml-edge-assert,
+    .sysml-edge-import,
     .sysml-edge-dependency,
     .sysml-edge-annotation {
       stroke-dasharray: 6 4;

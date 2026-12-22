@@ -486,7 +486,7 @@ title Toaster documentation
 
 ## Standard views
 
-Reference model `dev/models/standard-views.sysml`. The standalone preview can show the General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), and State Transition View (`stv`) from 9.2.20. A fence still draws the combined diagram.
+Reference model `dev/models/standard-views.sysml`. The standalone preview can show the General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), and Sequence View (`sv`) from 9.2.20. A fence still draws the combined diagram.
 
 ```mermaid
 sysml-beta
@@ -526,6 +526,138 @@ sysml-beta
 title Toaster unrestricted names
 
 %% include: ./models/quoted-names.sysml
+```
+
+## Action usages
+
+Reference model `dev/models/action-usage.sysml`. An `action` usage is a rounded node labeled `«action»`. Nested steps, `first` / `then`, and `succession flow` are the action flow inside it. A part that performs those steps is a swimlane (8.2.3.17).
+
+```mermaid
+sysml-beta
+title Toaster action usage
+
+%% include: ./models/action-usage.sysml
+```
+
+## Exhibit-state usages
+
+Reference model `dev/models/exhibit-state.sysml`. `exhibit state` owns the nested states and transitions. The usage is labeled `«exhibit-state»`, and the `«exhibit»` arrow runs from the part to that machine (8.2.3.18).
+
+```mermaid
+sysml-beta
+title Toaster exhibit state
+
+%% include: ./models/exhibit-state.sysml
+```
+
+## Case usage bodies
+
+Reference model `dev/models/case-usage.sysml`. An analysis, verification, or use-case usage is a rounded node with subject, actors, and objective compartments. Nested actions are the action flow inside it. `verify` and `include use case` are dashed arrows (8.2.3.23, 8.2.3.24, 8.2.3.25).
+
+```mermaid
+sysml-beta
+title Toaster case usages
+
+%% include: ./models/case-usage.sysml
+```
+
+## Concern and viewpoint usages
+
+Reference model `dev/models/concern-usage.sysml`. A concern usage and a viewpoint usage are rounded nodes with subject, stakeholders, and frames compartments. `satisfy` from a view usage to a viewpoint is a dashed `«satisfy»` arrow (8.2.3.21, 8.2.3.26).
+
+```mermaid
+sysml-beta
+title Toaster concern
+
+%% include: ./models/concern-usage.sysml
+```
+
+## Feature-chain flows
+
+Reference model `dev/models/feature-flow.sysml`. `flow of Item from part.port to part.port` attaches to the nested ports on those part usages (8.2.3.16).
+
+```mermaid
+sysml-beta
+title Crumb feature flow
+
+%% include: ./models/feature-flow.sysml
+```
+
+## Binding connections
+
+Reference model `dev/models/binding.sysml`. `bind a = b` is a solid edge labeled `=` between the two usages (8.2.3.13).
+
+```mermaid
+sysml-beta
+title Lever binding
+
+%% include: ./models/binding.sysml
+```
+
+## Assert constraints
+
+Reference model `dev/models/assert-constraint.sysml`. `assert constraint` is a dashed `«assert»` arrow from the asserting definition to the constraint (8.2.3.20). The asserted constraint is a rounded `«assert constraint»` usage.
+
+```mermaid
+sysml-beta
+title Heating element limit
+
+%% include: ./models/assert-constraint.sysml
+```
+
+## Package imports
+
+Reference model `dev/models/package-import.sysml`. An import is a dashed arrow between packages labeled `«import»`, `«import»*`, or `«import»**` (8.2.3.5). A namespace that is imported and not declared here is a dashed package.
+
+```mermaid
+sysml-beta
+title Toaster catalog imports
+
+%% include: ./models/package-import.sysml
+```
+
+## Aliases, subsetting, and variants
+
+Reference model `dev/models/alias-variant.sysml`. An alias is `«alias»` under the name. Subsetting is an open arrow between usages, and redefinition is that arrow with a bar (8.2.3.6). A variation lists its `variant` members in a `variants` compartment.
+
+```mermaid
+sysml-beta
+title Toaster options
+
+%% include: ./models/alias-variant.sysml
+```
+
+## Metadata prefixes and short names
+
+Reference model `dev/models/metadata-prefix.sysml`. `#Safety` before `part def` or `part` is drawn with that element, as `«Safety part def»` or `«Safety part»` (8.2.3.6, 8.2.3.27). A short name such as `<'H1'>` is part of the identification (8.2.3.2).
+
+```mermaid
+sysml-beta
+title Heating element safety
+
+%% include: ./models/metadata-prefix.sysml
+```
+
+## Conjugated interface ends
+
+Reference model `dev/models/conjugated-end.sysml`. `end base : ~Port` keeps the conjugate mark on the interface end (8.2.3.12, 8.2.3.14).
+
+```mermaid
+sysml-beta
+title Toaster control link
+
+%% include: ./models/conjugated-end.sysml
+```
+
+## Sequence view
+
+Reference model `dev/models/sequence.sysml`. Sequence View (`sv`) is the default compartment of an occurrence (8.2.3.9, Table 34). Part heads sit across the top, lifelines run down the time axis, and a message is a filled arrow between event occurrences. The preview switcher offers `sv`.
+
+```mermaid
+sysml-beta
+title Toaster timing
+
+%% include: ./models/sequence.sysml
 ```
 
 ## Toaster-System

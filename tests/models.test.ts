@@ -882,6 +882,452 @@ describe('reference models', () => {
     }
   });
 
+  it('renders an action usage as an action flow', async () => {
+    const source = model('action-usage.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getActionUsages().map((usage) => usage.name)).toEqual(['toastCycle']);
+    expect(db.getActionUsages()[0]?.actions).toEqual(['lowerBread', 'heatElements', 'raiseToast']);
+    expect(db.getFlowEdges()).toEqual([
+      {
+        kind: 'succession',
+        payload: 'Crumb',
+        source: 'lowerBread.crumb',
+        target: 'heatElements.crumb',
+        packageName: 'ToasterBehavior',
+      },
+    ]);
+    const host = await render(source, 'model-action-usage');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«action»');
+      expect(text).toContain('toastCycle');
+      expect(text).toContain('lowerBread');
+      expect(text).toContain('heatElements');
+      expect(text).toContain('raiseToast');
+      expect(text).toContain('«succession flow»');
+      expect(text).not.toContain('«unresolved»');
+      expect(host.querySelectorAll('.sysml-swimlane').length).toBe(2);
+      expect(host.querySelectorAll('.sysml-edge-succession').length).toBe(2);
+      expect(host.querySelectorAll('.sysml-edge-succession-flow').length).toBe(1);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('renders an exhibit-state usage and its transitions', async () => {
+    const source = model('exhibit-state.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getExhibits()).toEqual([{ source: 'Toaster', target: 'toastingCycle', packageName: 'ToasterBehavior' }]);
+    expect(db.getStateUsages()).toEqual([
+      {
+        name: 'toastingCycle',
+        packageName: 'ToasterBehavior',
+        usage: true,
+        exhibit: true,
+        entry: 'powerOn',
+        states: [{ name: 'off' }, { name: 'toasting' }],
+        transitions: [
+          { source: 'off', target: 'toasting', trigger: 'StartSignal' },
+          { source: 'toasting', target: 'off' },
+        ],
+      },
+    ]);
+    const host = await render(source, 'model-exhibit-state');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«exhibit-state»');
+      expect(text).toContain('toastingCycle');
+      expect(text).toContain('off');
+      expect(text).toContain('toasting');
+      expect(text).toContain('powerOn');
+      expect(text).toContain('«exhibit»');
+      expect(text).not.toContain('«unresolved»');
+      expect(host.querySelectorAll('.sysml-edge-exhibit').length).toBe(1);
+      expect(host.querySelectorAll('.sysml-edge-transition').length).toBe(2);
+      const stateY = (name: string): number => {
+        const block = [...host.querySelectorAll('g.sysml-block')].find(
+          (node) => node.textContent?.includes('«state»') && node.textContent?.includes(name),
+        );
+        const match = /translate\([^,]+,([^)]+)\)/.exec(block?.getAttribute('transform') ?? '');
+        return Number(match?.[1]);
+      };
+      expect(stateY('off')).toBeLessThan(stateY('toasting'));
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('renders analysis, verification, and use-case usage bodies', async () => {
+    const source = model('case-usage.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getConstructUsages()).toEqual([
+      {
+        kind: 'use case',
+        name: 'makeToast',
+        packageName: 'ToasterCases',
+        doc: 'The user browns a slice.',
+        subject: { name: 'toaster', typeName: 'Toaster' },
+        actors: ['user : User'],
+        objectives: ['browned'],
+        includes: ['InsertBread'],
+        actions: ['lowerBread', 'raiseToast'],
+        successions: [{ source: 'lowerBread', target: 'raiseToast' }],
+      },
+      {
+        kind: 'analysis',
+        name: 'heatStudy',
+        packageName: 'ToasterCases',
+        subject: { name: 'toaster', typeName: 'Toaster' },
+        actors: ['bench : User'],
+        objectives: ['heatDistribution'],
+        calcs: ['power : PowerConsumption'],
+        actions: ['measureTemp', 'recordHeat'],
+        successions: [{ source: 'measureTemp', target: 'recordHeat' }],
+      },
+      {
+        kind: 'verification',
+        name: 'heatTest',
+        packageName: 'ToasterCases',
+        subject: { name: 'toaster', typeName: 'Toaster' },
+        actors: ['technician : User'],
+        objectives: ['withinLimit'],
+        verifies: ['SafetyRequirements'],
+        actions: ['probeElement', 'compareLimit'],
+        successions: [{ source: 'probeElement', target: 'compareLimit' }],
+      },
+    ]);
+    const host = await render(source, 'model-case-usage');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«use case»');
+      expect(text).toContain('«analysis»');
+      expect(text).toContain('«verification»');
+      expect(text).toContain('makeToast');
+      expect(text).toContain('toaster : Toaster');
+      expect(text).toContain('user : User');
+      expect(text).toContain('lowerBread');
+      expect(text).toContain('power : PowerConsumption');
+      expect(text).toContain('withinLimit');
+      expect(text).toContain('«include use case»');
+      expect(text).toContain('«verify»');
+      expect(text).not.toContain('The user browns a slice.');
+      expect(text).not.toContain('«unresolved»');
+      expect(host.querySelectorAll('.sysml-edge-include').length).toBe(1);
+      expect(host.querySelectorAll('.sysml-edge-verify').length).toBe(1);
+      expect(host.querySelectorAll('.sysml-edge-succession').length).toBe(3);
+      const rounded = [...host.querySelectorAll('.sysml-block-frame')].filter((frame) => frame.getAttribute('rx') === '16');
+      expect(rounded.length).toBe(9);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('renders concern and viewpoint usage compartments', async () => {
+    const source = model('concern-usage.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getConstructUsages()).toEqual([
+      {
+        kind: 'concern',
+        name: 'hot',
+        packageName: 'ToasterViews',
+        doc: 'The element must stay cool to the touch.',
+        subject: { name: 'toaster', typeName: 'Toaster' },
+        stakeholders: ['engineer : User'],
+        frames: ['Overheat'],
+        constraints: [{ kind: 'require', text: 'toaster :: maxTemp <= 250.0' }],
+      },
+      {
+        kind: 'viewpoint',
+        name: 'safety',
+        packageName: 'ToasterViews',
+        subject: { name: 'toaster', typeName: 'Toaster' },
+        stakeholders: ['engineer : User'],
+        frames: ['Overheat'],
+        constraints: [{ kind: 'require', text: 'toaster :: maxTemp <= 250.0' }],
+      },
+    ]);
+    expect(db.getSatisfactions()).toEqual([{ requirement: 'safety', by: 'structure' }]);
+    const host = await render(source, 'model-concern-usage');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«concern»');
+      expect(text).toContain('«viewpoint»');
+      expect(text).toContain('«view»');
+      expect(text).toContain('toaster : Toaster');
+      expect(text).toContain('engineer : User');
+      expect(text).toContain('Overheat');
+      expect(text).toContain('toaster :: maxTemp <= 250.0');
+      expect(text).toContain('«satisfy»');
+      expect(text).not.toContain('The element must stay cool to the touch.');
+      expect(text).not.toContain('«unresolved»');
+      expect(host.querySelectorAll('.sysml-edge-satisfy').length).toBe(1);
+      const hot = [...host.querySelectorAll('g.sysml-block')].find((node) => node.textContent?.includes('«concern»'));
+      expect(hot?.querySelector('.sysml-block-frame')?.getAttribute('rx')).toBe('16');
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws a feature-chain flow on nested ports', async () => {
+    const source = model('feature-flow.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    const toaster = db.getRootPartUsages().find((usage) => usage.name === 'toaster');
+    expect(toaster?.flows).toEqual([
+      {
+        kind: 'flow',
+        payload: 'Crumb',
+        source: 'slot.crumbOut',
+        target: 'basket.crumbIn',
+        packageName: 'ToasterBehavior',
+      },
+    ]);
+    expect(toaster?.children?.find((child) => child.name === 'slot')?.ports?.map((port) => port.name)).toEqual(['crumbOut']);
+    expect(toaster?.children?.find((child) => child.name === 'basket')?.ports?.map((port) => port.name)).toEqual(['crumbIn']);
+    const host = await render(source, 'model-feature-flow');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«flow» Crumb');
+      expect(text).toContain('crumbOut');
+      expect(text).toContain('crumbIn');
+      expect(text).not.toContain('«unresolved»');
+      expect(host.querySelectorAll('.sysml-edge-flow').length).toBe(1);
+      expect(host.querySelectorAll('.sysml-port').length).toBe(4);
+      const filled = `${host.id}-sysml-end-filled`;
+      expect(host.querySelectorAll(`.sysml-edge-flow[marker-end="url(#${filled})"]`).length).toBe(1);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws a binding connection between two usages', async () => {
+    const source = model('binding.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    const toaster = db.getRootPartUsages().find((usage) => usage.name === 'toaster');
+    expect(toaster?.bindings).toEqual([
+      { source: 'lever', target: 'control', packageName: 'ToasterBehavior' },
+    ]);
+    const host = await render(source, 'model-binding');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('lever');
+      expect(text).toContain('control');
+      expect(text).toContain('=');
+      expect(text).not.toContain('«unresolved»');
+      const edge = host.querySelector('.sysml-edge-bind');
+      expect(edge).not.toBeNull();
+      expect(edge?.getAttribute('marker-end')).toBeNull();
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws an assert edge from a definition to its constraint', async () => {
+    const source = model('assert-constraint.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getAssertions()).toEqual([
+      { source: 'HeatingElement', target: 'withinLimit', packageName: 'ToasterLimits' },
+    ]);
+    expect(db.getConstructUsages()).toEqual([
+      {
+        kind: 'constraint',
+        name: 'withinLimit',
+        keyword: 'assert constraint',
+        typeName: 'WithinLimit',
+        packageName: 'ToasterLimits',
+      },
+    ]);
+    const host = await render(source, 'model-assert');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«assert»');
+      expect(text).toContain('«assert constraint»');
+      expect(text).toContain('withinLimit : WithinLimit');
+      expect(text).toContain('«part def»');
+      expect(text).not.toContain('«unresolved»');
+      const edge = host.querySelector('.sysml-edge-assert');
+      expect(edge).not.toBeNull();
+      expect(edge?.getAttribute('marker-end')).toContain('url(#');
+      expect(edge?.classList.contains('sysml-edge-assert')).toBe(true);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws package import edges', async () => {
+    const source = model('package-import.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getImports()).toEqual([
+      { path: 'HeatingElements', packageName: 'ToasterCatalog' },
+      { path: 'Slots::*', packageName: 'ToasterCatalog' },
+      { path: 'Controls::**', visibility: 'private', packageName: 'ToasterCatalog' },
+      { path: 'ScalarValues::*', visibility: 'private', packageName: 'ToasterCatalog' },
+    ]);
+    const host = await render(source, 'model-import');
+    try {
+      const text = host.textContent ?? '';
+      const labels = [...host.querySelectorAll('.sysml-edge-label')].map((node) => node.textContent);
+      expect(labels).toEqual(expect.arrayContaining(['«import»', '«import»*', '«private import»**', '«private import»*']));
+      expect(text).not.toContain('«unresolved»');
+      expect(host.querySelectorAll('.sysml-edge-import').length).toBe(4);
+      for (const edge of host.querySelectorAll('.sysml-edge-import')) {
+        expect(edge.getAttribute('marker-end')).toContain('url(#');
+      }
+      const imported = [...host.querySelectorAll('.sysml-imported')].map((node) => node.textContent ?? '');
+      expect(imported.some((label) => label.includes('ScalarValues'))).toBe(true);
+      expect(imported.some((label) => label.includes('HeatingElements'))).toBe(false);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws aliases, subsetting, redefinition, and variants', async () => {
+    const source = model('alias-variant.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getAliases()).toEqual([
+      { name: 'Heat', target: 'HeatingElement', packageName: 'ToasterOptions' },
+      { name: 'coil', target: 'heater', packageName: 'ToasterOptions' },
+    ]);
+    expect(db.getRootPartUsages().find((usage) => usage.name === 'breadSlot')).toMatchObject({
+      typeName: 'Slot',
+      subsets: 'slot',
+    });
+    expect(db.getRootPartUsages().find((usage) => usage.name === 'hotElement')).toMatchObject({
+      typeName: 'HeatingElement',
+      redefines: 'element',
+    });
+    expect(db.getRootPartUsages().find((usage) => usage.name === 'toasterChoice')?.variants).toEqual([
+      'cheap : HeatingElement',
+      'deluxe : HeatingElement',
+    ]);
+    const host = await render(source, 'model-alias');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«alias» Heat');
+      expect(text).toContain('«alias» coil');
+      expect(text).toContain('variants');
+      expect(text).toContain('cheap : HeatingElement');
+      expect(text).toContain('deluxe : HeatingElement');
+      expect(text).not.toContain('«unresolved»');
+      expect(host.querySelectorAll('.sysml-edge-subset').length).toBe(1);
+      expect(host.querySelectorAll('.sysml-edge-redefine').length).toBe(1);
+      expect(host.querySelector('.sysml-edge-subset')?.getAttribute('marker-end')).toContain('url(#');
+      expect(host.querySelector('.sysml-edge-redefine')?.getAttribute('marker-end')).toContain('url(#');
+      expect(host.querySelector('.sysml-redefine-bar')).not.toBeNull();
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws a metadata prefix and short name on a part', async () => {
+    const source = model('metadata-prefix.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getPartDefs()).toEqual([
+      {
+        name: 'HeatingElement',
+        keyword: 'Safety',
+        shortName: 'H1',
+        packageName: 'ToasterLimits',
+      },
+    ]);
+    expect(db.getRootPartUsages()).toEqual([
+      {
+        kind: 'part',
+        name: 'element',
+        typeName: 'HeatingElement',
+        keyword: 'Safety',
+        shortName: 'coil',
+        packageName: 'ToasterLimits',
+      },
+    ]);
+    const host = await render(source, 'model-metadata-prefix');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«Safety part def»');
+      expect(text).toContain("<'H1'> HeatingElement");
+      expect(text).toContain('«Safety part»');
+      expect(text).toContain("<'coil'> element : HeatingElement");
+      expect(text).toContain('«metadata def»');
+      expect(text).not.toContain('«unresolved»');
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws lifelines and a message in the sequence compartment', async () => {
+    const source = model('sequence.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getSequences()).toEqual([
+      {
+        name: 'toasting',
+        packageName: 'ToasterTiming',
+        lifelines: [
+          { name: 'lever', typeName: 'Lever', events: ['pressed', 'released'] },
+          { name: 'element', typeName: 'HeatingElement', events: ['heated'] },
+        ],
+        messages: [{ name: 'start', source: 'lever.pressed', target: 'element.heated' }],
+        successions: [{ source: 'lever.pressed', target: 'lever.released' }],
+      },
+    ]);
+    const host = await render(source, 'model-sequence');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«occurrence»');
+      expect(text).toContain('toasting');
+      expect(text).toContain('sequence');
+      expect(text).toContain('«part»');
+      expect(text).toContain('lever : Lever');
+      expect(text).toContain('element : HeatingElement');
+      expect(text).toContain('pressed');
+      expect(text).toContain('heated');
+      expect(text).toContain('start');
+      expect(text).toContain('«succession»');
+      expect(host.querySelectorAll('.sysml-lifeline')).toHaveLength(2);
+      expect(host.querySelector('.sysml-edge-message')?.getAttribute('marker-end')).toContain('-filled');
+      expect(text).not.toContain('«unresolved»');
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('keeps the conjugate mark on an interface end', async () => {
+    const source = model('conjugated-end.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getInterfaceDefs()).toEqual([
+      {
+        name: 'ControlLink',
+        packageName: 'ToasterLinks',
+        ends: [
+          { name: 'lever', typeName: 'SignalPort' },
+          { name: 'base', typeName: 'SignalPort', conjugate: true },
+        ],
+        flows: [],
+      },
+    ]);
+    const host = await render(source, 'model-conjugated-end');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«interface def»');
+      expect(text).toContain('lever : SignalPort');
+      expect(text).toContain('base : ~SignalPort');
+      expect(text).not.toContain('«unresolved»');
+      expect(host.querySelectorAll('.sysml-edge-end')).toHaveLength(2);
+    } finally {
+      host.remove();
+    }
+  });
+
   it('marks unrestricted names in the diagram', async () => {
     const source = model('quoted-names.sysml');
     const db = new SysmlDB();

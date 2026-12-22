@@ -229,6 +229,23 @@ describe('preview views', () => {
       states.remove();
     }
 
+    setPreviewScope({ kind: 'standard', view: 'sv' });
+    const sequenceSource = `sysml-beta\n${readFileSync(join(process.cwd(), 'dev/models/sequence.sysml'), 'utf8')}`;
+    const sequenceDb = parse(sequenceSource);
+    expect(previewChoices(sequenceDb).map((choice) => choice.id)).toContain('standard:sv');
+    expect(choiceForElement(previewChoices(sequenceDb), sequenceDb, 'toasting')?.id).toBe('standard:sv');
+    const sequence = await render(sequenceSource, 'preview-sv');
+    try {
+      const text = sequence.textContent ?? '';
+      expect(text).toContain('lever : Lever');
+      expect(text).toContain('start');
+      expect(text).toContain('pressed');
+      expect(sequence.querySelectorAll('.sysml-lifeline').length).toBeGreaterThan(0);
+      expect(text).not.toContain('«part def»');
+    } finally {
+      sequence.remove();
+    }
+
     setPreviewScope({ kind: 'standard', view: 'gv' });
     const general = await render(standardSource, 'preview-gv');
     try {

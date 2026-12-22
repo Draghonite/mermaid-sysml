@@ -1,7 +1,7 @@
 import type { SysmlDB } from './sysmlDb.js';
 
 /** Standard views from 9.2.20, Table 34. */
-export type StandardViewId = 'gv' | 'iv' | 'afv' | 'stv';
+export type StandardViewId = 'gv' | 'iv' | 'afv' | 'stv' | 'sv';
 
 /** Full model, one package, one view, or one standard view. Diagrams stay in the SysML graphical notation. */
 export type PreviewScope =
@@ -22,6 +22,7 @@ const STANDARD_LABELS: Record<StandardViewId, string> = {
   iv: 'Interconnection View (iv)',
   afv: 'Action Flow View (afv)',
   stv: 'State Transition View (stv)',
+  sv: 'Sequence View (sv)',
 };
 
 const INTERCONNECTION_KINDS = new Set(['part', 'port', 'interface', 'connection']);
@@ -74,7 +75,9 @@ export function standardViews(db: SysmlDB): StandardViewId[] {
     db.getEnumDefs().length > 0 ||
     db.getRequirements().length > 0 ||
     db.getActionDefs().length > 0 ||
+    db.getActionUsages().length > 0 ||
     db.getStateDefs().length > 0 ||
+    db.getStateUsages().length > 0 ||
     db.getConstructDefs().length > 0 ||
     db.getUsages().length > 0 ||
     db.getViewUsages().length > 0;
@@ -88,11 +91,14 @@ export function standardViews(db: SysmlDB): StandardViewId[] {
   ) {
     views.push('iv');
   }
-  if (db.getActionDefs().length > 0) {
+  if (db.getActionDefs().length > 0 || db.getActionUsages().length > 0) {
     views.push('afv');
   }
-  if (db.getStateDefs().length > 0) {
+  if (db.getStateDefs().length > 0 || db.getStateUsages().length > 0) {
     views.push('stv');
+  }
+  if (db.getSequences().length > 0) {
+    views.push('sv');
   }
   return views;
 }
@@ -135,9 +141,19 @@ function packageMembers(db: SysmlDB, packageName: string): string[] {
       names.push(definition.name);
     }
   }
+  for (const usage of db.getActionUsages()) {
+    if (owned(usage.packageName)) {
+      names.push(usage.name);
+    }
+  }
   for (const definition of db.getStateDefs()) {
     if (owned(definition.packageName)) {
       names.push(definition.name);
+    }
+  }
+  for (const usage of db.getStateUsages()) {
+    if (owned(usage.packageName)) {
+      names.push(usage.name);
     }
   }
   for (const usage of db.getUsages()) {
@@ -146,6 +162,11 @@ function packageMembers(db: SysmlDB, packageName: string): string[] {
     }
   }
   for (const usage of db.getViewUsages()) {
+    if (owned(usage.packageName)) {
+      names.push(usage.name);
+    }
+  }
+  for (const usage of db.getConstructUsages()) {
     if (owned(usage.packageName)) {
       names.push(usage.name);
     }
@@ -246,7 +267,10 @@ function standardKeeps(box: ScopeBox, view: StandardViewId): boolean {
   if (view === 'afv') {
     return box.kind === 'action';
   }
-  return box.kind === 'state';
+  if (view === 'stv') {
+    return box.kind === 'state';
+  }
+  return box.kind === 'occurrence';
 }
 
 function boxInScope(box: ScopeBox, scope: PreviewScope, members: Set<string>, packages: Set<string>, roots: Map<string, ScopeBox>): boolean {
@@ -376,9 +400,12 @@ function ownerPackage(db: SysmlDB, name: string): string | undefined {
     ...db.getPartDefs(),
     ...db.getConstructDefs(),
     ...db.getActionDefs(),
+    ...db.getActionUsages(),
     ...db.getStateDefs(),
+    ...db.getStateUsages(),
     ...db.getPortDefs(),
     ...db.getViewUsages(),
+    ...db.getConstructUsages(),
     ...db.getUsages().filter((usage) => usage.kind === 'part'),
   ].find((item) => item.name === simple);
   if (named?.packageName) {
@@ -456,10 +483,13 @@ export function choiceForElement(choices: PreviewChoice[], db: SysmlDB, name: st
 }
 
 function standardViewFor(db: SysmlDB, name: string): StandardViewId | undefined {
-  if (db.getActionDefs().some((definition) => definition.name === name)) {
+  if (db.getSequences().some((sequence) => sequence.name === name)) {
+    return 'sv';
+  }
+  if (db.getActionDefs().some((definition) => definition.name === name) || db.getActionUsages().some((usage) => usage.name === name)) {
     return 'afv';
   }
-  if (db.getStateDefs().some((definition) => definition.name === name)) {
+  if (db.getStateDefs().some((definition) => definition.name === name) || db.getStateUsages().some((usage) => usage.name === name)) {
     return 'stv';
   }
   if (
