@@ -1300,6 +1300,81 @@ describe('reference models', () => {
     }
   });
 
+  it('draws membership as an indented tree that collapses', async () => {
+    const source = model('browser.sysml');
+    const host = await render(source, 'model-browser');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('«part def» Toaster');
+      expect(text).toContain('«part» element : HeatingElement');
+      expect(text).toContain('«part» tray');
+      expect(text).toContain('«port» power : PowerPort');
+      expect(text).toContain('«attribute» temperature : Real');
+      expect(text).toContain('«part» spare : HeatingElement');
+      expect(text).not.toContain('«unresolved»');
+      const rows = [...host.querySelectorAll('.sysml-browser-row')];
+      const xs = rows.map((row) => Number(row.querySelector('text')?.getAttribute('x')));
+      const toaster = xs[rows.findIndex((row) => row.textContent?.includes('«part def» Toaster'))];
+      const element = xs[rows.findIndex((row) => row.textContent?.includes('«part» element'))];
+      const power = xs[rows.findIndex((row) => row.textContent?.includes('«port» power'))];
+      expect(element).toBeGreaterThan(toaster ?? 0);
+      expect(power).toBeGreaterThan(element ?? 0);
+      const branch = host.querySelector('.sysml-browser-branch');
+      expect(branch).toBeTruthy();
+      branch?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const hidden = rows.filter((row) => (row as HTMLElement).style.display === 'none');
+      expect(hidden.length).toBeGreaterThan(0);
+      branch?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(rows.filter((row) => (row as HTMLElement).style.display === 'none')).toHaveLength(0);
+      expect(branch?.querySelector('.sysml-browser-mark')?.getAttribute('points')).toBe('0,1 8,1 4,8');
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws an element table and a relationship matrix', async () => {
+    const source = model('grid.sysml');
+    const host = await render(source, 'model-grid');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('table');
+      expect(text).toContain('relationship matrix');
+      expect(text).toContain('heater : HeatingElement');
+      expect(text).toContain('part def');
+      expect(text).toContain('requirement');
+      expect(text).toContain('limitHeat');
+      expect(text).toContain('×');
+      expect(host.querySelectorAll('.sysml-grid-cell').length).toBeGreaterThan(6);
+      expect(text).not.toContain('«unresolved»');
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws spatial items on a coordinate frame', async () => {
+    const source = model('geometry.sysml');
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getSpatialItems()).toEqual([
+      { name: 'tray', shape: 'Cuboid', quantity: 'temperature = 40', packageName: 'ToasterGeometry' },
+      { name: 'slot', shape: 'Rectangle', quantity: 'temperature = 180', packageName: 'ToasterGeometry' },
+    ]);
+    const host = await render(source, 'model-geometry');
+    try {
+      const text = host.textContent ?? '';
+      expect(text).toContain('coordinate frame');
+      expect(text).toContain('tray : Cuboid');
+      expect(text).toContain('slot : Rectangle');
+      expect(text).toContain('temperature = 40');
+      expect(text).toContain('temperature = 180');
+      expect(host.querySelectorAll('.sysml-shape')).toHaveLength(2);
+      expect(host.querySelectorAll('.sysml-axis')).toHaveLength(2);
+      expect(text).not.toContain('«unresolved»');
+    } finally {
+      host.remove();
+    }
+  });
+
   it('keeps the conjugate mark on an interface end', async () => {
     const source = model('conjugated-end.sysml');
     const db = new SysmlDB();

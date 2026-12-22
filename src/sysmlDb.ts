@@ -201,6 +201,17 @@ export interface SysmlSequence {
   successions: SysmlSequenceLink[];
 }
 
+/**
+ * An exposed spatial item in Geometry View (9.2.20.2.4).
+ * `shape` is the geometric item, such as `Cuboid`. `quantity` is a value drawn on it.
+ */
+export interface SysmlSpatialItem {
+  name: string;
+  shape: string;
+  quantity?: string;
+  packageName?: string;
+}
+
 /** A timeslice, snapshot, or event occurrence owned by an occurrence (8.2.3.9). */
 export interface SysmlOccurrenceMember {
   kind: 'timeslice' | 'snapshot' | 'event';
@@ -537,6 +548,7 @@ export class SysmlDB implements DiagramDB {
   private allocations: SysmlAllocation[] = [];
   private flowEdges: SysmlFlowEdge[] = [];
   private sequences: SysmlSequence[] = [];
+  private spatialItems: SysmlSpatialItem[] = [];
   private bindings: SysmlBinding[] = [];
   private exhibits: SysmlExhibit[] = [];
   private assertions: SysmlAssertion[] = [];
@@ -665,6 +677,14 @@ export class SysmlDB implements DiagramDB {
 
   getSequences(): SysmlSequence[] {
     return this.sequences.map(copySequence);
+  }
+
+  addSpatialItem(item: SysmlSpatialItem): void {
+    this.spatialItems.push(defined({ ...item }));
+  }
+
+  getSpatialItems(): SysmlSpatialItem[] {
+    return this.spatialItems.map((item) => defined({ ...item }));
   }
 
   addBinding(binding: SysmlBinding): void {
@@ -1020,6 +1040,7 @@ export class SysmlDB implements DiagramDB {
     this.allocations = [];
     this.flowEdges = [];
     this.sequences = [];
+    this.spatialItems = [];
     this.bindings = [];
     this.exhibits = [];
     this.assertions = [];

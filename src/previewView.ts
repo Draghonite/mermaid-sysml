@@ -1,7 +1,7 @@
 import type { SysmlDB } from './sysmlDb.js';
 
 /** Standard views from 9.2.20, Table 34. */
-export type StandardViewId = 'gv' | 'iv' | 'afv' | 'stv' | 'sv';
+export type StandardViewId = 'gv' | 'iv' | 'afv' | 'stv' | 'sv' | 'gev' | 'grv' | 'bv';
 
 /** Full model, one package, one view, or one standard view. Diagrams stay in the SysML graphical notation. */
 export type PreviewScope =
@@ -23,6 +23,9 @@ const STANDARD_LABELS: Record<StandardViewId, string> = {
   afv: 'Action Flow View (afv)',
   stv: 'State Transition View (stv)',
   sv: 'Sequence View (sv)',
+  gev: 'Geometry View (gev)',
+  grv: 'Grid View (grv)',
+  bv: 'Browser View (bv)',
 };
 
 const INTERCONNECTION_KINDS = new Set(['part', 'port', 'interface', 'connection']);
@@ -99,6 +102,15 @@ export function standardViews(db: SysmlDB): StandardViewId[] {
   }
   if (db.getSequences().length > 0) {
     views.push('sv');
+  }
+  if (db.getSpatialItems().length > 0) {
+    views.push('gev');
+  }
+  if (hasElementTable(db)) {
+    views.push('grv');
+  }
+  if (hasBrowser(db)) {
+    views.push('bv');
   }
   return views;
 }
@@ -270,7 +282,24 @@ function standardKeeps(box: ScopeBox, view: StandardViewId): boolean {
   if (view === 'stv') {
     return box.kind === 'state';
   }
-  return box.kind === 'occurrence';
+  if (view === 'sv') {
+    return box.kind === 'occurrence';
+  }
+  if (view === 'gev') {
+    return box.kind === 'geometry';
+  }
+  if (view === 'grv') {
+    return box.kind === 'grid';
+  }
+  return box.kind === 'browser';
+}
+
+function hasElementTable(db: SysmlDB): boolean {
+  return db.getViewUsages().some((usage) => usage.renderings.some((rendering) => rendering.includes('asElementTable')));
+}
+
+function hasBrowser(db: SysmlDB): boolean {
+  return db.getViewUsages().some((usage) => usage.renderings.some((rendering) => rendering.includes('asTree')));
 }
 
 function boxInScope(box: ScopeBox, scope: PreviewScope, members: Set<string>, packages: Set<string>, roots: Map<string, ScopeBox>): boolean {
@@ -485,6 +514,15 @@ export function choiceForElement(choices: PreviewChoice[], db: SysmlDB, name: st
 function standardViewFor(db: SysmlDB, name: string): StandardViewId | undefined {
   if (db.getSequences().some((sequence) => sequence.name === name)) {
     return 'sv';
+  }
+  if (db.getSpatialItems().some((item) => item.name === name)) {
+    return 'gev';
+  }
+  if (db.getViewUsages().some((usage) => usage.name === name && usage.renderings.some((rendering) => rendering.includes('asElementTable')))) {
+    return 'grv';
+  }
+  if (db.getViewUsages().some((usage) => usage.name === name && usage.renderings.some((rendering) => rendering.includes('asTree')))) {
+    return 'bv';
   }
   if (db.getActionDefs().some((definition) => definition.name === name) || db.getActionUsages().some((usage) => usage.name === name)) {
     return 'afv';

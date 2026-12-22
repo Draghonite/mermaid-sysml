@@ -486,7 +486,7 @@ title Toaster documentation
 
 ## Standard views
 
-Reference model `dev/models/standard-views.sysml`. The standalone preview can show the General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), and Sequence View (`sv`) from 9.2.20. A fence still draws the combined diagram.
+Reference model `dev/models/standard-views.sysml`. The standalone preview can show the General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), Sequence View (`sv`), Geometry View (`gev`), Grid View (`grv`), and Browser View (`bv`) from 9.2.20. A fence still draws the combined diagram.
 
 ```mermaid
 sysml-beta
@@ -658,6 +658,39 @@ sysml-beta
 title Toaster timing
 
 %% include: ./models/sequence.sysml
+```
+
+## Geometry view
+
+Reference model `dev/models/geometry.sysml`. Geometry View (`gev`) draws exposed spatial items on a coordinate frame (9.2.20.2.4). Each item keeps its shape, and a quantity such as temperature is written on the item. The preview switcher offers `gev`.
+
+```mermaid
+sysml-beta
+title Toaster geometry
+
+%% include: ./models/geometry.sysml
+```
+
+## Grid view
+
+Reference model `dev/models/grid.sysml`. Grid View (`grv`) arranges the elements exposed by a view rendered `asElementTable` in a rectangular grid (9.2.20.2.5). The table lists each element. The relationship matrix marks `satisfy` with `×`. The preview switcher offers `grv`.
+
+```mermaid
+sysml-beta
+title Toaster grid
+
+%% include: ./models/grid.sysml
+```
+
+## Browser view
+
+Reference model `dev/models/browser.sysml`. Browser View (`bv`) lists the members of an exposed root as an indented tree (9.2.20.2.2). A branch mark collapses and expands that row. The preview switcher offers `bv` when a view renders `asTreeDiagram`.
+
+```mermaid
+sysml-beta
+title Toaster browser
+
+%% include: ./models/browser.sysml
 ```
 
 ## Toaster-System

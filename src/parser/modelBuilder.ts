@@ -1418,6 +1418,12 @@ function collectConstructUsage(
       db.addSequence(sequence);
     }
   }
+  if (kind === 'item') {
+    const spatial = spatialUsage(parser, ctx, db, feature.name, feature.typeName, packageName);
+    if (spatial) {
+      db.addSpatialItem(spatial);
+    }
+  }
   db.addConstructUsage({
     kind,
     name: feature.name,
@@ -1526,6 +1532,81 @@ function sequenceOf(
     lifelines,
     messages,
     successions,
+  };
+}
+
+const SPATIAL_SHAPES = new Set([
+  'Box',
+  'Circle',
+  'Cone',
+  'Cuboid',
+  'Cylinder',
+  'Disc',
+  'Ellipse',
+  'Line',
+  'Rectangle',
+  'Sphere',
+  'Square',
+  'Triangle',
+]);
+
+function spatialShape(names: string[] | undefined): string | undefined {
+  for (const name of names ?? []) {
+    const simple = name.includes('::') ? name.slice(name.lastIndexOf('::') + 2) : name;
+    if (SPATIAL_SHAPES.has(simple)) {
+      return simple;
+    }
+  }
+  return undefined;
+}
+
+/** An item usage whose type or redefined `shape` is a geometric item (9.2.20.2.4). */
+function spatialUsage(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+  db: SysmlDB,
+  name: string,
+  typeName: string | undefined,
+  packageName: string | undefined,
+): { name: string; shape: string; quantity?: string; packageName?: string } | undefined {
+  let shape = spatialShape(typeName ? [typeName] : undefined);
+  let quantity: string | undefined;
+  const body = usageDefinitionBody(parser, ctx);
+  if (body) {
+    for (const item of childrenNamed(parser, body, 'definitionBodyItem')) {
+      const usage = bodyStatement(parser, item);
+      if (!usage) {
+        continue;
+      }
+      const rule = ruleName(parser, usage);
+      if (rule === 'attributeUsage') {
+        const attribute = buildAttribute(parser, usage);
+        if (!quantity && attribute.name && attribute.value) {
+          const unit = attribute.unit ? ` [${attribute.unit}]` : '';
+          quantity = `${attribute.name} = ${attribute.value}${unit}`;
+        }
+        continue;
+      }
+      if (rule === 'itemUsage') {
+        const nested = featureOf(parser, usage);
+        if (nested.redefines === 'shape' && nested.typeName) {
+          shape = spatialShape([nested.typeName]) ?? nested.typeName;
+        }
+      }
+    }
+  }
+  if (!shape && typeName) {
+    const definition = db.getConstructDefs().find((item) => item.kind === 'item' && item.name === typeName);
+    shape = spatialShape(definition?.specializes);
+  }
+  if (!shape) {
+    return undefined;
+  }
+  return {
+    name,
+    shape,
+    ...(quantity ? { quantity } : {}),
+    ...(packageName ? { packageName } : {}),
   };
 }
 

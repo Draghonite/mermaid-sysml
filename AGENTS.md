@@ -38,11 +38,11 @@ Clause 8 (page 195) is the normative metamodel. A model conforms when it meets t
 | Metadata | 8.2.3.27 | 287 |
 | Standard views a graphical tool must support | 9.2.20, Table 34 | 545 |
 
-Table 34 names eight standard views. The preview currently offers General View (`gv`, 8.2.3.5), Interconnection View (`iv`, 8.2.3.11), Action Flow View (`afv`, 8.2.3.17), State Transition View (`stv`, 8.2.3.18), and Sequence View (`sv`, 8.2.3.9). Geometry View (`gev`, 9.2.20.2.4), Grid View (`grv`, 9.2.20.2.5), and Browser View (`bv`, 9.2.20.2.2) are still open. User-defined views may go beyond that set (8.2.3.26).
+Table 34 names eight standard views. The preview offers General View (`gv`, 8.2.3.5), Interconnection View (`iv`, 8.2.3.11), Action Flow View (`afv`, 8.2.3.17), State Transition View (`stv`, 8.2.3.18), Sequence View (`sv`, 8.2.3.9), Geometry View (`gev`, 9.2.20.2.4), Grid View (`grv`, 9.2.20.2.5), and Browser View (`bv`, 9.2.20.2.2). User-defined views may go beyond that set (8.2.3.26).
 
 ## Drawing rules already in force
 
-- Draw one diagram for a `sysml` / `sysml-beta` fence. The standalone preview can show the standard views from 9.2.20, Table 34: General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), and Sequence View (`sv`).
+- Draw one diagram for a `sysml` / `sysml-beta` fence. The standalone preview can show the standard views from 9.2.20, Table 34: General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), Sequence View (`sv`), Geometry View (`gev`), Grid View (`grv`), and Browser View (`bv`).
 - Definition nodes are square and labeled `«… def»`. Usage nodes are rounded and labeled with the usage keyword, such as `«part»` or `«requirement»` (8.2.3.6, 8.2.3.11, 8.2.3.21).
 - The standalone `.sysml` preview has a view switcher. A fence still draws one combined diagram. Do not add a view switch to the Mermaid fence unless a later request asks for a fence view selector.
 - A referenced name that is not in the model is a dashed placeholder.
@@ -62,12 +62,18 @@ Table 34 names eight standard views. The preview currently offers General View (
 - `#Name` before `part def` or `part` is drawn with that element, as `«Name part def»` or `«Name part»`. A short name such as `<'id'>` is part of the identification (8.2.3.2, 8.2.3.6, 8.2.3.27).
 - An interface end typed `~Port` keeps the conjugate mark, as `base : ~Port` (8.2.3.12, 8.2.3.14).
 - Sequence View (`sv`) is the `sequence` compartment of an occurrence. Part heads sit across the top, lifelines run downward, and a message is a filled arrow between event occurrences (8.2.3.9, Table 34).
+- Geometry View (`gev`) draws exposed spatial items as wireframe shapes on a coordinate frame. A quantity such as temperature is written on the item (9.2.20.2.4, Table 34).
+- Grid View (`grv`) draws a view rendered `asElementTable` as a table of exposed elements and a relationship matrix. A `×` marks `satisfy` (9.2.20.2.5, Table 34).
+- Browser View (`bv`) draws a view rendered `asTreeDiagram` as an indented list of the exposed root and its members. A branch row collapses and expands (9.2.20.2.2, Table 34).
 - An unrestricted name is drawn in the single quotes that mark it. The editor grammar highlights the quoted name. The quotes are not part of the name.
 
 ## Remaining concepts
 
-These are open against clause 8.2.3 and Table 34. Clause 7 is not a source for new symbols. Take the next open item when the request is "Next". One item at a time. Match the figure in the clause, add a toaster model under `dev/models`, a gallery section, tests, and keep coverage above the thresholds in `vitest.config.ts`. Remove the item from this list when it is drawn.
+The standard views in 9.2.20, Table 34 are drawn. Clause 7 is not a source for new symbols. User-defined views may go beyond that set (8.2.3.26).
 
-1. Geometry View (`gev`, 9.2.20.2.4, Table 34). Spatial items. Clause 8.2.3 does not give this view a node grammar; follow 9.2.20.2.4.
-2. Grid View (`grv`, 9.2.20.2.5, Table 34). Exposed elements in a rectangular grid, including a table and a relationship matrix. Follow 9.2.20.2.5.
-3. Browser View (`bv`, 9.2.20.2.2, Table 34). Hierarchical membership as a collapsible tree. Follow 9.2.20.2.2.
+- `first` / `then` as its own statement, including the action flow and the use-case flow. `entry; then <state>` is dropped, and a transition name is dropped.
+- Use-case `decide`, `if` / `else`, `terminate`, and `succession flow`. `#precondition` and `#postcondition` constraints, `perform` on the subject and actor, the use-case short name, and actor subsetting.
+- A metadata feature on an item definition. Metadata-definition bodies (`:> annotatedElement`, `:>> baseType = … meta …`) and their short names. `abstract` and `nonunique`. `library package` is an ordinary package.
+- `in item` / `out item` on a port definition. An item usage's multiplicity and subset, including several spatial items that share one name.
+- A calculation result expression, and an analysis `return`.
+- A rendering body: nested column views, `:> asElementTable`, and `view :>> columnView`. A view usage typed by an undeclared standard view does not inherit that view.

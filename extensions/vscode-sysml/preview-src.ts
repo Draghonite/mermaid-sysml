@@ -13,6 +13,7 @@ import {
 } from '../../src/previewView.ts';
 import { SysmlDB } from '../../src/sysmlDb.ts';
 import { isSysmlSource } from './fence.js';
+import { toggleBrowserBranch } from '../../src/browserTree.ts';
 
 interface MermaidApi {
   initialize(config: MermaidConfig): void;
@@ -758,6 +759,18 @@ function schedule(): void {
     void renderAll();
   });
 }
+
+document.addEventListener('click', (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+  const row = target.closest('.sysml-browser-branch');
+  if (!row) {
+    return;
+  }
+  toggleBrowserBranch(row);
+});
 
 window.addEventListener('message', (event: MessageEvent<SysmlRenderMessage>) => {
   const msg = event.data;

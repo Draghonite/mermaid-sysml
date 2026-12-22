@@ -1,4 +1,5 @@
 import { select, type Selection } from 'd3';
+import { toggleBrowserBranch } from './browserTree.js';
 import type { ElkEdgeSection, ElkExtendedEdge, ElkNode, ElkPoint, ElkPort } from 'elkjs';
 import Elk from 'elkjs/lib/elk.bundled.js';
 import type { DiagramRenderer } from 'mermaid/dist/diagram-api/types.js';
@@ -29,6 +30,7 @@ import {
   type SysmlConstructUsage,
   type SysmlOccurrenceMember,
   type SysmlSequence,
+  type SysmlSpatialItem,
   type SysmlStateDef,
   type SysmlStateMember,
   type SysmlStateTransition,
@@ -61,7 +63,7 @@ interface BoxCompartment {
 
 interface BoxModel {
   id: string;
-  kind: 'part' | 'port' | 'interface' | 'enum' | 'connection' | 'requirement' | 'action' | 'item' | 'allocation' | 'metadata' | 'calc' | 'analysis' | 'constraint' | 'case' | 'verification' | 'use case' | 'view' | 'viewpoint' | 'rendering' | 'concern' | 'occurrence' | 'flow' | 'individual' | 'attribute' | 'extended' | 'state' | 'dot' | 'note' | 'timeslice' | 'snapshot' | 'event occurrence';
+  kind: 'part' | 'port' | 'interface' | 'enum' | 'connection' | 'requirement' | 'action' | 'item' | 'allocation' | 'metadata' | 'calc' | 'analysis' | 'constraint' | 'case' | 'verification' | 'use case' | 'view' | 'viewpoint' | 'rendering' | 'concern' | 'occurrence' | 'flow' | 'individual' | 'attribute' | 'extended' | 'state' | 'dot' | 'note' | 'timeslice' | 'snapshot' | 'event occurrence' | 'geometry' | 'grid' | 'browser';
   name: string;
   /** Stereotype word when it is not the kind, such as `Safety` for `#Safety def`. */
   keyword?: string;
@@ -113,6 +115,12 @@ interface BoxModel {
   successions?: { source: string; target: string; label?: string }[];
   /** Lifelines and messages in the sequence compartment (8.2.3.9). */
   sequence?: SequenceGraphic;
+  /** Coordinate frame and spatial items (9.2.20.2.4). */
+  geometry?: GeometryGraphic;
+  /** Element table and relationship matrix (9.2.20.2.5). */
+  grid?: GridGraphic;
+  /** Indented membership tree (9.2.20.2.2). */
+  browser?: BrowserGraphic;
 }
 
 interface SequenceGraphic {
@@ -127,6 +135,58 @@ interface SequenceGraphic {
   messages: { label: string; x1: number; x2: number; y: number }[];
   successions: { label: string; x: number; y1: number; y2: number }[];
 }
+
+interface GeometryGraphic {
+  width: number;
+  height: number;
+  originX: number;
+  originY: number;
+  axisRight: number;
+  axisTop: number;
+  items: {
+    name: string;
+    shape: string;
+    quantity?: string;
+    outline: 'rect' | 'ellipse' | 'triangle' | 'line';
+    x: number;
+    y: number;
+  }[];
+}
+
+interface GridCell {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text: string;
+  header: boolean;
+}
+
+interface GridGraphic {
+  width: number;
+  height: number;
+  captions: { text: string; x: number; y: number }[];
+  cells: GridCell[];
+}
+
+interface BrowserRow {
+  depth: number;
+  text: string;
+  branch: boolean;
+  path: string;
+}
+
+interface BrowserGraphic {
+  width: number;
+  height: number;
+  rows: BrowserRow[];
+}
+
+type BrowserMember =
+  | { kind: 'part-def'; name: string }
+  | { kind: 'part'; usage: SysmlPartUsage }
+  | { kind: 'port'; usage: SysmlPortUsage }
+  | { kind: 'attribute'; usage: SysmlAttributeUsage };
 
 interface LayoutEdge {
   id: string;
@@ -1599,6 +1659,432 @@ function constraintCompartments(constraints: SysmlRequirementConstraint[] | unde
 function sequenceShown(): boolean {
   const scope = getPreviewScope();
   return scope.kind === 'all' || (scope.kind === 'standard' && scope.view === 'sv');
+}
+
+function geometryShown(): boolean {
+  const scope = getPreviewScope();
+  return scope.kind === 'all' || (scope.kind === 'standard' && scope.view === 'gev');
+}
+
+function shapeOutline(shape: string): GeometryGraphic['items'][number]['outline'] {
+  if (shape === 'Triangle') {
+    return 'triangle';
+  }
+  if (shape === 'Line') {
+    return 'line';
+  }
+  if (['Circle', 'Cone', 'Cylinder', 'Disc', 'Ellipse', 'Sphere'].includes(shape)) {
+    return 'ellipse';
+  }
+  return 'rect';
+}
+
+/** Orthographic wireframe of spatial items on a coordinate frame (9.2.20.2.4). */
+function layoutGeometry(items: SysmlSpatialItem[]): GeometryGraphic {
+  const originX = 36;
+  const slot = 132;
+  const width = Math.max(originX + items.length * slot + 28, 180);
+  const height = 168;
+  const originY = height - 28;
+  return {
+    width,
+    height,
+    originX,
+    originY,
+    axisRight: width - 16,
+    axisTop: 16,
+    items: items.map((item, index) => ({
+      name: item.name,
+      shape: item.shape,
+      ...(item.quantity ? { quantity: item.quantity } : {}),
+      outline: shapeOutline(item.shape),
+      x: originX + 24 + index * slot,
+      y: originY - 118,
+    })),
+  };
+}
+
+function geometryBoxes(items: SysmlSpatialItem[]): BoxModel[] {
+  const groups = new Map<string, SysmlSpatialItem[]>();
+  for (const item of items) {
+    const key = item.packageName ?? '';
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  return [...groups].map(([packageName, group]) => {
+    const graphic = layoutGeometry(group);
+    return {
+      id: `geometry:${packageName || 'model'}`,
+      kind: 'geometry',
+      name: 'coordinate frame',
+      ...(packageName ? { packageName } : {}),
+      width: graphic.width + 24,
+      visualWidth: graphic.width + 24,
+      westPad: 0,
+      eastPad: 0,
+      height: 36 + graphic.height,
+      headerHeight: 28,
+      usage: false,
+      compound: false,
+      compartments: [],
+      ports: [],
+      flowDirections: {},
+      geometry: graphic,
+    };
+  });
+}
+
+function drawGeometry(body: Selection<SVGGElement, unknown, null, undefined>, graphic: GeometryGraphic, markerId: string): void {
+  const layer = body.append('g').attr('class', 'sysml-geometry');
+  layer
+    .append('line')
+    .attr('class', 'sysml-axis')
+    .attr('x1', graphic.originX)
+    .attr('y1', graphic.originY)
+    .attr('x2', graphic.axisRight)
+    .attr('y2', graphic.originY)
+    .attr('marker-end', `url(#${markerId})`);
+  layer
+    .append('line')
+    .attr('class', 'sysml-axis')
+    .attr('x1', graphic.originX)
+    .attr('y1', graphic.originY)
+    .attr('x2', graphic.originX)
+    .attr('y2', graphic.axisTop)
+    .attr('marker-end', `url(#${markerId})`);
+  layer.append('circle').attr('class', 'sysml-sequence-event').attr('cx', graphic.originX).attr('cy', graphic.originY).attr('r', 3);
+  layer
+    .append('text')
+    .attr('class', 'sysml-item')
+    .attr('x', graphic.axisRight)
+    .attr('y', graphic.originY + 16)
+    .attr('text-anchor', 'end')
+    .text('x');
+  layer
+    .append('text')
+    .attr('class', 'sysml-item')
+    .attr('x', graphic.originX - 10)
+    .attr('y', graphic.axisTop + 4)
+    .attr('text-anchor', 'end')
+    .text('y');
+  for (const item of graphic.items) {
+    const label = `${item.name} : ${item.shape}`;
+    if (item.outline === 'ellipse') {
+      layer
+        .append('ellipse')
+        .attr('class', 'sysml-shape')
+        .attr('cx', item.x + 48)
+        .attr('cy', item.y + 32)
+        .attr('rx', 40)
+        .attr('ry', 28);
+    } else if (item.outline === 'triangle') {
+      layer
+        .append('polygon')
+        .attr('class', 'sysml-shape')
+        .attr('points', `${item.x + 48},${item.y + 4} ${item.x + 92},${item.y + 60} ${item.x + 4},${item.y + 60}`);
+    } else if (item.outline === 'line') {
+      layer
+        .append('line')
+        .attr('class', 'sysml-shape')
+        .attr('x1', item.x + 8)
+        .attr('y1', item.y + 40)
+        .attr('x2', item.x + 88)
+        .attr('y2', item.y + 40);
+    } else {
+      layer.append('rect').attr('class', 'sysml-shape').attr('x', item.x).attr('y', item.y).attr('width', 96).attr('height', 64);
+    }
+    layer
+      .append('text')
+      .attr('class', 'sysml-usage-name')
+      .attr('x', item.x + 48)
+      .attr('y', item.y + 78)
+      .attr('text-anchor', 'middle')
+      .text(label);
+    if (item.quantity) {
+      layer
+        .append('text')
+        .attr('class', 'sysml-item')
+        .attr('x', item.x + 48)
+        .attr('y', item.y + 96)
+        .attr('text-anchor', 'middle')
+        .text(item.quantity);
+    }
+  }
+}
+
+function browserShown(): boolean {
+  const scope = getPreviewScope();
+  return scope.kind === 'all' || (scope.kind === 'standard' && scope.view === 'bv');
+}
+
+function typedName(name: string, typeName?: string): string {
+  return typeName ? `${name} : ${typeName}` : name;
+}
+
+function browserLabel(member: BrowserMember): string {
+  if (member.kind === 'part-def') {
+    return `«part def» ${member.name}`;
+  }
+  if (member.kind === 'part') {
+    return `«part» ${typedName(member.usage.name, member.usage.typeName)}`;
+  }
+  if (member.kind === 'port') {
+    return `«port» ${typedName(member.usage.name, member.usage.typeName)}`;
+  }
+  return `«attribute» ${typedName(member.usage.name, member.usage.typeName)}`;
+}
+
+function usageMember(usage: SysmlUsage): BrowserMember {
+  if (usage.kind === 'port') {
+    return { kind: 'port', usage };
+  }
+  if (usage.kind === 'attribute') {
+    return { kind: 'attribute', usage };
+  }
+  return { kind: 'part', usage };
+}
+
+function partMembers(usage: SysmlPartUsage): BrowserMember[] {
+  return [
+    ...(usage.children ?? []).map((child): BrowserMember => ({ kind: 'part', usage: child })),
+    ...(usage.ports ?? []).map((port): BrowserMember => ({ kind: 'port', usage: port })),
+    ...(usage.attributes ?? []).map((attribute): BrowserMember => ({ kind: 'attribute', usage: attribute })),
+  ];
+}
+
+function browserChildren(db: SysmlDB, member: BrowserMember): BrowserMember[] {
+  if (member.kind === 'part-def') {
+    return db.getUsages().flatMap((usage) => (usage.owner === member.name ? [usageMember(usage)] : []));
+  }
+  if (member.kind === 'part') {
+    return partMembers(member.usage);
+  }
+  return [];
+}
+
+/** Indented membership rows from an exposed root (9.2.20.2.2). */
+function browserRows(db: SysmlDB, name: string): BrowserRow[] {
+  const definition = db.getPartDefs().find((item) => item.name === name);
+  const usage = db.getUsages().find((item): item is SysmlPartUsage => item.kind === 'part' && item.name === name && item.owner === undefined);
+  const root: BrowserMember | undefined = definition
+    ? { kind: 'part-def', name }
+    : usage
+      ? { kind: 'part', usage }
+      : undefined;
+  if (!root) {
+    return [];
+  }
+  const rows: BrowserRow[] = [];
+  const walk = (member: BrowserMember, depth: number, path: string): void => {
+    const children = browserChildren(db, member);
+    rows.push({ depth, text: browserLabel(member), branch: children.length > 0, path });
+    children.forEach((child, index) => walk(child, depth + 1, `${path}/${index}`));
+  };
+  walk(root, 0, '0');
+  return rows;
+}
+
+function browserBoxes(db: SysmlDB): BoxModel[] {
+  const boxes: BoxModel[] = [];
+  for (const view of db.getViewUsages()) {
+    if (!view.renderings.some((rendering) => rendering.includes('asTree'))) {
+      continue;
+    }
+    const exposed = db.getExposes().filter((expose) => expose.view === view.name);
+    const rows = exposed.flatMap((expose) => {
+      const marker = expose.target.lastIndexOf('::');
+      const simple = marker >= 0 ? expose.target.slice(marker + 2) : expose.target;
+      return browserRows(db, simple);
+    });
+    if (rows.length === 0) {
+      continue;
+    }
+    const width = Math.max(...rows.map((row) => row.depth * 18 + 14 + textWidth(row.text)));
+    const graphic: BrowserGraphic = { width, height: rows.length * 22, rows };
+    boxes.push({
+      id: `browser:${view.name}`,
+      kind: 'browser',
+      name: view.name,
+      ...(view.packageName ? { packageName: view.packageName } : {}),
+      width: graphic.width + 24,
+      visualWidth: graphic.width + 24,
+      westPad: 0,
+      eastPad: 0,
+      height: 36 + graphic.height,
+      headerHeight: 28,
+      usage: false,
+      compound: false,
+      compartments: [],
+      ports: [],
+      flowDirections: {},
+      browser: graphic,
+    });
+  }
+  return boxes;
+}
+
+function drawBrowser(body: Selection<SVGGElement, unknown, null, undefined>, graphic: BrowserGraphic): void {
+  const layer = body.append('g').attr('class', 'sysml-browser');
+  graphic.rows.forEach((row, index) => {
+    const y = index * 22;
+    const group = layer
+      .append('g')
+      .attr('class', row.branch ? 'sysml-browser-row sysml-browser-branch' : 'sysml-browser-row')
+      .attr('data-path', row.path);
+    if (row.branch) {
+      group
+        .append('polygon')
+        .attr('class', 'sysml-browser-mark')
+        .attr('points', '0,1 8,1 4,8')
+        .attr('transform', `translate(${row.depth * 18},${y + 6})`);
+    }
+    group
+      .append('text')
+      .attr('class', 'sysml-item')
+      .attr('x', row.depth * 18 + 14)
+      .attr('y', y + 16)
+      .text(row.text);
+  });
+  layer.selectAll<SVGGElement, unknown>('.sysml-browser-branch').on('click', function (event: Event) {
+    event.stopPropagation();
+    toggleBrowserBranch(this);
+  });
+}
+
+function gridShown(): boolean {
+  const scope = getPreviewScope();
+  return scope.kind === 'all' || (scope.kind === 'standard' && scope.view === 'grv');
+}
+
+function gridElement(db: SysmlDB, name: string): { label: string; kind: string } {
+  const partDef = db.getPartDefs().find((definition) => definition.name === name);
+  if (partDef) {
+    return { label: name, kind: 'part def' };
+  }
+  const part = db.getUsages().find((usage) => usage.kind === 'part' && usage.name === name);
+  if (part && part.kind === 'part') {
+    return { label: part.typeName ? `${name} : ${part.typeName}` : name, kind: 'part' };
+  }
+  if (db.getRequirements().some((requirement) => requirement.name === name)) {
+    return { label: name, kind: 'requirement' };
+  }
+  const definition = db.getConstructDefs().find((item) => item.name === name);
+  if (definition) {
+    return { label: name, kind: definition.kind.endsWith('def') ? definition.kind : `${definition.kind} def` };
+  }
+  return { label: name, kind: 'element' };
+}
+
+function gridTable(headers: string[], body: string[][], top: number): { cells: GridCell[]; width: number; height: number } {
+  const rowHeight = 24;
+  const widths = headers.map((header, column) => {
+    const samples = [header, ...body.map((row) => row[column] ?? '')];
+    return Math.max(36, ...samples.map((text) => textWidth(text)));
+  });
+  const cells: GridCell[] = [];
+  const paint = (row: string[], y: number, header: boolean) => {
+    let x = 0;
+    row.forEach((text, column) => {
+      const width = widths[column] ?? 36;
+      cells.push({ x, y, width, height: rowHeight, text, header });
+      x += width;
+    });
+  };
+  paint(headers, top, true);
+  body.forEach((row, index) => paint(row, top + (index + 1) * rowHeight, false));
+  return { cells, width: widths.reduce((sum, width) => sum + width, 0), height: (body.length + 1) * rowHeight };
+}
+
+/** Element table and relationship matrix for a view rendered `asElementTable` (9.2.20.2.5). */
+function gridBoxes(db: SysmlDB): BoxModel[] {
+  const boxes: BoxModel[] = [];
+  for (const view of db.getViewUsages()) {
+    if (!view.renderings.some((rendering) => rendering.includes('asElementTable'))) {
+      continue;
+    }
+    const exposed = db.getExposes().filter((expose) => expose.view === view.name);
+    if (exposed.length === 0) {
+      continue;
+    }
+    const elements = exposed.map((expose) => {
+      const simple = expose.target.includes('::') ? expose.target.slice(expose.target.lastIndexOf('::') + 2) : expose.target;
+      return { name: simple, ...gridElement(db, simple) };
+    });
+    const names = new Set(elements.map((element) => element.name));
+    const marks = db.getSatisfactions().filter((link) => names.has(link.requirement) && names.has(link.by));
+    const rowHeaders = [...new Set(marks.map((link) => link.requirement))];
+    const columnHeaders = [...new Set(marks.map((link) => link.by))];
+    const table = gridTable(
+      ['#', 'Element', 'Kind'],
+      elements.map((element, index) => [String(index + 1), element.label, element.kind]),
+      18,
+    );
+    const cells = [...table.cells];
+    const captions = [{ text: 'table', x: 0, y: 14 }];
+    let height = 18 + table.height;
+    let width = table.width;
+    if (rowHeaders.length > 0 && columnHeaders.length > 0) {
+      const matrixTop = height + 28;
+      captions.push({ text: 'relationship matrix', x: 0, y: matrixTop - 6 });
+      const matrix = gridTable(
+        ['', ...columnHeaders],
+        rowHeaders.map((row) => [
+          row,
+          ...columnHeaders.map((column) => (marks.some((link) => link.requirement === row && link.by === column) ? '×' : '')),
+        ]),
+        matrixTop,
+      );
+      cells.push(...matrix.cells);
+      width = Math.max(width, matrix.width);
+      height = matrixTop + matrix.height;
+    }
+    const graphic: GridGraphic = { width, height, captions, cells };
+    boxes.push({
+      id: `grid:${view.name}`,
+      kind: 'grid',
+      name: view.name,
+      ...(view.packageName ? { packageName: view.packageName } : {}),
+      width: graphic.width + 24,
+      visualWidth: graphic.width + 24,
+      westPad: 0,
+      eastPad: 0,
+      height: 36 + graphic.height,
+      headerHeight: 28,
+      usage: false,
+      compound: false,
+      compartments: [],
+      ports: [],
+      flowDirections: {},
+      grid: graphic,
+    });
+  }
+  return boxes;
+}
+
+function drawGrid(body: Selection<SVGGElement, unknown, null, undefined>, graphic: GridGraphic): void {
+  const layer = body.append('g').attr('class', 'sysml-grid');
+  for (const caption of graphic.captions) {
+    layer
+      .append('text')
+      .attr('class', 'sysml-item')
+      .attr('x', caption.x)
+      .attr('y', caption.y)
+      .text(caption.text);
+  }
+  for (const cell of graphic.cells) {
+    layer
+      .append('rect')
+      .attr('class', 'sysml-grid-cell')
+      .attr('x', cell.x)
+      .attr('y', cell.y)
+      .attr('width', cell.width)
+      .attr('height', cell.height);
+    layer
+      .append('text')
+      .attr('class', cell.header ? 'sysml-block-name' : 'sysml-item')
+      .attr('x', cell.x + 8)
+      .attr('y', cell.y + 16)
+      .text(cell.text);
+  }
 }
 
 /** Heads across the top, dashed lifelines, and messages on a shared time row (8.2.3.9). */
@@ -3136,8 +3622,20 @@ export const renderer: DiagramRenderer = {
       ...buildActionBoxes([...db.getActionDefs(), ...db.getActionUsages()], db.getPerforms()),
       ...buildStateBoxes([...db.getStateDefs(), ...db.getStateUsages()]),
       ...buildConstructBoxes(db.getConstructDefs()),
-      ...buildConstructUsageBoxes(db.getConstructUsages(), sequenceShown() ? db.getSequences() : []),
+      ...buildConstructUsageBoxes(
+        db.getConstructUsages().filter((usage) => !(geometryShown() && db.getSpatialItems().some((item) => item.name === usage.name))),
+        sequenceShown() ? db.getSequences() : [],
+      ),
     ];
+    if (geometryShown()) {
+      boxes.push(...geometryBoxes(db.getSpatialItems()));
+    }
+    if (gridShown()) {
+      boxes.push(...gridBoxes(db));
+    }
+    if (browserShown()) {
+      boxes.push(...browserBoxes(db));
+    }
     boxes.push(...commentGraphics(db.getComments(), boxes).notes);
     boxes.push(...metadataGraphics(db.getMetadataFeatures(), boxes).notes);
     boxes.push(...representationGraphics(db.getRepresentations(), boxes).notes);
@@ -3739,6 +4237,60 @@ export const renderer: DiagramRenderer = {
           note.append('text').attr('class', 'sysml-item').attr('x', 10).attr('y', textY).text(line);
           textY += 16;
         }
+        continue;
+      }
+      if (box.kind === 'geometry' && box.geometry) {
+        const frame = nodeLayer.append('g').attr('class', 'sysml-block').attr('transform', `translate(${x},${y})`);
+        const frameWidth = node.width ?? box.visualWidth;
+        frame
+          .append('rect')
+          .attr('class', 'sysml-block-frame')
+          .attr('width', frameWidth)
+          .attr('height', nodeHeight);
+        frame
+          .append('text')
+          .attr('class', 'sysml-block-name')
+          .attr('x', frameWidth / 2)
+          .attr('y', 20)
+          .attr('text-anchor', 'middle')
+          .text('coordinate frame');
+        drawGeometry(frame.append('g').attr('transform', 'translate(12,28)'), box.geometry, markerId);
+        continue;
+      }
+      if (box.kind === 'grid' && box.grid) {
+        const frame = nodeLayer.append('g').attr('class', 'sysml-block').attr('transform', `translate(${x},${y})`);
+        const frameWidth = node.width ?? box.visualWidth;
+        frame
+          .append('rect')
+          .attr('class', 'sysml-block-frame')
+          .attr('width', frameWidth)
+          .attr('height', nodeHeight);
+        frame
+          .append('text')
+          .attr('class', 'sysml-block-name')
+          .attr('x', frameWidth / 2)
+          .attr('y', 20)
+          .attr('text-anchor', 'middle')
+          .text(box.name);
+        drawGrid(frame.append('g').attr('transform', 'translate(12,32)'), box.grid);
+        continue;
+      }
+      if (box.kind === 'browser' && box.browser) {
+        const frame = nodeLayer.append('g').attr('class', 'sysml-block').attr('transform', `translate(${x},${y})`);
+        const frameWidth = node.width ?? box.visualWidth;
+        frame
+          .append('rect')
+          .attr('class', 'sysml-block-frame')
+          .attr('width', frameWidth)
+          .attr('height', nodeHeight);
+        frame
+          .append('text')
+          .attr('class', 'sysml-block-name')
+          .attr('x', frameWidth / 2)
+          .attr('y', 20)
+          .attr('text-anchor', 'middle')
+          .text(box.name);
+        drawBrowser(frame.append('g').attr('transform', 'translate(12,32)'), box.browser);
         continue;
       }
       if (box.kind === 'dot') {

@@ -157,6 +157,24 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       fill: #000000;
       stroke: none;
     }
+    .sysml-axis {
+      fill: none;
+      stroke: #000000;
+      stroke-width: 1.5;
+    }
+    .sysml-browser-mark {
+      fill: #000000;
+      stroke: none;
+    }
+    .sysml-browser-branch {
+      cursor: pointer;
+    }
+    .sysml-shape,
+    .sysml-grid-cell {
+      fill: #ffffff;
+      stroke: #000000;
+      stroke-width: 1.5;
+    }
     .sysml-state-ref,
     .sysml-unresolved,
     .sysml-swimlane {

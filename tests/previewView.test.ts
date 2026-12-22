@@ -56,7 +56,7 @@ describe('preview views', () => {
     ]);
     expect(needsViewSwitcher(views)).toBe(true);
     const choices = previewChoices(views);
-    expect(choices.map((choice) => choice.id)).toEqual(['all', 'standard:gv', 'standard:iv', 'view:TableView', 'view:parts']);
+    expect(choices.map((choice) => choice.id)).toEqual(['all', 'standard:gv', 'standard:iv', 'standard:grv', 'view:TableView', 'view:parts']);
     expect(defaultPreviewChoice(choices)?.id).toBe('all');
 
     const packages = parse(exposeSource);
@@ -246,6 +246,57 @@ describe('preview views', () => {
       sequence.remove();
     }
 
+    setPreviewScope({ kind: 'standard', view: 'gev' });
+    const geometrySource = `sysml-beta\n${readFileSync(join(process.cwd(), 'dev/models/geometry.sysml'), 'utf8')}`;
+    const geometryDb = parse(geometrySource);
+    expect(previewChoices(geometryDb).map((choice) => choice.id)).toContain('standard:gev');
+    expect(choiceForElement(previewChoices(geometryDb), geometryDb, 'tray')?.id).toBe('standard:gev');
+    const geometry = await render(geometrySource, 'preview-gev');
+    try {
+      const text = geometry.textContent ?? '';
+      expect(text).toContain('coordinate frame');
+      expect(text).toContain('tray : Cuboid');
+      expect(text).toContain('temperature = 180');
+      expect(geometry.querySelectorAll('.sysml-shape').length).toBeGreaterThan(0);
+      expect(text).not.toContain('«item def»');
+    } finally {
+      geometry.remove();
+    }
+
+    setPreviewScope({ kind: 'standard', view: 'grv' });
+    const gridSource = `sysml-beta\n${readFileSync(join(process.cwd(), 'dev/models/grid.sysml'), 'utf8')}`;
+    const gridDb = parse(gridSource);
+    expect(previewChoices(gridDb).map((choice) => choice.id)).toContain('standard:grv');
+    const grid = await render(gridSource, 'preview-grv');
+    try {
+      const text = grid.textContent ?? '';
+      expect(text).toContain('table');
+      expect(text).toContain('relationship matrix');
+      expect(text).toContain('heater : HeatingElement');
+      expect(text).toContain('×');
+      expect(text).not.toContain('«part def»');
+    } finally {
+      grid.remove();
+    }
+
+    setPreviewScope({ kind: 'standard', view: 'bv' });
+    const browserSource = `sysml-beta\n${readFileSync(join(process.cwd(), 'dev/models/browser.sysml'), 'utf8')}`;
+    const browserDb = parse(browserSource);
+    expect(previewChoices(browserDb).map((choice) => choice.id)).toContain('standard:bv');
+    expect(choiceForElement(previewChoices(browserDb), browserDb, 'structure')?.id).toBe('standard:bv');
+    expect(choiceForElement(previewChoices(browserDb), browserDb, 'Toaster')?.id).toBe('standard:iv');
+    const browser = await render(browserSource, 'preview-bv');
+    try {
+      const text = browser.textContent ?? '';
+      expect(text).toContain('«part def» Toaster');
+      expect(text).toContain('«part» element : HeatingElement');
+      expect(text).toContain('«port» inlet : PowerPort');
+      expect(browser.querySelectorAll('.sysml-browser-row').length).toBeGreaterThan(3);
+      expect(text).not.toContain('«view def»');
+    } finally {
+      browser.remove();
+    }
+
     setPreviewScope({ kind: 'standard', view: 'gv' });
     const general = await render(standardSource, 'preview-gv');
     try {
@@ -258,5 +309,57 @@ describe('preview views', () => {
     } finally {
       general.remove();
     }
+  });
+
+  it('covers advanced previewView helper branches and edge cases', () => {
+    const text = [
+      'package ComplexPkg {',
+      '    view def MyView;',
+      '    view myView : MyView {',
+      '        expose ComplexPkg;',
+      '    }',
+      '    item def MyItem;',
+      '    item myItem : MyItem;',
+      '    action def MyAction;',
+      '    action myAction : MyAction;',
+      '    state def MyState;',
+      '    state myState : MyState;',
+      '}',
+    ].join('\n');
+    const db = parse(`sysml-beta\n${text}`);
+    const members = viewMemberIds(db, 'myView');
+    expect(members.has('myView')).toBe(true);
+    expect(members.has('MyView')).toBe(true);
+
+    expect(choiceForElement([], db, 'NonExistent')).toBeUndefined();
+
+    // Test boxInScope with various kinds (note, dot, unresolved, nested ids)
+    const scoped = applyPreviewScope(
+      [
+        { id: 'note1', kind: 'note', usage: false },
+        { id: 'dot1', kind: 'dot', usage: false },
+        { id: 'unres1', kind: 'unresolved', usage: false, unresolved: true },
+        { id: 'parent/child', kind: 'part', usage: true, packageName: 'ComplexPkg' },
+        { id: 'parent', kind: 'part', usage: false, packageName: 'ComplexPkg' },
+      ],
+      [],
+      [{ name: 'ComplexPkg' }],
+      { kind: 'package', name: 'ComplexPkg' },
+      new Set(['parent']),
+    );
+    expect(scoped.boxes.length).toBeGreaterThan(0);
+
+    // Test standard scope with action/state roots in gv
+    const stdScoped = applyPreviewScope(
+      [
+        { id: 'action1/sub', kind: 'action', usage: true },
+        { id: 'action1', kind: 'action', usage: false },
+      ],
+      [],
+      [],
+      { kind: 'standard', view: 'gv' },
+      new Set(),
+    );
+    expect(stdScoped.boxes.length).toBe(1);
   });
 });
