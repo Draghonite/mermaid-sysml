@@ -27,6 +27,8 @@ export interface SysmlPartDef {
   packageName?: string;
   /** Metadata prefix before `part def`, such as `Safety` for `#Safety part def` (8.2.3.6). */
   keyword?: string;
+  /** Metadata prefix tag such as `anglerFacing`. */
+  metadataKeyword?: string;
   /** Short name inside `<'…'>`, part of the identification (8.2.3.2). */
   shortName?: string;
   /** `variant` members of a variation, drawn in a `variants` compartment (8.2.3.6). */
@@ -243,6 +245,8 @@ export interface SysmlConstructUsage {
   name: string;
   /** Usage keyword when it is not the kind word, such as `assert constraint` (8.2.3.20). */
   keyword?: string;
+  /** Metadata prefix tag such as `anglerFacing`. */
+  metadataKeyword?: string;
   typeName?: string;
   packageName?: string;
   doc?: string;
@@ -466,6 +470,8 @@ export interface SysmlPartUsage extends SysmlFeature {
   redefines?: string;
   /** Metadata prefix before `part`, such as `Safety` for `#Safety part` (8.2.3.6). */
   keyword?: string;
+  /** Metadata prefix tag such as `anglerFacing`. */
+  metadataKeyword?: string;
   /** Short name inside `<'…'>`, part of the identification (8.2.3.2). */
   shortName?: string;
   /** `variant` members of a variation, drawn in a `variants` compartment (8.2.3.6). */
@@ -1223,6 +1229,7 @@ function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
     doc: definition.doc,
     packageName: definition.packageName,
     keyword: definition.keyword,
+    metadataKeyword: definition.metadataKeyword,
     shortName: definition.shortName,
     variants: present(definition.variants),
   });
@@ -1427,6 +1434,7 @@ function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
     subsets: usage.subsets,
     redefines: usage.redefines,
     keyword: usage.keyword,
+    metadataKeyword: usage.metadataKeyword,
     shortName: usage.shortName,
     variants: present(usage.variants),
     owner: usage.owner,

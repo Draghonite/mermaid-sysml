@@ -1723,14 +1723,14 @@ function collectPartDefinition(
   }
   const doc = joinDocs(docs);
   const variants = body ? variantLines(parser, body) : [];
-  const keyword = extensionKeywords(parser, ctx);
+  const metadataKeyword = extensionKeywords(parser, ctx);
   const shortName = shortNameOf(parser, declaration);
   db.addPartDef({
     name,
     ...(specializes ? { specializes } : {}),
     ...(doc ? { doc } : {}),
     ...(packageName ? { packageName } : {}),
-    ...(keyword ? { keyword } : {}),
+    ...(metadataKeyword ? { metadataKeyword } : {}),
     ...(shortName ? { shortName } : {}),
     ...(variants.length > 0 ? { variants } : {}),
   });
@@ -2155,9 +2155,9 @@ function buildPartUsage(
   if (feature.redefines) {
     usage.redefines = feature.redefines;
   }
-  const keyword = extensionKeywords(parser, ctx);
-  if (keyword) {
-    usage.keyword = keyword;
+  const metadataKeyword = extensionKeywords(parser, ctx);
+  if (metadataKeyword) {
+    usage.metadataKeyword = metadataKeyword;
   }
   const declaration = descendant(parser, ctx, 'usageDeclaration', NESTED_BODY);
   const shortName = shortNameOf(parser, declaration);

@@ -48,7 +48,7 @@ Table 34 names eight standard views. The preview offers General View (`gv`, 8.2.
 - Definition nodes are square and labeled `«… def»`. Usage nodes are rounded and labeled with the usage keyword, such as `«part»` or `«requirement»` (8.2.3.6, 8.2.3.11, 8.2.3.21).
 - The standalone `.sysml` preview has a view switcher. A fence still draws one combined diagram. Do not add a view switch to the Mermaid fence unless a later request asks for a fence view selector.
 - A referenced name that is not in the model is a dashed placeholder.
-- Keep the fixed light palette in `src/styles.ts`: white fills, black text, black borders, and black connector marks. Do not follow Mermaid's dark, forest, or neutral themes.
+- Keep the fixed light palette in `src/styles.ts`: white fills, dark slate text, dark slate borders (`#1e293b`), and standard neutral gray connectors (`#64748b`). Do not follow Mermaid's dark, forest, or neutral themes.
 - Parse with the grammars in `src/grammars` and `src/parser`. Layout and symbols live in `src/sysmlRenderer.ts`.
 - Documentation is a `doc` compartment (8.2.3.4, 8.2.3.5). It stays off unless a fence has a top-level `docs` directive or the preview Docs checkbox is on.
 - A part that performs actions of an action flow is a dashed swimlane. Lanes sit side by side and share the top and bottom edges (8.2.3.17).
@@ -61,10 +61,30 @@ Table 34 names eight standard views. The preview offers General View (`gv`, 8.2.
 - `assert constraint` is a dashed `«assert»` arrow from the asserting usage or definition to the constraint. The asserted constraint is a rounded `«assert constraint»` usage (8.2.3.20).
 - An import is a dashed arrow between packages labeled `«import»`, `«import»*`, or `«import»**`. A private import keeps that word inside the guillemets. A namespace that is imported and not declared is a dashed package (8.2.3.5).
 - An alias is `«alias»` under the name. Subsetting between usages is an open arrow, and redefinition is that arrow with a bar. A variation lists `variant` members in a `variants` compartment (8.2.3.6).
-- `#Name` before `part def` or `part` is drawn with that element, as `«Name part def»` or `«Name part»`. A short name such as `<'id'>` is part of the identification (8.2.3.2, 8.2.3.6, 8.2.3.27).
+- `#Name` before `part def` or `part` is drawn with that element, with metadata prefixes rendered as separate stereotype lines (e.g., `«anglerFacing»` above `«part def»`). A short name such as `<'id'>` is part of the identification (8.2.3.2, 8.2.3.6, 8.2.3.27).
 - An interface end typed `~Port` keeps the conjugate mark, as `base : ~Port` (8.2.3.12, 8.2.3.14).
 - Sequence View (`sv`) is the `sequence` compartment of an occurrence. Part heads sit across the top, lifelines run downward, and a message is a filled arrow between event occurrences (8.2.3.9, Table 34).
 - Geometry View (`gev`) draws exposed spatial items as wireframe shapes on a coordinate frame. A quantity such as temperature is written on the item (9.2.20.2.4, Table 34).
 - Grid View (`grv`) draws a view rendered `asElementTable` as a table of exposed elements and a relationship matrix. A `×` marks `satisfy` (9.2.20.2.5, Table 34).
 - Browser View (`bv`) draws a view rendered `asTreeDiagram` as an indented list of the exposed root and its members. A branch row collapses and expands (9.2.20.2.2, Table 34).
 - An unrestricted name is drawn in the single quotes that mark it. The editor grammar highlights the quoted name. The quotes are not part of the name.
+
+## Diagram Layout & Routing Engineering Plan
+
+To achieve professional-grade, publication-quality ELK layout placement and orthogonal connector routing across complex SysML v2 models (such as state machines, interconnection structure views, and nested compound blocks), the following engineering mandates are in force:
+
+1. **Advanced ELK Layout Options & Port Constraints**
+   - Use strict port side constraints (`'elk.portConstraints': 'FIXED_SIDE'`) and distributed port alignment (`'elk.portAlignment.default': 'DISTRIBUTED'`) so connection endpoints anchor cleanly on node boundaries without overlapping box headers or compartments.
+   - Configure container node layouts with hierarchical inclusion (`'elk.hierarchyHandling': 'INCLUDE_CHILDREN'`) and network simplex layering (`'elk.layered.layering.strategy': 'NETWORK_SIMPLEX'`) to prevent vertical stretching and wasted whitespace.
+
+2. **Orthogonal Edge Routing & Bend Minimization**
+   - Enforce pure orthogonal routing (`'elk.edgeRouting': 'ORTHOGONAL'`) with Brandes-Köpf node placement (`'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF'`) and layer sweep crossing minimization (`'elk.crossingMinimization.strategy': 'LAYER_SWEEP'`).
+   - Remove hardcoded heuristic overrides (`routeAttached`) wherever ELK native layered routing can provide direct, clean orthogonal paths.
+   - Apply smooth rounded corners (fillets) via quadratic curve smoothing in `pathOf` (`src/sysmlRenderer.ts`) for all orthogonal bends to ensure visual readability.
+
+3. **Compound Container Density & Bounding Control**
+   - Minimize internal padding (`padding: [top=..., left=16, bottom=14, right=16]`) on compound parts, states, and action containers to eliminate dead space.
+   - Ensure dynamic header height calculations accurately account for multi-line stereotypes (metadata tags + metamodel kinds) and compartments without triggering overflow or clipping.
+
+4. **Rigorous Visual Verification**
+   - Every complex model (including `FishOn.sysml` and system interconnection/state models) must be tested against automated layout checks and visual rendering verification to guarantee zero overlapping nodes, zero edge-through-node intersections, and optimal packing density.

@@ -67,6 +67,8 @@ interface BoxModel {
   name: string;
   /** Stereotype word when it is not the kind, such as `Safety` for `#Safety def`. */
   keyword?: string;
+  /** Metadata prefix tag such as `anglerFacing`. */
+  metadataKeyword?: string;
   /** `locale` of a comment note (8.2.3.4). */
   locale?: string;
   /** Header text when it differs from `name`, such as `<'R01'> reportedStatus`. */
@@ -384,9 +386,17 @@ function boxFrom(
   label?: string,
   rounded = kind === 'requirement',
   keyword?: string,
+  metadataKeyword?: string,
 ): BoxModel {
   const nameLine = label ?? (specializes && specializes.length > 0 ? `${name} :> ${specializes.join(', ')}` : name);
-  const lines = [guillemet(keywordOf(kind, rounded, keyword)), nameLine, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
+  const hasMetadata = Boolean(metadataKeyword);
+  const headerHt = hasMetadata ? HEADER_PAD + 2 * (STEREOTYPE_SIZE + 4) + NAME_SIZE + HEADER_PAD : HEADER_HEIGHT;
+  const lines = [
+    ...(metadataKeyword ? [guillemet(metadataKeyword)] : []),
+    guillemet(keywordOf(kind, rounded, keyword)),
+    nameLine,
+    ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines]),
+  ];
   let westPad = 0;
   let eastPad = 0;
   ports.forEach((port, index) => {
@@ -399,21 +409,22 @@ function boxFrom(
   });
   const visualWidth = Math.max(kind === 'interface' || kind === 'connection' || kind === 'requirement' ? 280 : 168, ...lines.map(textWidth));
   const body = compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0);
-  const portHeight = ports.length <= 2 ? HEADER_HEIGHT : 16 + ports.length * (PORT_SIZE + 10);
+  const portHeight = ports.length <= 2 ? headerHt : 16 + ports.length * (PORT_SIZE + 10);
   return {
     id: name,
     kind,
     name,
     ...(label ? { label } : {}),
     ...(keyword ? { keyword } : {}),
+    ...(metadataKeyword ? { metadataKeyword } : {}),
     ...(specializes && specializes.length > 0 ? { specializes } : {}),
     ...(packageName ? { packageName } : {}),
     width: visualWidth + westPad + eastPad,
     visualWidth,
     westPad,
     eastPad,
-    height: Math.max(HEADER_HEIGHT + body, portHeight),
-    headerHeight: HEADER_HEIGHT,
+    height: Math.max(headerHt + body, portHeight),
+    headerHeight: headerHt,
     usage: false,
     ...(rounded ? { rounded } : {}),
     compound: false,
@@ -466,7 +477,8 @@ function buildBoxes(
         owned(portUsages),
         label,
         false,
-        definition.keyword ? `${definition.keyword} part` : undefined,
+        definition.keyword,
+        definition.metadataKeyword,
       ),
     );
   }
@@ -746,12 +758,15 @@ function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: B
       'elk.algorithm': 'layered',
       'elk.direction': 'DOWN',
       'elk.edgeRouting': 'ORTHOGONAL',
+      'elk.layered.layering.strategy': 'LONGEST_PATH',
+      'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+      'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.portConstraints': 'FIXED_SIDE',
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.padding': `[top=${padTop},left=${box.westPad + 20},bottom=18,right=${box.eastPad + 20}]`,
-      'elk.spacing.nodeNode': '40',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '56',
-      'elk.spacing.edgeNode': '24',
+      'elk.spacing.nodeNode': '28',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '38',
+      'elk.spacing.edgeNode': '16',
     },
     ports: box.ports.map((port, index) => ({
       id: portElementId(id, port.name),
@@ -1171,8 +1186,8 @@ function layoutEdges(
         edges.push({
           id: `specialization-${index}`,
           kind: 'specialization',
-          sources: [targetId],
-          targets: [relationship.source],
+          sources: [relationship.source],
+          targets: [targetId],
         });
       }
       return;
@@ -2672,13 +2687,14 @@ function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]):
       'elk.direction': children.some((child) => child.swimlane) ? 'RIGHT' : 'DOWN',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-      'elk.layered.layering.strategy': 'LONGEST_PATH',
-      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+      'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
+      'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+      'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.nodeSize.constraints': 'MINIMUM_SIZE',
       'elk.nodeSize.minimum': `(${box.visualWidth},${box.height})`,
-      'elk.padding': `[top=${padTop},left=28,bottom=18,right=28]`,
-      'elk.spacing.nodeNode': children.some((child) => child.swimlane) ? '0' : '36',
-      'elk.layered.spacing.nodeNodeBetweenLayers': children.some((child) => child.swimlane) ? '0' : '48',
+      'elk.padding': `[top=${padTop},left=16,bottom=14,right=16]`,
+      'elk.spacing.nodeNode': children.some((child) => child.swimlane) ? '0' : '28',
+      'elk.layered.spacing.nodeNodeBetweenLayers': children.some((child) => child.swimlane) ? '0' : '36',
       'elk.spacing.edgeNode': '16',
     },
     children: children.map((child) => elkNodeFor(child, boxes, ownedEdges)),
@@ -2862,16 +2878,17 @@ function packageNode(
       'elk.direction': 'DOWN',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.layered.layering.strategy': 'LONGEST_PATH',
-      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+      'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+      'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.separateConnectedComponents': 'true',
       'elk.aspectRatio': '1.15',
       'elk.nodeSize.constraints': 'MINIMUM_SIZE',
       'elk.nodeSize.minimum': `(${Math.max(160, docWidth)},${topPad + 36})`,
       'elk.padding': `[top=${topPad},left=28,bottom=22,right=36]`,
-      'elk.spacing.nodeNode': '40',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '56',
-      'elk.spacing.edgeNode': '24',
-      'elk.spacing.componentComponent': '36',
+      'elk.spacing.nodeNode': '28',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '38',
+      'elk.spacing.edgeNode': '16',
+      'elk.spacing.componentComponent': '32',
     },
     children,
     edges: edges
@@ -3557,14 +3574,30 @@ function appendClassifierHeader(
   title: string,
   usage: boolean,
   alias?: string,
+  metadataStereotype?: string,
 ): void {
-  const nameY = stereotype ? HEADER_PAD + STEREOTYPE_SIZE + 4 + NAME_SIZE : HEADER_PAD + NAME_SIZE;
-  if (stereotype) {
+  const lineCount = (metadataStereotype ? 1 : 0) + (stereotype ? 1 : 0);
+  const nameY = lineCount === 2 
+    ? HEADER_PAD + STEREOTYPE_SIZE + 4 + STEREOTYPE_SIZE + 4 + NAME_SIZE
+    : lineCount === 1 
+      ? HEADER_PAD + STEREOTYPE_SIZE + 4 + NAME_SIZE 
+      : HEADER_PAD + NAME_SIZE;
+  if (metadataStereotype) {
     body
       .append('text')
       .attr('class', 'sysml-block-stereotype')
       .attr('x', centerX)
       .attr('y', HEADER_PAD + STEREOTYPE_SIZE)
+      .attr('text-anchor', 'middle')
+      .text(metadataStereotype);
+  }
+  if (stereotype) {
+    const stereoY = metadataStereotype ? HEADER_PAD + STEREOTYPE_SIZE + 4 + STEREOTYPE_SIZE : HEADER_PAD + STEREOTYPE_SIZE;
+    body
+      .append('text')
+      .attr('class', 'sysml-block-stereotype')
+      .attr('x', centerX)
+      .attr('y', stereoY)
       .attr('text-anchor', 'middle')
       .text(stereotype);
   }
@@ -3981,7 +4014,7 @@ export const renderer: DiagramRenderer = {
       if (composed) {
         points = composed;
       } else if (
-        (meta.kind === 'specialization' || meta.kind === 'succession' || meta.kind === 'transition') &&
+        meta.kind === 'succession' &&
         sourceNode &&
         targetNode
       ) {
@@ -4082,12 +4115,17 @@ export const renderer: DiagramRenderer = {
         drawn = [start, ...points.slice(1)];
         markerLayer.append('path').attr('class', 'sysml-portion-mark').attr('d', portionMark(origin, next, radius));
       } else if (meta.kind === 'specialization' && points.length > 1) {
-        const base = moveToward(origin, next, MARKER_SIZE);
-        drawn = [base, ...points.slice(1)];
-        markerLayer
-          .append('polygon')
-          .attr('class', 'sysml-specialization-triangle')
-          .attr('points', generalizationTriangle(origin, next, MARKER_SIZE));
+        const tip = points[points.length - 1];
+        const away = points[points.length - 2];
+        if (tip && away) {
+          const base = moveToward(tip, away, MARKER_SIZE);
+          points[points.length - 1] = base;
+          drawn = points;
+          markerLayer
+            .append('polygon')
+            .attr('class', 'sysml-specialization-triangle')
+            .attr('points', generalizationTriangle(tip, away, MARKER_SIZE));
+        }
       } else if (meta.kind === 'end' && points.length > 1) {
         const tip = points[points.length - 1];
         const prev = points[points.length - 2];
@@ -4337,6 +4375,7 @@ export const renderer: DiagramRenderer = {
         blockTitle,
         box.usage,
         box.aliases && box.aliases.length > 0 ? `${guillemet('alias')} ${box.aliases.join(', ')}` : undefined,
+        box.metadataKeyword ? guillemet(box.metadataKeyword) : undefined,
       );
       if (box.parallel) {
         body

@@ -1234,7 +1234,7 @@ describe('reference models', () => {
     expect(db.getPartDefs()).toEqual([
       {
         name: 'HeatingElement',
-        keyword: 'Safety',
+        metadataKeyword: 'Safety',
         shortName: 'H1',
         packageName: 'ToasterLimits',
       },
@@ -1244,7 +1244,7 @@ describe('reference models', () => {
         kind: 'part',
         name: 'element',
         typeName: 'HeatingElement',
-        keyword: 'Safety',
+        metadataKeyword: 'Safety',
         shortName: 'coil',
         packageName: 'ToasterLimits',
       },
@@ -1252,9 +1252,11 @@ describe('reference models', () => {
     const host = await render(source, 'model-metadata-prefix');
     try {
       const text = host.textContent ?? '';
-      expect(text).toContain('«Safety part def»');
+      expect(text).toContain('«Safety»');
+      expect(text).toContain('«part def»');
       expect(text).toContain("<'H1'> HeatingElement");
-      expect(text).toContain('«Safety part»');
+      expect(text).toContain('«Safety»');
+      expect(text).toContain('«part»');
       expect(text).toContain("<'coil'> element : HeatingElement");
       expect(text).toContain('«metadata def»');
       expect(text).not.toContain('«unresolved»');
