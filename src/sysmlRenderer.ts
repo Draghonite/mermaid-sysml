@@ -761,7 +761,7 @@ function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: B
       'elk.layered.layering.strategy': 'LONGEST_PATH',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
       'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
-      'elk.portConstraints': 'FIXED_SIDE',
+      'elk.portConstraints': 'FREE',
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.padding': `[top=${padTop},left=${box.westPad + 20},bottom=18,right=${box.eastPad + 20}]`,
       'elk.spacing.nodeNode': '28',
@@ -2707,7 +2707,7 @@ function defNode(box: BoxModel): ElkNode {
     id: box.id,
     width: box.width,
     height: box.height,
-    layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
+    layoutOptions: { 'elk.portConstraints': 'FREE' },
     ports: box.ports.map((port, index) => ({
       id: portElementId(box.id, port.name),
       width: PORT_SIZE,
@@ -3215,48 +3215,6 @@ function routeCompositionGroup(owner: Bounds, parts: Bounds[], blockers: Bounds[
   return routes;
 }
 
-function routeAnchors(start: ElkPoint, end: ElkPoint, obstacles: Bounds[], lane: number): ElkPoint[] {
-  const shift = lane * 14;
-  const midX = (start.x + end.x) / 2 + shift;
-  const midY = (start.y + end.y) / 2 + shift;
-  let left = Math.min(start.x, end.x);
-  let right = Math.max(start.x, end.x);
-  let top = Math.min(start.y, end.y);
-  let bottom = Math.max(start.y, end.y);
-  for (const rect of obstacles) {
-    left = Math.min(left, rect.x);
-    right = Math.max(right, rect.x + rect.width);
-    top = Math.min(top, rect.y);
-    bottom = Math.max(bottom, rect.y + rect.height);
-  }
-  const gap = 24 + shift;
-  const step = 36 + shift;
-  const candidates = [
-    [start, { x: end.x, y: start.y }, end],
-    [start, { x: start.x, y: end.y }, end],
-    [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end],
-    [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end],
-    [start, { x: start.x, y: start.y - step }, { x: end.x, y: start.y - step }, end],
-    [start, { x: start.x, y: start.y + step }, { x: end.x, y: start.y + step }, end],
-    [start, { x: start.x, y: top - gap }, { x: end.x, y: top - gap }, end],
-    [start, { x: start.x, y: bottom + gap }, { x: end.x, y: bottom + gap }, end],
-    [start, { x: left - gap, y: start.y }, { x: left - gap, y: end.y }, end],
-    [start, { x: right + gap, y: start.y }, { x: right + gap, y: end.y }, end],
-  ];
-  const clear = candidates.filter((candidate) => !pathHits(candidate, obstacles));
-  const pool = clear.length > 0 ? clear : candidates;
-  pool.sort((a, b) => pathLength(a) - pathLength(b));
-  return dedupePoints(pool[0] ?? [start, end]);
-}
-
-function pointInside(bounds: Bounds, point: ElkPoint): boolean {
-  return point.x >= bounds.x && point.x <= bounds.x + bounds.width && point.y >= bounds.y && point.y <= bounds.y + bounds.height;
-}
-
-function strictlyInside(bounds: Bounds, point: ElkPoint): boolean {
-  return point.x > bounds.x && point.x < bounds.x + bounds.width && point.y > bounds.y && point.y < bounds.y + bounds.height;
-}
-
 /** Move an endpoint onto the visual frame without turning the last segment into a diagonal. */
 function snapEndOrthogonal(points: ElkPoint[], atEnd: boolean, snapped: ElkPoint): ElkPoint[] {
   const copy = points.map((point) => ({ x: point.x, y: point.y }));
@@ -3289,8 +3247,39 @@ function snapToVisual(point: ElkPoint, node: ElkNode, box: BoxModel): ElkPoint {
   };
 }
 
-function pathOf(points: ElkPoint[]): string {
-  return points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
+function pathOf(points: ElkPoint[], radius = 5): string {
+  if (points.length < 2) {
+    return '';
+  }
+  if (points.length === 2) {
+    return `M${points[0].x},${points[0].y} L${points[1].x},${points[1].y}`;
+  }
+  let d = `M${points[0].x},${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = points[i - 1];
+    const curr = points[i];
+    const next = points[i + 1];
+    if (!prev || !curr || !next) {
+      continue;
+    }
+    const dPrev = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+    const dNext = Math.hypot(next.x - curr.x, next.y - curr.y);
+    const r = Math.min(radius, dPrev / 2, dNext / 2);
+    if (r <= 0) {
+      d += ` L${curr.x},${curr.y}`;
+      continue;
+    }
+    const bx = curr.x - Math.sign(curr.x - prev.x) * r;
+    const by = curr.y - Math.sign(curr.y - prev.y) * r;
+    const ax = curr.x + Math.sign(next.x - curr.x) * r;
+    const ay = curr.y + Math.sign(next.y - curr.y) * r;
+    d += ` L${bx},${by} Q${curr.x},${curr.y} ${ax},${ay}`;
+  }
+  const last = points[points.length - 1];
+  if (last) {
+    d += ` L${last.x},${last.y}`;
+  }
+  return d;
 }
 
 interface LabelSpot {
@@ -3791,16 +3780,19 @@ export const renderer: DiagramRenderer = {
         'elk.algorithm': 'layered',
         'elk.direction': 'DOWN',
         'elk.edgeRouting': 'ORTHOGONAL',
-        'elk.layered.layering.strategy': 'LONGEST_PATH',
-        'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+        'elk.portConstraints': 'FREE',
+        'elk.portAlignment.default': 'DISTRIBUTED',
+        'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
+        'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+        'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
         'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
         'elk.separateConnectedComponents': 'true',
         'elk.aspectRatio': '1.15',
-        'elk.spacing.nodeNode': '40',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '56',
-        'elk.spacing.edgeNode': '24',
-        'elk.spacing.edgeEdge': '16',
-        'elk.spacing.componentComponent': '36',
+        'elk.spacing.nodeNode': '28',
+        'elk.layered.spacing.nodeNodeBetweenLayers': '38',
+        'elk.spacing.edgeNode': '16',
+        'elk.spacing.edgeEdge': '12',
+        'elk.spacing.componentComponent': '32',
         'elk.padding': '[top=12,left=16,bottom=12,right=16]',
       },
       children: [
@@ -4007,10 +3999,6 @@ export const renderer: DiagramRenderer = {
       const targetNode = nodeById.get(meta.targets[0] ?? '');
       let points: ElkPoint[];
       const composed = compositionRoutes.get(meta.id);
-      const alongPorts =
-        meta.kind === 'connect' || meta.kind === 'flow' || meta.kind === 'message' || meta.kind === 'succession-flow' || meta.kind === 'bind';
-      const portSource = alongPorts ? portAnchors.get(meta.sources[0] ?? '') : undefined;
-      const portTarget = alongPorts ? portAnchors.get(meta.targets[0] ?? '') : undefined;
       if (composed) {
         points = composed;
       } else if (
@@ -4023,44 +4011,6 @@ export const renderer: DiagramRenderer = {
           visualBounds(targetNode),
           placed.nodes.filter((candidate) => candidate !== sourceNode && candidate !== targetNode).map(visualBounds),
         );
-      } else if (alongPorts && portSource && portTarget) {
-        const source = portSource;
-        const target = portTarget;
-        const obstacles = placed.nodes
-          .filter((candidate) => {
-            const bounds = visualBounds(candidate);
-            return !strictlyInside(bounds, source) && !strictlyInside(bounds, target);
-          })
-          .flatMap((candidate) => {
-            const bounds = visualBounds(candidate);
-            const margin = pointInside(bounds, source) || pointInside(bounds, target) ? 0 : 6;
-            const frame = {
-              x: bounds.x - margin,
-              y: bounds.y - margin,
-              width: bounds.width + margin * 2,
-              height: bounds.height + margin * 2,
-            };
-            const pads: Bounds[] = [frame];
-            if (candidate.box.eastPad > 12) {
-              pads.push({
-                x: bounds.x + bounds.width + 4,
-                y: bounds.y,
-                width: candidate.box.eastPad - 4,
-                height: bounds.height,
-              });
-            }
-            if (candidate.box.westPad > 12) {
-              pads.push({
-                x: bounds.x - candidate.box.westPad,
-                y: bounds.y,
-                width: candidate.box.westPad - 4,
-                height: bounds.height,
-              });
-            }
-            return pads;
-          });
-        points = routeAnchors(source, target, obstacles, fallbackLane);
-        fallbackLane += 1;
       } else if (section) {
         points = sectionPoints(section).map((point) => ({ x: point.x + placedEdge.ox, y: point.y + placedEdge.oy }));
         if (sourceNode && points[0]) {
