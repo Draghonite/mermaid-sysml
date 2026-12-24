@@ -2,6 +2,7 @@ import mermaid from 'mermaid';
 import { lexer, parser } from 'marked';
 import type { Token, Tokens } from 'marked';
 import { sysmlDiagram } from '../src/index.js';
+import { toggleBrowserBranch } from '../src/browserTree.js';
 import examples from './examples.md?raw';
 
 const modelSources = import.meta.glob('./models/*.sysml', {
@@ -87,6 +88,18 @@ async function renderGallery(): Promise<void> {
     }
   }
 }
+
+document.addEventListener('click', (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+  const row = target.closest('.sysml-browser-branch');
+  if (!row) {
+    return;
+  }
+  toggleBrowserBranch(row);
+});
 
 renderGallery().catch((error: unknown) => {
   console.error(error);
