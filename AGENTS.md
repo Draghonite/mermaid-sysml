@@ -46,6 +46,7 @@ Table 34 names eight standard views. The preview offers General View (`gv`, 8.2.
 
 - Draw one diagram for a `sysml` / `sysml-beta` fence. The standalone preview can show the standard views from 9.2.20, Table 34: General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), Sequence View (`sv`), Geometry View (`gev`), Grid View (`grv`), and Browser View (`bv`).
 - Definition nodes are square and labeled `«… def»`. Usage nodes are rounded and labeled with the usage keyword, such as `«part»` or `«requirement»` (8.2.3.6, 8.2.3.11, 8.2.3.21).
+- A nested part listed in a `parts` compartment stays in that compartment. A composition diamond is drawn from the owner to the part type only when that type is an unresolved placeholder (8.2.3.6, 8.2.3.11).
 - The standalone `.sysml` preview has a view switcher. A fence still draws one combined diagram. Do not add a view switch to the Mermaid fence unless a later request asks for a fence view selector.
 - A referenced name that is not in the model is a dashed placeholder.
 - Keep the fixed light palette in `src/styles.ts`: white fills, dark slate text, dark slate borders (`#1e293b`), and standard neutral gray connectors (`#64748b`). Do not follow Mermaid's dark, forest, or neutral themes.

@@ -54,6 +54,13 @@ describe('scalability stress test', () => {
     expect(host.querySelectorAll('.sysml-edge-flow').length).toBeGreaterThanOrEqual(7);
     expect(host.querySelectorAll('.sysml-edge-succession').length).toBeGreaterThanOrEqual(20);
     expect((host.textContent ?? '').includes('unresolved')).toBe(false);
+    expect(host.querySelectorAll('.sysml-composition-diamond').length).toBe(0);
+    const labelSpots = [...host.querySelectorAll('.sysml-edge-label')].map(
+      (label) => `${label.getAttribute('x')},${label.getAttribute('y')},${label.textContent ?? ''}`,
+    );
+    expect(new Set(labelSpots).size).toBe(labelSpots.length);
+    expect(host.textContent ?? '').toContain('cpuCore0 : ProcessorCore');
+    expect(host.textContent ?? '').toContain('ground : GroundControlStation');
 
     const frames = [...host.querySelectorAll('.sysml-block')].map((node) => {
       const transform = node.getAttribute('transform') ?? '';

@@ -190,6 +190,10 @@ package DeepSpaceMissionStressTest {
         private import Types::*;
         private import Interfaces::*;
 
+        package Definitions {
+            private import Types::*;
+            private import Interfaces::*;
+
         // --- Base & Component Definitions ---
         part def PhysicalComponent {
             attribute mass : MassKg;
@@ -449,9 +453,13 @@ package DeepSpaceMissionStressTest {
             connect opticalTx.optical to orbiterOptical;
             connect rfBackup.rf to orbiterRF;
         }
+        }
 
-        // --- Top-Level System Assembly ---
-        part deepSpaceMission {
+        package Assembly {
+            private import Definitions::*;
+
+            // --- Top-Level System Assembly ---
+            part deepSpaceMission {
             part ground : GroundControlStation;
             part orbiter : RelayOrbiter;
             part rover : AutonomousRover;
@@ -469,6 +477,7 @@ package DeepSpaceMissionStressTest {
             flow of CommandPacket from orbiter.obcPrimary.dataBus to rover.navComputer.dataBus;
             flow of TelemetryFrame from rover.navComputer.dataBus to orbiter.obcPrimary.dataBus;
             flow of TelemetryFrame from orbiter.obcPrimary.dataBus to ground.missionOps.dataBus;
+        }
         }
     }
 
@@ -637,23 +646,24 @@ package DeepSpaceMissionStressTest {
     // 7. VERIFICATION & ALLOCATION PACKAGE (Cross-Cutting Relationships)
     // =========================================================================
     package Verification {
-        private import Architecture::*;
+        private import Architecture::Definitions::*;
+        private import Architecture::Assembly::*;
         private import Behavior::*;
         private import Requirements::*;
 
         // Functional-to-physical allocations
-        allocate executeMission to deepSpaceMission;
-        allocate executeMission.planRoute to deepSpaceMission.rover.navComputer;
-        allocate executeMission.acquireScience to deepSpaceMission.rover.arm;
-        allocate executeMission.relayData to deepSpaceMission.orbiter;
-        allocate executeMission.archiveData to deepSpaceMission.ground.scienceArchive;
+        allocate executeMission to Architecture::Assembly::deepSpaceMission;
+        allocate executeMission.planRoute to Architecture::Assembly::deepSpaceMission.rover.navComputer;
+        allocate executeMission.acquireScience to Architecture::Assembly::deepSpaceMission.rover.arm;
+        allocate executeMission.relayData to Architecture::Assembly::deepSpaceMission.orbiter;
+        allocate executeMission.archiveData to Architecture::Assembly::deepSpaceMission.ground.scienceArchive;
 
         // Requirement satisfaction bindings
-        satisfy missionRequirements.massBudget by deepSpaceMission;
-        satisfy missionRequirements.powerMargin by deepSpaceMission.orbiter.pdu;
-        satisfy missionRequirements.opticalRate by deepSpaceMission.orbiter.commsGroundOpt;
-        satisfy missionRequirements.navLatency by deepSpaceMission.rover.navComputer;
-        satisfy missionRequirements.thermalEnv by deepSpaceMission.rover.thermalPump;
+        satisfy missionRequirements.massBudget by Architecture::Assembly::deepSpaceMission;
+        satisfy missionRequirements.powerMargin by Architecture::Assembly::deepSpaceMission.orbiter.pdu;
+        satisfy missionRequirements.opticalRate by Architecture::Assembly::deepSpaceMission.orbiter.commsGroundOpt;
+        satisfy missionRequirements.navLatency by Architecture::Assembly::deepSpaceMission.rover.navComputer;
+        satisfy missionRequirements.thermalEnv by Architecture::Assembly::deepSpaceMission.rover.thermalPump;
 
         // Verification definitions
         verification def MassRollupTest {
@@ -685,7 +695,7 @@ package DeepSpaceMissionStressTest {
 
         view systemTaxonomyView : StructuralBDDViewDef {
             doc /* Part definitions and specialization hierarchy across the flight and ground segments. */
-            expose Architecture::*;
+            expose Architecture::Definitions::*;
         }
 
         view interfaceCatalogView : StructuralBDDViewDef {
@@ -696,23 +706,23 @@ package DeepSpaceMissionStressTest {
 
         view missionContextIBDView : InterconnectionIBDViewDef {
             doc /* Top-level cross-segment interfaces and command/telemetry flows. */
-            expose Architecture::deepSpaceMission::*;
+            expose Architecture::Assembly::deepSpaceMission::*;
         }
 
         view orbiterInternalIBDView : InterconnectionIBDViewDef {
             doc /* RelayOrbiter high fan-out power, data, and thermal wiring. */
-            expose Architecture::RelayOrbiter::*;
+            expose Architecture::Definitions::RelayOrbiter::*;
         }
 
         view roverInternalIBDView : InterconnectionIBDViewDef {
             doc /* AutonomousRover power, command, science flow, and thermal wiring. */
-            expose Architecture::AutonomousRover::*;
+            expose Architecture::Definitions::AutonomousRover::*;
         }
 
         view roverChassisIBDView : InterconnectionIBDViewDef {
             doc /* Mechanical and actuator wiring inside MobilityChassis and ScienceArmAssembly. */
-            expose Architecture::MobilityChassis::*;
-            expose Architecture::ScienceArmAssembly::*;
+            expose Architecture::Definitions::MobilityChassis::*;
+            expose Architecture::Definitions::ScienceArmAssembly::*;
         }
 
         view missionActionFlowView : ActionFlowViewDef {

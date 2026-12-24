@@ -41,7 +41,7 @@ This document provides a comprehensive mapping from every major SysML v2 constru
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`occurrenceDefinition`, `itemDefinition`, `partDefinition`).
   - Model Builder: `src/parser/modelBuilder.ts` (`collectPartDefinition`, `collectSimpleDefinition`).
   - Database: `src/sysmlDb.ts` (`getPartDefs`, `getItemDefs`, `getRootPartUsages`).
-  - Renderer: `src/sysmlRenderer.ts` (Part boxes, composition diamonds, occurrence compartments).
+  - Renderer: `src/sysmlRenderer.ts` (Part boxes, `parts` compartments, composition diamonds for unresolved types, occurrence compartments).
   - Tests: `tests/models.test.ts`, `tests/constructs.test.ts`.
 
 ## 5. Ports, Connections & Interfaces

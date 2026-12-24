@@ -113,7 +113,7 @@ describe('diagram layout', () => {
     }
   });
 
-  it('keeps an already compact ported compound and routes a composition upward', async () => {
+  it('keeps an already compact ported compound and routes nested connectors', async () => {
     const host = await render(
       `
       part def Leaf {
@@ -127,14 +127,73 @@ describe('diagram layout', () => {
       part branch : Branch {
         part leftLeaf : Leaf;
         part rightLeaf : Leaf;
+        connect leftLeaf to rightLeaf;
       }
-      connect branch.leftLeaf.p to branch.rightLeaf.p;
       `,
       'layout-compact',
     );
     try {
       expect(host.querySelectorAll('.sysml-block').length).toBeGreaterThan(1);
-      expect(host.querySelectorAll('.sysml-edge-composition, .sysml-edge-connect').length).toBeGreaterThan(0);
+      expect(host.querySelectorAll('.sysml-edge-connect').length).toBeGreaterThan(0);
+      expect((host.textContent ?? '').includes('leaf : Leaf')).toBe(true);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('places typed usages with the composites that list nested parts', async () => {
+    const host = await render(
+      `
+      package Rig {
+        part def Core;
+        part def Cell {
+          part core : Core;
+        }
+        part def Pack {
+          part cell : Cell;
+        }
+        part spare : Core;
+        part backup : Core;
+      }
+      `,
+      'layout-typed-usage',
+    );
+    try {
+      expect((host.textContent ?? '').includes('core : Core')).toBe(true);
+      expect((host.textContent ?? '').includes('spare : Core')).toBe(true);
+      expect(host.querySelectorAll('.sysml-composition-diamond').length).toBe(0);
+      expect(host.querySelectorAll('.sysml-block').length).toBeGreaterThan(3);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('draws composition diamonds to unresolved nested part types', async () => {
+    const host = await render(
+      `
+      package Assembly {
+        part def Hub {
+          part left : MissingLeft[2];
+          part right : MissingRight;
+          part spare : MissingLeft;
+        }
+        part def Side {
+          part extra : MissingExtra;
+        }
+        part def Brace {
+          part pin : MissingPin;
+        }
+        part hub : Hub {
+          part nested : MissingNested;
+        }
+      }
+      `,
+      'layout-unresolved-composition',
+    );
+    try {
+      expect(host.querySelectorAll('.sysml-unresolved').length).toBeGreaterThanOrEqual(4);
+      expect(host.querySelectorAll('.sysml-composition-diamond').length).toBeGreaterThanOrEqual(4);
+      expect(host.textContent ?? '').toContain('left : MissingLeft [2]');
     } finally {
       host.remove();
     }
