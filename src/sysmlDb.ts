@@ -304,6 +304,7 @@ export interface SysmlConstructDef {
 export interface SysmlSuccession {
   source: string;
   target: string;
+  label?: string;
 }
 
 /**
@@ -415,6 +416,8 @@ export interface SysmlActionDef {
   /** Action usage, drawn rounded with `«action»` (8.2.3.17). */
   usage?: boolean;
   typeName?: string;
+  /** Owning action when this usage is nested inside another action body. */
+  owner?: string;
 }
 
 /** A `perform` owned by a part or an action. The performer is the swimlane when the owner is a part (8.2.3.17). */
@@ -1396,6 +1399,7 @@ function copyActionDef(definition: SysmlActionDef): SysmlActionDef {
     performs: definition.performs && definition.performs.length > 0 ? [...definition.performs] : undefined,
     usage: definition.usage,
     typeName: definition.typeName,
+    owner: definition.owner,
   });
 }
 

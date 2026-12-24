@@ -886,8 +886,16 @@ describe('reference models', () => {
     const source = model('action-usage.sysml');
     const db = new SysmlDB();
     parseSysml(source, db);
-    expect(db.getActionUsages().map((usage) => usage.name)).toEqual(['toastCycle']);
-    expect(db.getActionUsages()[0]?.actions).toEqual(['lowerBread', 'heatElements', 'raiseToast']);
+    expect(db.getActionUsages().filter((usage) => !usage.owner).map((usage) => usage.name)).toEqual(['toastCycle']);
+    expect(db.getActionUsages().find((usage) => usage.name === 'toastCycle')?.actions).toEqual([
+      'lowerBread',
+      'heatElements',
+      'raiseToast',
+    ]);
+    expect(db.getActionUsages().find((usage) => usage.name === 'toastCycle')?.successions).toEqual([
+      { source: 'lowerBread', target: 'heatElements' },
+      { source: 'heatElements', target: 'raiseToast' },
+    ]);
     expect(db.getFlowEdges()).toEqual([
       {
         kind: 'succession',

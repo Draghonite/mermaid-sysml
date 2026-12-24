@@ -266,7 +266,7 @@ function collectActionDefinition(
 interface ActionBodyCollected {
   parameters: { direction?: 'in' | 'out' | 'inout'; name: string; typeName?: string; multiplicity?: string }[];
   actions: string[];
-  successions: { source: string; target: string }[];
+  successions: { source: string; target: string; label?: string }[];
   controls: SysmlActionControl[];
   docs: string[];
   performs: string[];
@@ -326,6 +326,29 @@ function readActionBodyItem(
       into.controls.push(control);
     }
   }
+  const succession = descendant(parser, item, 'successionAsUsage', stop);
+  if (succession) {
+    const ends = childrenNamed(parser, succession, 'connectorEndMember')
+      .map((member) => successionEnd(referenceText(parser, member)))
+      .filter((endpoint) => endpoint.length > 0);
+    if (ends[0] && ends[1] && ends[0] !== ends[1]) {
+      into.successions.push({ source: ends[0], target: ends[1] });
+    }
+  }
+  const guarded = descendant(parser, item, 'guardedSuccession', stop);
+  if (guarded) {
+    const source = successionEnd(descendant(parser, guarded, 'featureChainMember', stop)?.getText() ?? '');
+    const target = successionEnd(
+      descendant(parser, guarded, 'transitionSuccessionMember', stop)?.getText() ??
+        descendant(parser, guarded, 'connectorEndMember', stop)?.getText() ??
+        '',
+    );
+    const guardNode = descendant(parser, guarded, 'ownedExpression', stop);
+    const guard = guardNode ? spacedText(parser, guardNode) : '';
+    if (source && target && source !== target) {
+      into.successions.push({ source, target, ...(guard ? { label: `[${guard}]` } : {}) });
+    }
+  }
   const initial = childNamed(parser, item, 'initialNodeMember');
   if (!initial) {
     return;
@@ -378,6 +401,7 @@ function collectActionUsage(
   ctx: ParserRuleContext,
   db: SysmlDB,
   packageName: string | undefined,
+  owner?: string,
 ): void {
   const feature = featureOf(parser, ctx);
   if (!feature.name) {
@@ -395,12 +419,38 @@ function collectActionUsage(
     actions: collected.actions,
     successions: collected.successions,
     usage: true,
+    ...(owner ? { owner } : {}),
     ...(collected.controls.length > 0 ? { controls: collected.controls } : {}),
     ...(collected.performs.length > 0 ? { performs: collected.performs } : {}),
     ...(feature.typeName ? { typeName: feature.typeName } : {}),
     ...(doc ? { doc } : {}),
     ...(packageName ? { packageName } : {}),
   });
+  if (body) {
+    collectNestedActionUsages(parser, body, db, packageName, feature.name);
+  }
+}
+
+function collectNestedActionUsages(
+  parser: SysMLv2Parser,
+  body: ParserRuleContext,
+  db: SysmlDB,
+  packageName: string | undefined,
+  owner: string,
+): void {
+  const stop = new Set(['actionBody']);
+  for (const item of childrenNamed(parser, body, 'actionBodyItem')) {
+    const nested = descendant(parser, item, 'actionUsage', stop);
+    if (nested && childNamed(parser, nested, 'actionBody')) {
+      collectActionUsage(parser, nested, db, packageName, owner);
+    }
+  }
+}
+
+function successionEnd(text: string): string {
+  const bare = bareQualifiedName(text.replace(/;$/, '').trim());
+  const dot = bare.indexOf('.');
+  return stripQuotes(dot > 0 ? bare.slice(0, dot) : bare);
 }
 
 function freshName(base: string, used: Set<string>): string {
@@ -1224,6 +1274,16 @@ function collectStateContents(parser: SysMLv2Parser, body: ParserRuleContext): {
     entry = actionName(childNamed(parser, item, 'entryActionMember')) ?? entry;
     doAction = actionName(childNamed(parser, item, 'doActionMember')) ?? doAction;
     exit = actionName(childNamed(parser, item, 'exitActionMember')) ?? exit;
+    for (const step of childrenNamed(parser, item, 'entryTransitionMember')) {
+      const target = successionEnd(
+        descendant(parser, step, 'transitionSuccessionMember')?.getText() ??
+          descendant(parser, step, 'qualifiedName')?.getText() ??
+          '',
+      );
+      if (target) {
+        transitions.push({ source: 'entry', target });
+      }
+    }
     const stateUsage = descendant(parser, item, 'stateUsage', STATE_NEST);
     if (stateUsage) {
       const member = stateMemberFrom(parser, stateUsage, false);

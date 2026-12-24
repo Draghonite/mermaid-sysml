@@ -75,12 +75,13 @@ To achieve professional-grade, publication-quality ELK layout placement and orth
 
 1. **Advanced ELK Layout Options & Port Constraints**
    - Use strict port side constraints (`'elk.portConstraints': 'FIXED_SIDE'`) and distributed port alignment (`'elk.portAlignment.default': 'DISTRIBUTED'`) so connection endpoints anchor cleanly on node boundaries without overlapping box headers or compartments.
-   - Configure container node layouts with hierarchical inclusion (`'elk.hierarchyHandling': 'INCLUDE_CHILDREN'`) and network simplex layering (`'elk.layered.layering.strategy': 'NETWORK_SIMPLEX'`) to prevent vertical stretching and wasted whitespace.
+   - Lay out the root graph with `'elk.hierarchyHandling': 'SEPARATE_CHILDREN'` so each package and compound is placed as one node. Container nodes use `'elk.hierarchyHandling': 'INCLUDE_CHILDREN'` and network simplex layering (`'elk.layered.layering.strategy': 'NETWORK_SIMPLEX'`) to prevent vertical stretching and wasted whitespace.
 
 2. **Orthogonal Edge Routing & Bend Minimization**
    - Enforce pure orthogonal routing (`'elk.edgeRouting': 'ORTHOGONAL'`) with Brandes-Köpf node placement (`'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF'`) and layer sweep crossing minimization (`'elk.crossingMinimization.strategy': 'LAYER_SWEEP'`).
    - Remove hardcoded heuristic overrides (`routeAttached`) wherever ELK native layered routing can provide direct, clean orthogonal paths.
    - Apply smooth rounded corners (fillets) via quadratic curve smoothing in `pathOf` (`src/sysmlRenderer.ts`) for all orthogonal bends to ensure visual readability.
+   - After ELK, fold a package whose rows are wider than the widest member, then pack the folded members into rows. A compound taller than 400 stays on its own row. Nested action flows stay inside the owning action, and a connector whose ends share a compound is routed inside that compound.
 
 3. **Compound Container Density & Bounding Control**
    - Minimize internal padding (`padding: [top=..., left=16, bottom=14, right=16]`) on compound parts, states, and action containers to eliminate dead space.

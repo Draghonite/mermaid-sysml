@@ -661,6 +661,11 @@ function bindingEnd(usage: SysmlPartUsage, path: string, id: string): string | u
   if (direct) {
     return direct;
   }
+  return nestedHeadId(usage, path, id);
+}
+
+/** When a typed nested feature is not expanded, attach the connector to the owning part. */
+function nestedHeadId(usage: SysmlPartUsage, path: string, id: string): string | undefined {
   const head = path.split('.')[0] ?? '';
   return head && head !== path ? nestedEndpointId(usage, head, id) : undefined;
 }
@@ -733,8 +738,8 @@ function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: B
     edges.push(edge);
   });
   (usage.flows ?? []).forEach((flow, index) => {
-    const source = nestedPortId(usage, flow.source, id);
-    const target = nestedPortId(usage, flow.target, id);
+    const source = nestedPortId(usage, flow.source, id) ?? nestedHeadId(usage, flow.source, id);
+    const target = nestedPortId(usage, flow.target, id) ?? nestedHeadId(usage, flow.target, id);
     if (!source || !target) {
       return;
     }
@@ -777,7 +782,7 @@ function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: B
       'elk.layered.layering.strategy': 'LONGEST_PATH',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
       'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
-      'elk.portConstraints': 'FREE',
+      'elk.portConstraints': 'FIXED_SIDE',
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.padding': `[top=${padTop},left=${box.westPad + 20},bottom=18,right=${box.eastPad + 20}]`,
       'elk.spacing.nodeNode': '28',
@@ -1141,6 +1146,20 @@ function addUnresolvedPlaceholders(db: SysmlDB, boxes: BoxModel[]): void {
   const known = new Set(boxes.map((box) => box.id));
   for (const pkg of db.getPackages()) {
     known.add(pkg.name);
+  }
+  for (const box of boxes) {
+    for (const port of box.ports) {
+      known.add(port.name);
+    }
+    const slash = box.id.lastIndexOf('/');
+    if (slash >= 0) {
+      known.add(box.id.slice(slash + 1));
+    }
+  }
+  for (const usage of db.getUsages()) {
+    if (usage.kind === 'port' || usage.kind === 'part') {
+      known.add(usage.name);
+    }
   }
   for (const reference of referencedNames(db)) {
     if (known.has(reference.name)) {
@@ -1667,6 +1686,10 @@ function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageN
       box.ref = true;
     }
     const children = stateMemberBoxes(id, member.states ?? [], packageName);
+    const entry = entryBox(id, member.transitions ?? []);
+    if (entry) {
+      children.unshift(entry);
+    }
     const childIds = new Set(children.filter((child) => isDirectChild(id, child.id)).map((child) => child.id));
     box.compound = childIds.size > 0;
     box.successions = (member.transitions ?? [])
@@ -1682,6 +1705,28 @@ function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageN
     boxes.push(box, ...children);
   });
   return boxes;
+}
+
+function entryBox(ownerId: string, transitions: SysmlStateTransition[]): BoxModel | undefined {
+  if (!transitions.some((transition) => transition.source === 'entry')) {
+    return undefined;
+  }
+  return {
+    id: `${ownerId}/entry`,
+    kind: 'dot',
+    name: 'entry',
+    width: 16,
+    visualWidth: 16,
+    height: 16,
+    headerHeight: 0,
+    westPad: 0,
+    eastPad: 0,
+    usage: true,
+    compound: false,
+    compartments: [],
+    ports: [],
+    flowDirections: {},
+  };
 }
 
 function isDirectChild(parentId: string, childId: string): boolean {
@@ -2397,6 +2442,10 @@ function buildStateBoxes(definitions: SysmlStateDef[]): BoxModel[] {
       markParallel(parent);
     }
     const states = stateMemberBoxes(definition.name, definition.states, definition.packageName);
+    const entry = entryBox(definition.name, definition.transitions);
+    if (entry) {
+      states.unshift(entry);
+    }
     const childIds = new Set(states.filter((state) => isDirectChild(definition.name, state.id)).map((state) => state.id));
     parent.compound = childIds.size > 0;
     parent.successions = definition.transitions
@@ -2614,94 +2663,182 @@ function performedStep(definition: SysmlActionDef, performed: string): string | 
   return undefined;
 }
 
+function flowEndpointBox(owner: string, name: string): BoxModel | undefined {
+  if (name === 'start') {
+    return {
+      id: `${owner}/start`,
+      kind: 'dot',
+      name: 'start',
+      width: 16,
+      visualWidth: 16,
+      height: 16,
+      headerHeight: 0,
+      westPad: 0,
+      eastPad: 0,
+      usage: true,
+      compound: false,
+      compartments: [],
+      ports: [],
+      flowDirections: {},
+    };
+  }
+  if (name === 'done') {
+    return controlBox(owner, { kind: 'terminate', name: 'done' });
+  }
+  return undefined;
+}
+
 function buildActionBoxes(definitions: SysmlActionDef[], performs: SysmlPerform[]): BoxModel[] {
+  const nested = new Map<string, SysmlActionDef>();
+  for (const definition of definitions) {
+    if (definition.owner) {
+      nested.set(`${definition.owner}/${definition.name}`, definition);
+    }
+  }
   const boxes: BoxModel[] = [];
   for (const definition of definitions) {
-    const compartments = [
-      {
-        caption: 'parameters',
-        lines: definition.parameters.map(parameterLine),
-      },
-    ];
-    const parent = boxFrom(
-      'action',
-      definition.name,
-      definition.specializes,
-      definition.packageName,
-      compartments,
-      [],
-      definition.typeName ? `${definition.name} : ${definition.typeName}` : undefined,
-      Boolean(definition.usage),
-    );
-    const lanes = new Map<string, string[]>();
-    for (const perform of performs) {
-      if (perform.performer === definition.name) {
-        continue;
-      }
-      const step = performedStep(definition, perform.performed);
-      if (!step) {
-        continue;
-      }
-      const owned = lanes.get(perform.performer) ?? [];
-      if (!owned.includes(step)) {
-        owned.push(step);
-      }
-      lanes.set(perform.performer, owned);
+    if (definition.owner) {
+      continue;
     }
-    const laneOf = new Map<string, string>();
-    for (const [performer, steps] of lanes) {
-      for (const step of steps) {
-        if (!laneOf.has(step)) {
-          laneOf.set(step, performer);
-        }
-      }
-    }
-    const laneBoxes: BoxModel[] = [];
-    for (const performer of lanes.keys()) {
-      const lane = boxFrom('part', performer, undefined, definition.packageName, [], [], undefined, true);
-      lane.id = `${definition.name}/lane:${performer}`;
-      lane.usage = true;
-      lane.swimlane = true;
-      lane.compound = true;
-      laneBoxes.push(lane);
-    }
-    const steps = [
-      ...definition.actions.map((name, index) => {
-        const step = boxFrom(
-          'action',
-          name,
-          undefined,
-          definition.packageName,
-          [],
-          [],
-          undefined,
-          true,
-          definition.performs?.includes(name) ? 'perform action' : undefined,
-        );
-        const performer = laneOf.get(name);
-        step.id = performer ? `${definition.name}/lane:${performer}/${name}` : `${definition.name}/${name}`;
-        step.usage = true;
-        step.order = index;
-        return step;
-      }),
-      ...(definition.controls ?? []).map((control) => controlBox(definition.name, control)),
-    ];
-    const idOf = (name: string): string => {
-      const performer = laneOf.get(name);
-      return performer ? `${definition.name}/lane:${performer}/${name}` : `${definition.name}/${name}`;
-    };
-    const known = new Set(steps.map((step) => step.id));
-    parent.compound = steps.length > 0 || laneBoxes.length > 0;
-    parent.successions = definition.successions
-      .map((step) => ({ source: idOf(step.source), target: idOf(step.target) }))
-      .filter((step) => known.has(step.source) && known.has(step.target));
-    boxes.push(parent, ...laneBoxes, ...steps);
+    boxes.push(...actionBoxesFor(definition, definition.name, nested, performs, false));
   }
   return boxes;
 }
 
+function actionBoxesFor(
+  definition: SysmlActionDef,
+  ownerId: string,
+  nested: Map<string, SysmlActionDef>,
+  performs: SysmlPerform[],
+  asStep: boolean,
+): BoxModel[] {
+  const compartments = asStep
+    ? []
+    : [
+        {
+          caption: 'parameters',
+          lines: definition.parameters.map(parameterLine),
+        },
+      ];
+  const parent = boxFrom(
+    'action',
+    definition.name,
+    definition.specializes,
+    definition.packageName,
+    compartments,
+    [],
+    definition.typeName ? `${definition.name} : ${definition.typeName}` : undefined,
+    Boolean(definition.usage) || asStep,
+  );
+  parent.id = ownerId;
+  if (asStep) {
+    parent.usage = true;
+  }
+  const lanes = new Map<string, string[]>();
+  for (const perform of performs) {
+    if (perform.performer === definition.name) {
+      continue;
+    }
+    const step = performedStep(definition, perform.performed);
+    if (!step) {
+      continue;
+    }
+    const owned = lanes.get(perform.performer) ?? [];
+    if (!owned.includes(step)) {
+      owned.push(step);
+    }
+    lanes.set(perform.performer, owned);
+  }
+  const laneOf = new Map<string, string>();
+  for (const [performer, steps] of lanes) {
+    for (const step of steps) {
+      if (!laneOf.has(step)) {
+        laneOf.set(step, performer);
+      }
+    }
+  }
+  const laneBoxes: BoxModel[] = [];
+  for (const performer of lanes.keys()) {
+    const lane = boxFrom('part', performer, undefined, definition.packageName, [], [], undefined, true);
+    lane.id = `${ownerId}/lane:${performer}`;
+    lane.usage = true;
+    lane.swimlane = true;
+    lane.compound = true;
+    laneBoxes.push(lane);
+  }
+  const nestedBoxes: BoxModel[] = [];
+  const steps = [
+    ...definition.actions.map((name, index) => {
+      const performer = laneOf.get(name);
+      const stepId = performer ? `${ownerId}/lane:${performer}/${name}` : `${ownerId}/${name}`;
+      const inner = nested.get(`${definition.name}/${name}`);
+      if (inner && !performer) {
+        const built = actionBoxesFor(inner, stepId, nested, performs, true);
+        const step = built[0];
+        if (step) {
+          step.order = index;
+        }
+        nestedBoxes.push(...built.slice(1));
+        return step ?? boxFrom('action', name, undefined, definition.packageName, [], [], undefined, true);
+      }
+      const step = boxFrom(
+        'action',
+        name,
+        undefined,
+        definition.packageName,
+        [],
+        [],
+        undefined,
+        true,
+        definition.performs?.includes(name) ? 'perform action' : undefined,
+      );
+      step.id = stepId;
+      step.usage = true;
+      step.order = index;
+      return step;
+    }),
+    ...(definition.controls ?? []).map((control) => controlBox(ownerId, control)),
+  ];
+  const idOf = (name: string): string => {
+    const performer = laneOf.get(name);
+    return performer ? `${ownerId}/lane:${performer}/${name}` : `${ownerId}/${name}`;
+  };
+  for (const step of definition.successions) {
+    for (const end of [step.source, step.target]) {
+      const id = idOf(end);
+      if (steps.some((candidate) => candidate.id === id)) {
+        continue;
+      }
+      const extra = flowEndpointBox(ownerId, end);
+      if (extra) {
+        steps.push(extra);
+      }
+    }
+  }
+  const known = new Set(steps.map((step) => step.id));
+  parent.compound = steps.length > 0 || laneBoxes.length > 0;
+  parent.successions = definition.successions
+    .map((step) => ({
+      source: idOf(step.source),
+      target: idOf(step.target),
+      ...(step.label ? { label: step.label } : {}),
+    }))
+    .filter((step) => known.has(step.source) && known.has(step.target));
+  return [parent, ...laneBoxes, ...steps, ...nestedBoxes];
+}
+
 /** Action definitions with nested steps lay those steps out inside the definition. */
-function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]): ElkNode {
+function endpointInside(endpoint: string, ownerId: string): boolean {
+  return endpoint === ownerId || endpoint.startsWith(`${ownerId}/`) || endpoint.startsWith(`${ownerId}.`);
+}
+
+function elkNodeFor(
+  box: BoxModel,
+  boxes: BoxModel[],
+  ownedEdges: LayoutEdge[],
+  layoutEdges: LayoutEdge[] = [],
+  claimed: Set<string> = new Set(),
+): ElkNode {
   const children = boxes.filter((child) => child.usage && isDirectChild(box.id, child.id));
   if (children.length === 0) {
     return defNode(box);
@@ -2720,6 +2857,26 @@ function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]):
       targets: [step.target],
       ...(step.label ? { label: step.label } : {}),
     }));
+  if (box.kind === 'action') {
+    for (const edge of layoutEdges) {
+      if (claimed.has(edge.id) || (edge.kind !== 'flow' && edge.kind !== 'succession-flow')) {
+        continue;
+      }
+      const source = edge.sources[0] ?? '';
+      const target = edge.targets[0] ?? '';
+      if (!endpointInside(source, box.id) || !endpointInside(target, box.id)) {
+        continue;
+      }
+      const nestedInChild = children.some(
+        (child) => endpointInside(source, child.id) && endpointInside(target, child.id),
+      );
+      if (nestedInChild) {
+        continue;
+      }
+      owned.push(edge);
+      claimed.add(edge.id);
+    }
+  }
   ownedEdges.push(...owned);
   const padTop =
     box.headerHeight + box.compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0) + 12;
@@ -2727,7 +2884,7 @@ function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]):
     id: box.id,
     layoutOptions: {
       'elk.algorithm': 'layered',
-      'elk.direction': children.some((child) => child.swimlane) ? 'RIGHT' : 'DOWN',
+      'elk.direction': children.some((child) => child.swimlane) || box.parallel ? 'RIGHT' : 'DOWN',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
@@ -2741,7 +2898,7 @@ function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]):
       'elk.layered.spacing.nodeNodeBetweenLayers': children.some((child) => child.swimlane) ? '0' : '36',
       'elk.spacing.edgeNode': '16',
     },
-    children: children.map((child) => elkNodeFor(child, boxes, ownedEdges)),
+    children: children.map((child) => elkNodeFor(child, boxes, ownedEdges, layoutEdges, claimed)),
     ...(owned.length > 0 ? { edges: owned.map(elkEdge) } : {}),
   };
 }
@@ -2751,7 +2908,7 @@ function defNode(box: BoxModel): ElkNode {
     id: box.id,
     width: box.width,
     height: box.height,
-    layoutOptions: { 'elk.portConstraints': 'FREE' },
+    layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
     ports: box.ports.map((port, index) => ({
       id: portElementId(box.id, port.name),
       width: PORT_SIZE,
@@ -2777,7 +2934,7 @@ function laneChildren(lane: PlacedNode, nodes: PlacedNode[]): PlacedNode[] {
 function orderStateChildren(nodes: PlacedNode[]): Set<string> {
   const packages = new Set<string>();
   for (const parent of nodes) {
-    if (parent.box.kind !== 'state' || !parent.box.compound) {
+    if (parent.box.kind !== 'state' || !parent.box.compound || parent.box.parallel) {
       continue;
     }
     const children = nodes
@@ -2903,6 +3060,28 @@ function alignSwimlanes(nodes: PlacedNode[]): void {
   }
 }
 
+function packageMemberIds(
+  pkg: SysmlPackage,
+  boxes: BoxModel[],
+  packages: SysmlPackage[],
+  rootUsages: SysmlPartUsage[],
+): Set<string> {
+  const memberBoxes = boxes.filter((box) => box.packageName === pkg.name && !box.usage);
+  const packageUsages = rootUsages.filter((usage) => usage.packageName === pkg.name);
+  const topIds = new Set([
+    ...memberBoxes.map((box) => box.id),
+    ...packageUsages.map((usage) => usage.name),
+  ]);
+  return new Set([
+    ...topIds,
+    ...memberBoxes.flatMap((box) => box.ports.map((port) => portElementId(box.id, port.name))),
+    ...boxes
+      .filter((box) => [...topIds].some((id) => box.id === id || box.id.startsWith(`${id}/`)))
+      .flatMap((box) => [box.id, ...box.ports.map((port) => portElementId(box.id, port.name))]),
+    ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
+  ]);
+}
+
 function packageNode(
   pkg: SysmlPackage,
   boxes: BoxModel[],
@@ -2913,8 +3092,9 @@ function packageNode(
   ownedEdges: LayoutEdge[],
 ): ElkNode {
   const memberBoxes = boxes.filter((box) => box.packageName === pkg.name && !box.usage);
+  const claimed = new Set<string>();
   const children = [
-    ...memberBoxes.map((box) => elkNodeFor(box, boxes, ownedEdges)),
+    ...memberBoxes.map((box) => elkNodeFor(box, boxes, ownedEdges, edges, claimed)),
     ...rootUsages
       .filter((usage) => usage.packageName === pkg.name)
       .flatMap((usage) => {
@@ -2925,11 +3105,7 @@ function packageNode(
       .filter((child) => child.parent === pkg.name)
       .map((child) => packageNode(child, boxes, edges, packages, rootUsages, usageNodes, ownedEdges)),
   ];
-  const memberIds = new Set([
-    ...memberBoxes.map((box) => box.id),
-    ...memberBoxes.flatMap((box) => box.ports.map((port) => portElementId(box.id, port.name))),
-    ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
-  ]);
+  const memberIds = packageMemberIds(pkg, boxes, packages, rootUsages);
   const docLines = documentationLines(pkg.doc ?? '');
   const docBand = docLines.length > 0 ? compartmentHeight(docLines) + 8 : 0;
   const docWidth = docLines.length > 0 ? Math.max(textWidth('doc'), ...docLines.map(textWidth)) + 24 : 0;
@@ -2942,7 +3118,6 @@ function packageNode(
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.layered.layering.strategy': 'LONGEST_PATH',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-      'elk.layered.nodePlaceemnt.bk.fixedAlignment': 'LAYER_SWEEP',
       'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.separateConnectedComponents': 'true',
       'elk.aspectRatio': '1.15',
@@ -2958,7 +3133,9 @@ function packageNode(
     edges: edges
       .filter(
         (edge) =>
-          edge.sources.every((source) => memberIds.has(source)) && edge.targets.every((target) => memberIds.has(target)),
+          !claimed.has(edge.id) &&
+          edge.sources.every((source) => memberIds.has(source)) &&
+          edge.targets.every((target) => memberIds.has(target)),
       )
       .map(elkEdge),
   };
@@ -2985,6 +3162,206 @@ interface PlacedEdge {
   edge: ElkExtendedEdge;
   ox: number;
   oy: number;
+}
+
+/** Pack interconnection children that ELK spread across unused width. */
+function compactSparseUsages(node: ElkNode): void {
+  for (const child of node.children ?? []) {
+    compactSparseUsages(child);
+  }
+  const children = node.children ?? [];
+  if (node.id === 'sysml' || node.id.startsWith('pkg:') || children.length < 2) {
+    return;
+  }
+  if (!children.every((child) => child.id.includes('/')) || !children.some((child) => (child.ports?.length ?? 0) > 0)) {
+    return;
+  }
+  const widest = Math.max(...children.map((child) => child.width ?? 0));
+  const contentRight = Math.max(...children.map((child) => (child.x ?? 0) + (child.width ?? 0)));
+  if (contentRight <= widest + 56) {
+    return;
+  }
+  for (const child of children) {
+    child.x = 20;
+  }
+  node.width = widest + 40;
+  const bottom = Math.max(...children.map((child) => (child.y ?? 0) + (child.height ?? 0)));
+  node.height = bottom + 18;
+  for (const edge of node.edges ?? []) {
+    delete (edge as ElkExtendedEdge).sections;
+  }
+}
+
+/** Shrink a compound whose ELK frame is larger than its children and connectors. */
+function fitLaidOutCompounds(node: ElkNode): void {
+  for (const child of node.children ?? []) {
+    fitLaidOutCompounds(child);
+  }
+  if (node.id === 'sysml' || node.id.startsWith('pkg:') || !node.children?.length) {
+    return;
+  }
+  let right = 0;
+  let bottom = 0;
+  for (const child of node.children) {
+    right = Math.max(right, (child.x ?? 0) + (child.width ?? 0));
+    bottom = Math.max(bottom, (child.y ?? 0) + (child.height ?? 0));
+  }
+  for (const edge of node.edges ?? []) {
+    for (const section of (edge as ElkExtendedEdge).sections ?? []) {
+      for (const point of sectionPoints(section)) {
+        right = Math.max(right, point.x);
+        bottom = Math.max(bottom, point.y);
+      }
+    }
+  }
+  if (right > 0 && (node.width ?? 0) > right + 28) {
+    node.width = right + 28;
+  }
+  if (bottom > 0 && (node.height ?? 0) > bottom + 18) {
+    node.height = bottom + 18;
+  }
+}
+
+/** Fold a package whose layered rows are wider than the widest member. */
+function wrapWidePackages(graph: ElkNode): boolean {
+  let wrapped = false;
+  for (const child of graph.children ?? []) {
+    if (child.id.startsWith('pkg:')) {
+      wrapped = wrapWidePackages(child) || wrapped;
+      const folded = wrapPackageLayers(child);
+      wrapped = folded || wrapped;
+      if (folded) {
+        packPackageRows(child);
+      }
+    }
+  }
+  if (!wrapped) {
+    return false;
+  }
+  const right = Math.max(0, ...(graph.children ?? []).map((child) => (child.x ?? 0) + (child.width ?? 0)));
+  const bottom = Math.max(0, ...(graph.children ?? []).map((child) => (child.y ?? 0) + (child.height ?? 0)));
+  if (right > 0) {
+    graph.width = right + 16;
+  }
+  if (bottom > 0) {
+    graph.height = bottom + 12;
+  }
+  return true;
+}
+
+function wrapPackageLayers(pkg: ElkNode): boolean {
+  const children = pkg.children ?? [];
+  if (children.length < 2) {
+    return false;
+  }
+  const leftPad = 28;
+  const gapX = 28;
+  const gapY = 38;
+  const widest = Math.max(...children.map((child) => child.width ?? 0));
+  const target = Math.max(widest, 1680);
+  const contentRight = Math.max(...children.map((child) => (child.x ?? 0) + (child.width ?? 0)));
+  if (contentRight <= target + leftPad) {
+    return false;
+  }
+  const ordered = [...children].sort((left, right) => (left.y ?? 0) - (right.y ?? 0) || (left.x ?? 0) - (right.x ?? 0));
+  const layers: ElkNode[][] = [];
+  for (const child of ordered) {
+    const layer = layers[layers.length - 1];
+    const top = layer?.[0]?.y ?? 0;
+    if (!layer || (child.y ?? 0) > top + 12) {
+      layers.push([child]);
+    } else {
+      layer.push(child);
+    }
+  }
+  let cursorY = Math.min(...children.map((child) => child.y ?? 0));
+  let maxRight = leftPad;
+  for (const layer of layers) {
+    layer.sort((left, right) => (left.x ?? 0) - (right.x ?? 0));
+    const span = Math.max(...layer.map((child) => (child.x ?? 0) + (child.width ?? 0))) - Math.min(...layer.map((child) => child.x ?? 0));
+    if (span > target) {
+      let x = leftPad;
+      let y = cursorY;
+      let rowHeight = 0;
+      let placed = 0;
+      for (const child of layer) {
+        const width = child.width ?? 0;
+        const height = child.height ?? 0;
+        if (placed > 0 && x + width > leftPad + target) {
+          x = leftPad;
+          y += rowHeight + gapX;
+          rowHeight = 0;
+        }
+        child.x = x;
+        child.y = y;
+        x += width + gapX;
+        rowHeight = Math.max(rowHeight, height);
+        placed += 1;
+        maxRight = Math.max(maxRight, (child.x ?? 0) + width);
+      }
+      cursorY = y + rowHeight + gapY;
+    } else {
+      const top = Math.min(...layer.map((child) => child.y ?? 0));
+      const left = Math.min(...layer.map((child) => child.x ?? 0));
+      const shiftY = cursorY - top;
+      const shiftX = leftPad - left;
+      let bottom = cursorY;
+      for (const child of layer) {
+        child.x = (child.x ?? 0) + shiftX;
+        child.y = (child.y ?? 0) + shiftY;
+        bottom = Math.max(bottom, (child.y ?? 0) + (child.height ?? 0));
+        maxRight = Math.max(maxRight, (child.x ?? 0) + (child.width ?? 0));
+      }
+      cursorY = bottom + gapY;
+    }
+  }
+  pkg.width = maxRight + 36;
+  pkg.height = Math.max(cursorY + 22, 64);
+  for (const edge of pkg.edges ?? []) {
+    delete (edge as ElkExtendedEdge).sections;
+  }
+  return true;
+}
+
+/** After a wide package is folded, fill leftover row width so tall stacks do not stay in one column. */
+function packPackageRows(pkg: ElkNode): void {
+  const children = [...(pkg.children ?? [])];
+  if (children.length < 2) {
+    return;
+  }
+  const leftPad = 28;
+  const gapX = 28;
+  const gapY = 52;
+  const widest = Math.max(...children.map((child) => child.width ?? 0));
+  const target = Math.max(widest, 1680);
+  const ordered = children.sort((left, right) => (left.y ?? 0) - (right.y ?? 0) || (left.x ?? 0) - (right.x ?? 0));
+  let x = leftPad;
+  let y = Math.min(...ordered.map((child) => child.y ?? 0));
+  let rowHeight = 0;
+  let placed = 0;
+  let maxRight = leftPad;
+  const tall = 400;
+  for (const child of ordered) {
+    const width = child.width ?? 0;
+    const height = child.height ?? 0;
+    const rowBreak = placed > 0 && (height > tall || rowHeight > tall || x + width > leftPad + target);
+    if (rowBreak) {
+      x = leftPad;
+      y += rowHeight + gapY;
+      rowHeight = 0;
+    }
+    child.x = x;
+    child.y = y;
+    x += width + gapX;
+    rowHeight = Math.max(rowHeight, height);
+    placed += 1;
+    maxRight = Math.max(maxRight, (child.x ?? 0) + width);
+  }
+  pkg.width = maxRight + 36;
+  pkg.height = Math.max(y + rowHeight + 22, 64);
+  for (const edge of pkg.edges ?? []) {
+    delete (edge as ElkExtendedEdge).sections;
+  }
 }
 
 function collectLayout(
@@ -3196,16 +3573,36 @@ function routeBetween(from: Bounds, to: Bounds, obstacles: Bounds[], lane: numbe
   let right = Math.max(from.x + from.width, to.x + to.width);
   let top = Math.min(from.y, to.y);
   let bottom = Math.max(from.y + from.height, to.y + to.height);
-  for (const rect of [...obstacles, ...regions]) {
-    left = Math.min(left, rect.x);
-    right = Math.max(right, rect.x + rect.width);
-    top = Math.min(top, rect.y);
-    bottom = Math.max(bottom, rect.y + rect.height);
+  const host = regions
+    .filter(
+      (region) =>
+        from.x >= region.x &&
+        to.x >= region.x &&
+        from.x + from.width <= region.x + region.width &&
+        to.x + to.width <= region.x + region.width &&
+        from.y >= region.y &&
+        to.y >= region.y &&
+        from.y + from.height <= region.y + region.height &&
+        to.y + to.height <= region.y + region.height,
+    )
+    .sort((leftRegion, rightRegion) => leftRegion.width * leftRegion.height - rightRegion.width * rightRegion.height)[0];
+  if (host) {
+    left = host.x + 8;
+    right = host.x + host.width - 8;
+    top = host.y + 28;
+    bottom = host.y + host.height - 8;
+  } else {
+    for (const rect of [...obstacles, ...regions]) {
+      left = Math.min(left, rect.x);
+      right = Math.max(right, rect.x + rect.width);
+      top = Math.min(top, rect.y);
+      bottom = Math.max(bottom, rect.y + rect.height);
+    }
+    left -= gap + shift;
+    right += gap + shift;
+    top -= gap + shift;
+    bottom += gap + shift;
   }
-  left -= gap + shift;
-  right += gap + shift;
-  top -= gap + shift;
-  bottom += gap + shift;
   const entryY = clampToRange(toCenter.y + shift, to.y + 14, to.y + to.height - 14);
   const candidates = [
     [hStart, { x: midX, y: hStart.y }, { x: midX, y: hEnd.y }, hEnd],
@@ -3238,7 +3635,78 @@ function routeBetween(from: Bounds, to: Bounds, obstacles: Bounds[], lane: numbe
   const clear = candidates.filter((candidate) => !pathHits(candidate, obstacles));
   const pool = clear.length > 0 ? clear : candidates;
   pool.sort((a, b) => pathLength(a) - pathLength(b));
-  return dedupePoints(pool[0] ?? candidates[0] ?? [hStart, hEnd]);
+  const chosen = pool[0] ?? candidates[0] ?? [hStart, hEnd];
+  if (!pathHits(chosen, obstacles)) {
+    return dedupePoints(chosen);
+  }
+  const channels = new Set<number>([left, right]);
+  for (const rect of obstacles) {
+    channels.add(rect.x - 10);
+    channels.add(rect.x + rect.width + 10);
+  }
+  const channelRoutes: ElkPoint[][] = [];
+  for (const channel of channels) {
+    if (channel < left || channel > right) {
+      continue;
+    }
+    const below = toCenter.y >= fromCenter.y;
+    const exitY = below ? from.y + from.height : from.y;
+    const enterY = below ? to.y : to.y + to.height;
+    const leaveY = below ? exitY + 16 : exitY - 16;
+    const arriveY = below ? enterY - 16 : enterY + 16;
+    channelRoutes.push([
+      { x: fromCenter.x, y: exitY },
+      { x: fromCenter.x, y: leaveY },
+      { x: channel, y: leaveY },
+      { x: channel, y: arriveY },
+      { x: toCenter.x, y: arriveY },
+      { x: toCenter.x, y: enterY },
+    ]);
+  }
+  const open = channelRoutes.filter((candidate) => !pathHits(candidate, obstacles));
+  const leaveGap = downward ? from.y + from.height + 18 : from.y - 18;
+  const arriveGap = downward ? to.y - 18 : to.y + to.height + 18;
+  for (const channel of [left, right]) {
+    channelRoutes.push(
+      [
+        { x: fromCenter.x, y: downward ? from.y + from.height : from.y },
+        { x: fromCenter.x, y: leaveGap },
+        { x: channel, y: leaveGap },
+        { x: channel, y: arriveGap },
+        { x: toCenter.x, y: arriveGap },
+        { x: toCenter.x, y: downward ? to.y : to.y + to.height },
+      ],
+      [
+        { x: fromCenter.x, y: downward ? from.y + from.height : from.y },
+        { x: fromCenter.x, y: leaveGap },
+        { x: channel, y: leaveGap },
+        { x: channel, y: toCenter.y },
+        { x: toCenter.x < channel ? to.x + to.width : to.x, y: toCenter.y },
+      ],
+    );
+  }
+  const opened = [...open, ...channelRoutes.filter((candidate) => !pathHits(candidate, obstacles))];
+  opened.sort((a, b) => pathLength(a) - pathLength(b));
+  if (opened[0]) {
+    return dedupePoints(opened[0]);
+  }
+  const ranked = [...candidates, ...channelRoutes].sort(
+    (a, b) => hitCount(a, obstacles) - hitCount(b, obstacles) || pathLength(a) - pathLength(b),
+  );
+  return dedupePoints(ranked[0] ?? chosen);
+}
+
+function hitCount(points: ElkPoint[], obstacles: Bounds[]): number {
+  let hits = 0;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    if (!start || !end) {
+      continue;
+    }
+    hits += obstacles.filter((rect) => segmentHits(start, end, rect)).length;
+  }
+  return hits;
 }
 
 /**
@@ -3264,14 +3732,22 @@ function openDrop(part: Bounds, preferred: number, fromY: number, toY: number, b
   return samples[0] ?? preferred;
 }
 
-function routeCompositionGroup(owner: Bounds, parts: Bounds[], blockers: Bounds[]): ElkPoint[][] {
+function routeCompositionGroup(owner: Bounds, parts: Bounds[], blockers: Bounds[], regions: Bounds[]): ElkPoint[][] {
   const routes: ElkPoint[][] = [];
   const shared = new Map<string, ElkPoint[]>();
   parts.forEach((part, index) => {
     const key = `${part.x},${part.y},${part.width},${part.height}`;
     let route = shared.get(key);
     if (!route) {
-      route = routeAttached(owner, part, blockers);
+      const gapY = part.y >= owner.y + owner.height ? part.y - (owner.y + owner.height) : owner.y - (part.y + part.height);
+      const gapX = part.x >= owner.x + owner.width ? part.x - (owner.x + owner.width) : owner.x - (part.x + part.width);
+      const nearby = (gapY >= -8 && gapY < 96) || (gapX >= -8 && gapX < 96);
+      const padded = blockers.map((rect) => ({ x: rect.x - 8, y: rect.y - 8, width: rect.width + 16, height: rect.height + 16 }));
+      const attached = nearby ? routeAttached(owner, part, blockers) : undefined;
+      route =
+        attached && !pathHits(attached, padded)
+          ? attached
+          : routeBetween(owner, part, padded, index, regions);
       shared.set(key, route);
     }
     routes[index] = route;
@@ -3492,6 +3968,7 @@ function labelBesidePath(
   others: ElkPoint[][],
   taken: LabelRect[],
   blocks: LabelRect[],
+  nearStart = false,
 ): { spot: LabelSpot; rect: LabelRect } {
   const segments: { start: ElkPoint; end: ElkPoint; length: number; shared: boolean }[] = [];
   for (let index = 0; index < points.length - 1; index += 1) {
@@ -3506,12 +3983,32 @@ function labelBesidePath(
     }
     segments.push({ start, end, length, shared: sharedRun(start, end, others) > 12 });
   }
-  segments.sort((left, right) => Number(left.shared) - Number(right.shared) || right.length - left.length);
+  if (!nearStart) {
+    segments.sort((left, right) => Number(left.shared) - Number(right.shared) || right.length - left.length);
+  }
   const gap = 14;
   const width = estimateTextWidth(text);
+  if (nearStart && points[0]) {
+    const origin = points[0];
+    const spots: LabelSpot[] = [
+      { x: origin.x + 10, y: origin.y + 16, anchor: 'start', baseline: 'auto' },
+      { x: origin.x - width - 10, y: origin.y + 16, anchor: 'start', baseline: 'auto' },
+      { x: origin.x + 10, y: origin.y - 8, anchor: 'start', baseline: 'auto' },
+      { x: origin.x - width - 10, y: origin.y - 8, anchor: 'start', baseline: 'auto' },
+    ];
+    for (let shift = 1; shift < 6; shift += 1) {
+      spots.push({ x: origin.x + 10 + shift * 18, y: origin.y + 16, anchor: 'start', baseline: 'auto' });
+    }
+    for (const spot of spots) {
+      const rect = labelRect(spot, text);
+      if (spotIsClear(rect, [], taken, blocks)) {
+        return { spot, rect };
+      }
+    }
+  }
   for (const segment of segments) {
     const horizontal = Math.abs(segment.end.x - segment.start.x) >= Math.abs(segment.end.y - segment.start.y);
-    const stops = segment.length > 70 ? [0.75, 0.5, 0.25] : [0.5];
+    const stops = nearStart ? [0.15, 0.3] : segment.length > 70 ? [0.75, 0.5, 0.25] : [0.5];
     for (const stop of stops) {
       const x = segment.start.x + (segment.end.x - segment.start.x) * stop;
       const y = segment.start.y + (segment.end.y - segment.start.y) * stop;
@@ -3829,12 +4326,7 @@ export const renderer: DiagramRenderer = {
     const loose = boxes.filter((box) => !box.packageName && !box.usage);
     const pkgEdgeIds = new Set(
       packages.flatMap((pkg) => {
-        const memberBoxes = boxes.filter((box) => box.packageName === pkg.name && !box.usage);
-        const members = new Set([
-          ...memberBoxes.map((box) => box.id),
-          ...memberBoxes.flatMap((box) => box.ports.map((port) => portElementId(box.id, port.name))),
-          ...packages.filter((child) => child.parent === pkg.name).map((child) => `pkg:${child.name}`),
-        ]);
+        const members = packageMemberIds(pkg, boxes, packages, rootUsages);
         return edges
           .filter((edge) => edge.sources.every((s) => members.has(s)) && edge.targets.every((t) => members.has(t)))
           .map((edge) => edge.id);
@@ -3846,12 +4338,12 @@ export const renderer: DiagramRenderer = {
         'elk.algorithm': 'layered',
         'elk.direction': 'DOWN',
         'elk.edgeRouting': 'ORTHOGONAL',
-        'elk.portConstraints': 'FREE',
+        'elk.portConstraints': 'FIXED_SIDE',
         'elk.portAlignment.default': 'DISTRIBUTED',
         'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
         'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
         'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
-        'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+        'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
         'elk.separateConnectedComponents': 'true',
         'elk.aspectRatio': '1.15',
         'elk.spacing.nodeNode': '28',
@@ -3865,7 +4357,7 @@ export const renderer: DiagramRenderer = {
         ...packages
           .filter((pkg) => !pkg.parent)
           .map((pkg) => packageNode(pkg, boxes, edges, packages, rootUsages, usageNodes, actionEdges)),
-        ...loose.map((box) => elkNodeFor(box, boxes, actionEdges)),
+        ...loose.map((box) => elkNodeFor(box, boxes, actionEdges, edges)),
         ...rootUsages
           .filter((usage) => !usage.packageName)
           .flatMap((usage) => {
@@ -3878,6 +4370,9 @@ export const renderer: DiagramRenderer = {
 
     const elk = new Elk();
     const laidOut = await elk.layout(graph);
+    compactSparseUsages(laidOut);
+    fitLaidOutCompounds(laidOut);
+    wrapWidePackages(laidOut);
     const boxById = new Map(boxes.map((box) => [box.id, box]));
     const packageByName = new Map(packages.map((pkg) => [pkg.name, pkg]));
     const placed: { packages: PlacedPackage[]; nodes: PlacedNode[]; edges: PlacedEdge[] } = {
@@ -4017,7 +4512,7 @@ export const renderer: DiagramRenderer = {
     const edgeLayer = canvas.append('g').attr('class', 'sysml-edges');
     const markerLayer = canvas.append('g').attr('class', 'sysml-markers');
     const portLayer = canvas.append('g').attr('class', 'sysml-ports');
-    const routed: { drawn: ElkPoint[]; label?: string; onBox: boolean }[] = [];
+    const routed: { drawn: ElkPoint[]; label?: string; onBox: boolean; nearStart?: boolean }[] = [];
     let fallbackLane = 0;
     const compositionRoutes = new Map<string, ElkPoint[]>();
     const compositionsByOwner = new Map<string, { id: string; target: PlacedNode }[]>();
@@ -4043,7 +4538,8 @@ export const renderer: DiagramRenderer = {
       const routes = routeCompositionGroup(
         visualBounds(owner),
         group.map((item) => visualBounds(item.target)),
-        placed.nodes.filter((candidate) => candidate !== owner).map(visualBounds),
+        placed.nodes.filter((candidate) => candidate !== owner && !candidate.box.id.includes('/')).map(visualBounds),
+        placed.packages.map((pkg) => ({ x: pkg.x, y: pkg.y, width: pkg.width, height: pkg.height })),
       );
       group.forEach((item, index) => {
         const route = routes[index];
@@ -4067,16 +4563,6 @@ export const renderer: DiagramRenderer = {
       const composed = compositionRoutes.get(meta.id);
       if (composed) {
         points = composed;
-      } else if (
-        meta.kind === 'succession' &&
-        sourceNode &&
-        targetNode
-      ) {
-        points = routeAttached(
-          visualBounds(sourceNode),
-          visualBounds(targetNode),
-          placed.nodes.filter((candidate) => candidate !== sourceNode && candidate !== targetNode).map(visualBounds),
-        );
       } else if (section) {
         points = sectionPoints(section).map((point) => ({ x: point.x + placedEdge.ox, y: point.y + placedEdge.oy }));
         if (sourceNode && points[0]) {
@@ -4086,14 +4572,47 @@ export const renderer: DiagramRenderer = {
         if (targetNode && points[last]) {
           points = snapEndOrthogonal(points, true, snapToVisual(points[last] ?? points[0]!, targetNode.elk, targetNode.box));
         }
+      } else if (
+        (meta.kind === 'connect' || meta.kind === 'flow' || meta.kind === 'succession-flow') &&
+        portAnchors.has(meta.sources[0] ?? '') &&
+        portAnchors.has(meta.targets[0] ?? '')
+      ) {
+        const start = portAnchors.get(meta.sources[0] ?? '');
+        const end = portAnchors.get(meta.targets[0] ?? '');
+        if (!start || !end) {
+          continue;
+        }
+        const midX = (start.x + end.x) / 2;
+        points = dedupePoints([start, { x: midX, y: start.y }, { x: midX, y: end.y }, end]);
       } else if (sourceNode && targetNode) {
+        const host = placed.nodes
+          .filter(
+            (candidate) =>
+              candidate.box.compound &&
+              candidate !== sourceNode &&
+              candidate !== targetNode &&
+              sourceNode.box.id.startsWith(`${candidate.box.id}/`) &&
+              targetNode.box.id.startsWith(`${candidate.box.id}/`),
+          )
+          .sort((left, right) => right.box.id.length - left.box.id.length)[0];
         const obstacles = placed.nodes
-          .filter((candidate) => candidate !== sourceNode && candidate !== targetNode)
+          .filter((candidate) => {
+            if (candidate === sourceNode || candidate === targetNode || candidate === host) {
+              return false;
+            }
+            if (host) {
+              return candidate.box.id.startsWith(`${host.box.id}/`);
+            }
+            return !candidate.box.id.includes('/');
+          })
           .map((candidate) => {
             const bounds = visualBounds(candidate);
             return { x: bounds.x - 8, y: bounds.y - 8, width: bounds.width + 16, height: bounds.height + 16 };
           });
-        const regions = placed.packages.map((pkg) => ({ x: pkg.x, y: pkg.y, width: pkg.width, height: pkg.height }));
+        const regions = [
+          ...placed.packages.map((pkg) => ({ x: pkg.x, y: pkg.y, width: pkg.width, height: pkg.height })),
+          ...(host ? [visualBounds(host)] : []),
+        ];
         for (const pkg of placed.packages) {
           obstacles.push({ x: pkg.x - 4, y: pkg.y - 4, width: pkg.width + 8, height: 32 });
         }
@@ -4106,7 +4625,7 @@ export const renderer: DiagramRenderer = {
         const key = `${meta.sources[0] ?? ''}>${meta.targets[0] ?? ''}`;
         if (seenComposition.has(key)) {
           if (meta.label) {
-            routed.push({ drawn: points, label: meta.label, onBox: false });
+            routed.push({ drawn: points, label: meta.label, onBox: false, nearStart: true });
           }
           continue;
         }
@@ -4197,7 +4716,12 @@ export const renderer: DiagramRenderer = {
       } else if (meta.kind === 'flow' || meta.kind === 'message' || meta.kind === 'succession-flow') {
         edgePath.attr('marker-end', `url(#${markerId}-filled)`);
       }
-      routed.push({ drawn, ...(meta.label ? { label: meta.label } : {}), onBox: Boolean(meta.onBox) });
+      routed.push({
+        drawn,
+        ...(meta.label ? { label: meta.label } : {}),
+        onBox: Boolean(meta.onBox),
+        ...(meta.kind === 'composition' ? { nearStart: true } : {}),
+      });
     }
 
     const taken: LabelRect[] = [];
@@ -4212,7 +4736,7 @@ export const renderer: DiagramRenderer = {
         continue;
       }
       const others = routed.filter((candidate) => candidate.drawn !== route.drawn).map((candidate) => candidate.drawn);
-      const { spot, rect } = labelBesidePath(route.drawn, route.label, others, taken, blocks);
+      const { spot, rect } = labelBesidePath(route.drawn, route.label, others, taken, blocks, route.nearStart);
       taken.push(rect);
       markerLayer
         .append('text')

@@ -154,7 +154,7 @@ function packageMembers(db: SysmlDB, packageName: string): string[] {
     }
   }
   for (const usage of db.getActionUsages()) {
-    if (owned(usage.packageName)) {
+    if (owned(usage.packageName) && !usage.owner) {
       names.push(usage.name);
     }
   }
