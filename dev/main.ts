@@ -13,7 +13,7 @@ const modelSources = import.meta.glob('./models/*.sysml', {
 
 function expandModelIncludes(code: string): string {
   return code.replace(/^([ \t]*)%%\s*include:\s*(.+?)\s*$/gim, (match, indent: string, relPath: string) => {
-    const key = relPath.trim().replace(/^\.\//, './');
+    const key = relPath.trim();
     const content = modelSources[key];
     if (content === undefined) {
       return match;
