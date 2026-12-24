@@ -4,59 +4,122 @@
 [![CodeQL](https://github.com/Draghonite/mermaid-sysml/actions/workflows/codeql.yml/badge.svg)](https://github.com/Draghonite/mermaid-sysml/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.registerExternalDiagrams`) providing **SysML v2** (`sysml-beta`) diagramming support. Diagram text is parsed with [ANTLR](https://www.antlr.org/) from the SysML v2 grammar in `src/grammars`, then laid out with [ELK](https://github.com/kieler/elkjs).
+An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.registerExternalDiagrams`) providing comprehensive **SysML v2** (`sysml` / `sysml-beta`) diagramming support. Compatible with **Mermaid 12.x**.
 
-The notation follows [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Part 1. Graphical symbols are specified in clause 8.2.3. A development copy of that document is in `dev/reference/` and is not included in the published package.
+Diagram text is parsed using [ANTLR](https://www.antlr.org/) (`antlr4ng`) against the SysML v2 grammar in `src/grammars`, then placed and routed with [ELK](https://github.com/kieler/elkjs).
+
+The notation conforms to [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Part 1. The normative metamodel and concrete graphical syntax are specified in clause 8.2.3. The specification is vendored for development reference at `dev/reference/sysml-v2-specification.pdf`. A complete element-by-element mapping is documented in `dev/reference/constructs-mapping.md`.
 
 > Created in support of [mermaid-js/mermaid#6317](https://github.com/mermaid-js/mermaid/issues/6317).
 
 ![SysML v2 example](docs/images/vehicle-definitions.png)
 
+---
+
 ## Capabilities
 
-### Diagram
-- **One view (`sysml` / `sysml-beta`):** Definitions, compartments, specialization, and package boundaries are drawn together. A nested part stays in the owner's `parts` compartment, and a composition diamond is drawn only when the part type is an unresolved placeholder with hierarchical part usages, boundary ports, and orthogonal `connect` / `interface ... connect` routing. A `dependency` is a dashed arrow from the client to the supplier; several clients or suppliers meet at a filled dot. A `comment` is a note with a folded corner, joined by a dashed line when it names an element with `about`. A `rep` is the same note, labeled `«rep»`, with its language and a dashed line to the owning element. A `timeslice` or `snapshot` is a rounded usage joined to its occurrence by a filled portion mark. An `event occurrence` is a rounded usage with a solid `«event»` arrow. An `allocation` usage is rounded, and `allocate Source to Target` is a solid arrow labeled `«allocate»`. A `flow` and a `message` are solid arrows with a filled head. A `succession flow` is that arrow drawn dashed. `flow of Item from part.port to part.port` attaches to those nested ports. `bind a = b` is a solid edge labeled `=` between the two usages. `assert constraint` is a dashed `«assert»` arrow from the asserting usage or definition to a rounded `«assert constraint»` usage. An import is a dashed arrow between packages labeled `«import»`, `«import»*`, or `«import»**`. An alias is `«alias»` under the name. Subsetting between usages is an open arrow, and redefinition is that arrow with a bar. A variation lists its variants in a `variants` compartment. `#Name` before `part def` or `part` is drawn with that element, and a short name such as `<'id'>` is part of the identification. An interface end typed `~Port` keeps the conjugate mark. Sequence View (`sv`) draws part lifelines and a filled message arrow between event occurrences. Geometry View (`gev`) draws spatial items as wireframe shapes on a coordinate frame, with a quantity written on each item. Grid View (`grv`) draws a view rendered `asElementTable` as a table of exposed elements and a relationship matrix. Browser View (`bv`) draws a view rendered `asTreeDiagram` as an indented membership tree that collapses. Inside an `action def` or an `action` usage, fork and join are filled bars, decide and merge are hollow diamonds, terminate is a circled cross, and send, accept, assign, if, and loops are rounded nodes. An `action` usage is rounded and labeled `«action»`. A part that `perform`s those actions is a dashed swimlane, and the lanes share the top and bottom edges of the action flow. An unrestricted name is drawn in the single quotes that mark it. A state can contain its own states. `parallel` is marked `«parallel»`, a typed state is dashed, and `exhibit` is an arrow from a part to a state. `exhibit state` owns its nested states and transitions and is labeled `«exhibit-state»`. An analysis, verification, or use-case usage keeps its subject, actors, objective, and nested actions; `verify` and `include use case` are dashed arrows. A concern usage and a viewpoint usage keep subject, stakeholders, and frames compartments, and `satisfy` from a view usage to a viewpoint is a dashed arrow. `expose` is an arrow from an element into a view usage. A metadata feature is a folded note labeled `«metadata»`.
-- **SysML v2 graphical notation:** Definitions use OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«connection def»`, `«enum def»`, `«item def»`, `«requirement def»`, `«action def»`, `«constraint def»`, `«case def»`, `«verification def»`, `«use case def»`, `«view def»`, `«viewpoint def»`, `«rendering def»`, `«concern def»`, `«occurrence def»`, `«flow def»`, `«individual def»`, `«attribute def»`). A metadata prefix before `def`, such as `#Safety def`, is drawn as `«Safety def»`. Usages such as `«requirement»`, `«action»`, `«item»`, `«calc»`, `«constraint»`, `«case»`, `«analysis»`, `«verification»`, `«use case»`, `«viewpoint»`, `«rendering»`, `«concern»`, `«occurrence»`, `«flow»`, and `«individual»` stay rounded. Diagrams are drawn without a frame. An explicit `title` is shown as a heading above the view.
+### SysML v2 Graphical Notation
+- **OMG Stereotype Keywords:** Definitions use standardized rectangular headers with OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«connection def»`, `«enum def»`, `«item def»`, `«requirement def»`, `«action def»`, `«constraint def»`, `«case def»`, `«verification def»`, `«use case def»`, `«view def»`, `«viewpoint def»`, `«rendering def»`, `«concern def»`, `«occurrence def»`, `«flow def»`, `«individual def»`, `«attribute def»`).
+- **Metadata Prefixes:** Custom metadata prefixes such as `#Safety def` render as `«Safety def»`.
+- **Usage Elements:** Usages (such as `«requirement»`, `«action»`, `«item»`, `«calc»`, `«constraint»`, `«case»`, `«analysis»`, `«verification»`, `«use case»`, `«viewpoint»`, `«rendering»`, `«concern»`, `«occurrence»`, `«flow»`, `«individual»`) are rendered with rounded corners.
+- **Clean Layout:** Diagrams render cleanly without an outer diagram frame. Diagram titles defined with `title <Text>` render as top-level headings.
 
-### Supported SysML v2 Language Constructs
+### Layout, Connectors & Relationships
+- **Unified Diagrams (`sysml` / `sysml-beta`):** Definitions, internal compartments, specialization hierarchies, and package boundaries render harmoniously within one view.
+- **Composition & Subsetting:** Nested parts stay within their owner's `parts` compartment. Composition diamonds appear for unresolved placeholder types. Subsetting (`:>`) renders with an open arrow, and redefinition (`:>>`) renders with a barred arrow.
+- **Orthogonal Connector Routing:** `connect`, `connection ... connect`, and `interface ... connect` edges route orthogonally between ports and parts without overlapping obstacles.
+- **Dependencies & Allocations:** `dependency` renders as a dashed arrow from client to supplier (multiple clients/suppliers join at a filled dot). `allocate Source to Target` renders as a solid arrow labeled `«allocate»`.
+- **Flows & Messages:** Items and succession flows render as solid or dashed directed arrows attaching to nested boundary ports.
+- **Annotations & Comments:** `comment ... about` and `rep` notes display as folded-corner notes linked by dashed lines to their annotated elements.
+- **Standard Views (Clause 9.2.20, Table 34):**
+  - General View (`gv`)
+  - Interconnection View (`iv`)
+  - Action Flow View (`afv`)
+  - State Transition View (`stv`)
+  - Sequence View (`sv`)
+  - Geometry View (`gev`)
+  - Grid View (`grv`)
+  - Browser View (`bv`)
+
+### Companion Tooling & VS Code Extension
+The project includes a companion utility for VS Code (`extensions/vscode-sysml`):
+- **Basic Syntax Highlighting:** TextMate grammar providing keyword, definition, usage, and string highlighting for `.sysml` files.
+- **Standalone Preview:** Dedicated preview command (`SysML: Open Preview to the Side`) allowing you to inspect `.sysml` files directly beside your code.
+- **Interactive View Switcher:** Toggles between the complete model, individual packages, custom views, or standard views (`gv`, `iv`, `afv`, `stv`, `sv`, `gev`, `grv`, `bv`).
+- **Documentation Toggle:** Interactive toggle to show or hide `doc /* ... */` compartments.
+- **Markdown Preview Integration:** Seamlessly renders ````mermaid sysml-beta ... ```` code blocks inside VS Code's built-in Markdown preview.
+
+---
+
+## Supported SysML v2 Language Constructs
 
 | Category | Syntax & Features |
 | :--- | :--- |
-| **Packages & Metadata** | `package Name { ... }` (rendered as tabbed boundary containers, including nested packages), `doc /* ... */` stored on the element and drawn as a `doc` compartment only when the fence has a top-level `docs` directive, and `private` / `public` `import` with `::*` wildcards |
-| **Definitions** | `part def`, `port def` (`in` / `out` / `inout` flow features), `interface def` (`end` roles and `flow` bindings), `connection def` (`end part` features), `enum def` (enumeration literals), `item def`, `allocation def` (and `allocation Name allocate Source to Target`), `metadata def` (and a `metadata` feature as a folded `«metadata»` note), `calc def` (parameters and a result), `analysis def`, `requirement def`, `constraint def` (parameters and a Boolean result expression), `case def` (subject, actors, and an objective), `verification def` (subject, actors, objective, and `verify`), `use case def` (subject, actors, objective, and `include use case`), `view def` (`filter` and `render`; a `view` usage stays one rounded node, and `expose` is an arrow into it labeled `«expose»`, `«expose»*`, or `«expose»**`), `viewpoint def` (subject, stakeholders, and a require constraint), `rendering def`, `concern def` (subject, stakeholders, and a require constraint), `occurrence def` (with `timeslice`, `snapshot`, `event occurrence`, a portion mark, and an `«event»` arrow), `flow def` (and `flow`, `message`, and `succession flow` arrows), `individual def`, `attribute def`, a metadata prefix before `def` (such as `#Safety def`), `action def` (parameters, nested `action` steps, `first` / `then` succession, perform-action swimlanes, and control nodes: fork, join, decide, merge, send, accept, assign, terminate, if, while, and for), and `state def` (`entry` / `do` / `exit`, nested states, `parallel`, dashed state references, `exhibit state`, `exhibit` to a state, and `transition` labels with an effect after `/`) |
-| **Specialization** | Single and comma-separated multiple inheritance using either `:>` or `specializes` across all definition kinds, including cross-package references (`Pkg::Base`) |
-| **Dependencies** | `dependency Name from Client to Supplier` as a dashed open arrow. Several clients or suppliers meet at a filled dot |
-| **Comments** | `comment Name about Element /* text */` as a folded note. A dashed line joins the note to each `about` element. A bare `/* text */` is the same note without `«comment»`. `rep Name language "text/plain" /* text */` is a folded `«rep»` note with `language = "text/plain"` and a dashed line to the owning element |
-| **Attributes & Values** | Typing (`:`), subsetting (`:>`), `redefines` and `:>>`, default values (`= 1750`), and units (`[kg]`) |
-| **Multiplicities** | Exact, bounded, and unbounded ranges (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) on parts, attributes, and ports |
-| **Requirements** | `requirement <'id'> name` with `doc`, `subject`, `frame`, and `require` / `assume` constraints, plus `satisfy ... by` dependencies |
-| **Usages & Connectors** | Hierarchical `part` usages (including `:>` subsetting), conjugated ports (`~PortIF`), implicit boundary port synthesis from `part def`, `connect`, `connection ... connect`, and `interface ... connect` |
+| **Packages & Metadata** | `package Name { ... }` (tabbed boundary containers, nested packages), `doc /* ... */` (displayed in `doc` compartments with the top-level `docs` directive), and `private` / `public` `import` with `::*` and `::**` wildcards |
+| **Definitions** | `part def`, `port def` (`in` / `out` / `inout` flow features), `interface def` (`end` roles and flow bindings), `connection def` (`end part` features), `enum def` (enumeration literals), `item def`, `allocation def`, `metadata def`, `calc def`, `analysis def`, `requirement def`, `constraint def`, `case def`, `verification def`, `use case def`, `view def`, `viewpoint def`, `rendering def`, `concern def`, `occurrence def` (`timeslice`, `snapshot`, `event occurrence`), `flow def`, `individual def`, `attribute def`, and metadata prefixes (`#Prefix def`) |
+| **Actions & States** | `action def` (steps, succession `first`/`then`, perform actions, control nodes: fork, join, decide, merge, send, accept, assign, terminate, if, while, for), and `state def` (`entry`/`do`/`exit`, nested states, `parallel`, `exhibit state`, transitions with triggers/guards/effects) |
+| **Specialization** | Single and comma-separated multiple inheritance using `:>` or `specializes` across definitions, including qualified package references (`Pkg::Base`) |
+| **Dependencies & Allocations** | `dependency Name from Client to Supplier`, multi-endpoint junction dots, and `allocate Source to Target` |
+| **Comments & Representations** | Folded notes with `comment Name about Element /* ... */` and `rep Name language "..." /* ... */` |
+| **Attributes & Multiplicities** | Typing (`:`), subsetting (`:>`), redefinition (`:>>`), defaults (`= 1750`), units (`[kg]`), and multiplicities (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) |
+| **Requirements** | `requirement <'id'> name` with `subject`, `frame`, `require`/`assume` constraints, and `satisfy ... by` edges |
+| **Connectors & Ports** | Hierarchical part usages, conjugated ports (`~PortIF`), boundary port synthesis, `connect`, and `bind a = b` |
 
-### Tooling
-- **VS Code Markdown Preview Extension:** Includes a lightweight companion extension in `extensions/vscode-sysml/` to render `sysml-beta` blocks natively in VS Code's Markdown preview. The standalone `.sysml` preview draws the model with the SysML graphical notation and offers one export control. When the model has more than one package, more than one view, or more than one standard view, a switcher can show one package, one view, a standard view (`gv`, `iv`, `afv`, `stv`), or the whole model. A Docs checkbox draws documentation compartments and stays off by default.
+---
 
-## Installation
+## Distribution & Usage
+
+> **Note:** `mermaid-sysml` is not published to the public npm registry as a standalone package (there is no `npm install mermaid-sysml` from the registry). Instead, release artifacts (`.vsix` and `.tgz`) are published via [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases), and the project can be run or built directly from source.
+
+### 1. VS Code Extension
+
+Download the pre-built `mermaid-sysml-preview.vsix` from [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases) and install it into VS Code:
 
 ```bash
-npm install mermaid mermaid-sysml
+code --install-extension mermaid-sysml-preview.vsix
 ```
 
-## Quick Start
+Or build and install locally from this repository:
 
-Register `sysmlDiagram` before calling `mermaid.run()` or `mermaid.render()`:
+```bash
+npm run install:local
+```
+
+This activates:
+- Basic syntax highlighting for `.sysml` files.
+- The **SysML: Open Preview to the Side** command for standalone `.sysml` files.
+- Native rendering of `sysml` / `sysml-beta` code blocks in VS Code's Markdown preview.
+
+### 2. Integrating with Mermaid 12.x in Web Applications
+
+To use the diagram plugin in a web application using **Mermaid 12.x**, install the packaged tarball from GitHub Releases or build it locally:
+
+```bash
+# Install the release tarball alongside Mermaid 12.x
+npm install ./mermaid-sysml-0.3.0.tgz mermaid@^12
+```
+
+Register `sysmlDiagram` before rendering:
 
 ```ts
 import mermaid from 'mermaid';
 import { sysmlDiagram } from 'mermaid-sysml';
 
+// Initialize Mermaid 12.x and register the SysML v2 diagram definition
 mermaid.initialize({ startOnLoad: false });
 await mermaid.registerExternalDiagrams([sysmlDiagram]);
+
+// Run rendering
 await mermaid.run();
 ```
 
-## Example: Definitions
+---
 
-```sysml
+## Examples
+
+### Definitions & Interfaces
+
+````mermaid
 sysml-beta
 package VehicleDefinitions {
   doc
@@ -86,18 +149,18 @@ package VehicleDefinitions {
   }
 
   interface def Mounting {
-    doc /* The definition of the interface for mounting a Wheel to an Axle. */
+    doc /* Interface definition for mounting a Wheel to an Axle. */
     end axleMount: AxleMountIF;
     end hub: WheelHubIF;
 
     flow axleMount.transferredTorque to hub.appliedTorque;
   }
 }
-```
+````
 
-## Example: Multi-Specialization & Package Boundaries
+### Multi-Specialization & Package Boundaries
 
-```sysml
+````mermaid
 sysml-beta
 title Hybrid Powertrain Inheritance
 package PowertrainCore {
@@ -113,23 +176,35 @@ package HybridModels {
     attribute regenEfficiency : Real;
   }
 }
-```
+````
+
+---
 
 ## Local Development
 
 ```bash
 npm install
-npm run dev        # Starts the live Markdown & diagram gallery at http://localhost:5173
-npm test           # Runs Vitest parser & rendering regression tests
+npm run dev        # Starts the live Vite gallery with interactive models at http://localhost:5173
+npm test           # Runs Vitest test suite
+npm run test:coverage # Runs Vitest with coverage report
 npm run typecheck  # Runs strict TypeScript checks
+npm run lint       # Runs ESLint checks
 npm run build      # Compiles ESM bundle + .d.ts types into dist/
+npm run package:vsix # Builds and packages the VS Code .vsix extension
 ```
 
-`dev`, `test`, `typecheck`, and `build` regenerate `src/parser/generated` from `src/grammars/*.g4` when those grammars change. Regeneration uses the `antlr-ng` tool and does not need a Java install. The generated parser is local build output and is not committed.
+> **Note on Parser Generation:** `dev`, `test`, `typecheck`, and `build` automatically regenerate `src/parser/generated` from `src/grammars/*.g4` when the grammar files change. Parser generation uses the TypeScript-based `antlr-ng` tool and **does not require a Java runtime**.
 
-## Roadmap & Contributions
+---
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture details. Reference models for the constructs this plugin draws live in `dev/models/`.
+## Specification & Standards
+
+This project strictly adheres to:
+- **OMG Systems Modeling Language (SysML) v2.0**, Part 1: Process and Metamodel (`dev/reference/sysml-v2-specification.pdf`).
+- Canonical OMG specification: [https://www.omg.org/spec/SysML/2.0/](https://www.omg.org/spec/SysML/2.0/).
+- Detailed mapping from the specification to the implementation: [`dev/reference/constructs-mapping.md`](dev/reference/constructs-mapping.md).
+
+---
 
 ## License
 
@@ -137,6 +212,5 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for architectu
 
 ## Acknowledgments
 
-Thanks to [antlr/grammars-v4](https://github.com/antlr/grammars-v4) for the ANTLR grammar collection this parser is built on.
-
-Built and maintained by [Ivan Mercedes](https://github.com/Draghonite) with AI-assisted engineering workflows (Cursor & Gemini).
+- Built on the grammar definitions inspired by [antlr/grammars-v4](https://github.com/antlr/grammars-v4).
+- Built and maintained by [Ivan Mercedes](https://github.com/Draghonite) with AI-assisted engineering workflows (Cursor & Gemini).
