@@ -1,6 +1,7 @@
 import type { MermaidConfig } from 'mermaid';
 import { sysmlDiagram } from '../../src/index.ts';
 import { setPreviewDocumentation } from '../../src/documentationOption.ts';
+import { setPreviewConstraints, setPreviewMetadata } from '../../src/detailOptions.ts';
 import { parseSysml } from '../../src/parser/sysmlParser.ts';
 import {
   choiceForElement,
@@ -12,8 +13,12 @@ import {
   type PreviewChoice,
 } from '../../src/previewView.ts';
 import { SysmlDB } from '../../src/sysmlDb.ts';
+import { renderer as sysmlRenderer } from '../../src/sysmlRenderer.ts';
+import { styles as sysmlStyles } from '../../src/styles.ts';
 import { isSysmlSource } from './fence.js';
 import { toggleBrowserBranch } from '../../src/browserTree.ts';
+
+const MAX_MODEL_CHARS = 5_000_000;
 
 interface MermaidApi {
   initialize(config: MermaidConfig): void;
@@ -73,6 +78,8 @@ type ExportFormat = 'svg' | 'png' | 'jpg';
 interface PreviewState {
   exportFormat?: ExportFormat;
   showDocs?: boolean;
+  showConstraints?: boolean;
+  showMetadata?: boolean;
 }
 
 declare function acquireVsCodeApi(): {
@@ -102,10 +109,16 @@ let currentZoom = 1;
 let naturalWidth = 0;
 let naturalHeight = 0;
 let lastCode = '';
+let renderInFlight: Promise<void> | undefined;
+let renderQueued = false;
+let failedRenders = 0;
+let cacheDb: { source: string; db: SysmlDB } | undefined;
 let choices: PreviewChoice[] = [];
 let selectedId = '';
 let followCursor = false;
 let showDocs = false;
+let showConstraints = false;
+let showMetadata = false;
 let exportFormat: ExportFormat = 'svg';
 let cursorLine = 0;
 let cursorName = '';
@@ -444,6 +457,22 @@ function setupStandaloneControls(): void {
       void renderStandalone(lastCode);
     }
   });
+  document.getElementById('sysml-constraints')?.addEventListener('change', (event) => {
+    const input = event.currentTarget;
+    showConstraints = input instanceof HTMLInputElement && input.checked;
+    vscodeApi?.setState({ ...(vscodeApi.getState() ?? {}), showConstraints });
+    if (lastCode) {
+      void renderStandalone(lastCode);
+    }
+  });
+  document.getElementById('sysml-metadata')?.addEventListener('change', (event) => {
+    const input = event.currentTarget;
+    showMetadata = input instanceof HTMLInputElement && input.checked;
+    vscodeApi?.setState({ ...(vscodeApi.getState() ?? {}), showMetadata });
+    if (lastCode) {
+      void renderStandalone(lastCode);
+    }
+  });
   document.getElementById('sysml-export-run')?.addEventListener('click', () => {
     void exportDiagram(activeExportFormat());
   });
@@ -547,9 +576,12 @@ async function renderBlock(block: HTMLElement): Promise<void> {
       startOnLoad: false,
       securityLevel: 'strict',
       theme: 'default',
+      maxTextSize: MAX_MODEL_CHARS
     } as MermaidConfig);
     setPreviewScope({ kind: 'all' });
     setPreviewDocumentation(false);
+    setPreviewConstraints(false);
+    setPreviewMetadata(false);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
     mountSvg(block, svg);
@@ -588,6 +620,24 @@ function setStandaloneError(message: string | null): void {
     banner.classList.remove('visible');
     root.classList.remove('stale');
   }
+}
+
+function parseModel(source: string): SysmlDB {
+  const db = new SysmlDB();
+  parseSysml(source, db);
+  return db;
+}
+
+async function drawModel(root: HTMLElement, db: SysmlDB): Promise<SVGSVGElement | null> {
+  const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.id = id;
+  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  style.textContent = sysmlStyles();
+  svg.append(style);
+  root.replaceChildren(svg);
+  await sysmlRenderer.draw('', id, '12.0.0', { db } as never);
+  return svg;
 }
 
 function readModel(source: string): SysmlDB | undefined {
@@ -657,7 +707,7 @@ function applyCursorFocus(): void {
     return;
   }
   const source = normalizeStandaloneSource(lastCode);
-  const db = readModel(source);
+  const db = cacheDb?.source === source ? cacheDb.db : readModel(source);
   if (!db) {
     return;
   }
@@ -672,6 +722,25 @@ function applyCursorFocus(): void {
 }
 
 async function renderStandalone(rawCode: string): Promise<void> {
+  lastCode = rawCode;
+  if (renderInFlight) {
+    renderQueued = true;
+    return renderInFlight;
+  }
+  renderInFlight = (async () => {
+    try {
+      do {
+        renderQueued = false;
+        await renderStandaloneNow(lastCode);
+      } while (renderQueued);
+    } finally {
+      renderInFlight = undefined;
+    }
+  })();
+  return renderInFlight;
+}
+
+async function renderStandaloneNow(rawCode: string): Promise<void> {
   const root = document.getElementById('sysml-preview-root');
   const viewport = document.getElementById('sysml-viewport');
   if (!root) {
@@ -693,24 +762,19 @@ async function renderStandalone(rawCode: string): Promise<void> {
 
   const savedScrollLeft = viewport?.scrollLeft ?? 0;
   const savedScrollTop = viewport?.scrollTop ?? 0;
-  const db = readModel(source);
-  const choice = fillViewSwitcher(db);
 
   try {
     refreshExportButton();
-    await ensureRegistered();
-    const mermaid = await getMermaid();
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      theme: 'default',
-    } as MermaidConfig);
+    const db = parseModel(source);
+    cacheDb = { source, db };
+    const choice = fillViewSwitcher(db);
     setPreviewScope(choice?.scope ?? { kind: 'all' });
     setPreviewDocumentation(showDocs);
-    const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
-    const { svg } = await mermaid.render(id, source);
+    setPreviewConstraints(showConstraints);
+    setPreviewMetadata(showMetadata);
+    const svgEl = await drawModel(root, db);
+    failedRenders = 0;
     setStandaloneError(null);
-    const svgEl = mountSvg(root, svg);
     if (svgEl) {
       measureSvg(svgEl);
       applyZoom();
@@ -726,8 +790,13 @@ async function renderStandalone(rawCode: string): Promise<void> {
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    failedRenders += 1;
+    const hasDiagram = Boolean(root.querySelector('svg'));
+    if (hasDiagram && isTransient(message) && failedRenders < TRANSIENT_RENDER_TOLERANCE) {
+      return;
+    }
     setStandaloneError(message);
-    if (!root.querySelector('svg')) {
+    if (!hasDiagram) {
       setExportEnabled(false);
       root.replaceChildren();
       const errEl = document.createElement('pre');
@@ -736,6 +805,12 @@ async function renderStandalone(rawCode: string): Promise<void> {
       root.append(errEl);
     }
   }
+}
+
+const TRANSIENT_RENDER_TOLERANCE = 3;
+
+function isTransient(message: string): boolean {
+  return /SysML (parse|lex) error/.test(message);
 }
 
 async function renderAll(): Promise<void> {
@@ -792,6 +867,18 @@ if (document.getElementById('sysml-preview-root')) {
       exportFormat = saved;
     }
     showDocs = vscodeApi.getState()?.showDocs === true;
+    showConstraints = vscodeApi.getState()?.showConstraints === true;
+    showMetadata = vscodeApi.getState()?.showMetadata === true;
+    for (const [elementId, checked] of [
+      ['sysml-docs', showDocs],
+      ['sysml-constraints', showConstraints],
+      ['sysml-metadata', showMetadata]
+    ] as const) {
+      const toggle = document.getElementById(elementId);
+      if (toggle instanceof HTMLInputElement) {
+        toggle.checked = checked;
+      }
+    }
     const docsToggle = document.getElementById('sysml-docs');
     if (docsToggle instanceof HTMLInputElement) {
       docsToggle.checked = showDocs;

@@ -43,6 +43,7 @@ import {
   type SysmlRepresentation,
 } from './sysmlDb.js';
 import { getPreviewDocumentation } from './documentationOption.js';
+import { getPreviewConstraints, getPreviewMetadata } from './detailOptions.js';
 import { applyPreviewScope, getPreviewScope, viewMemberIds } from './previewView.js';
 
 const HEADER_PAD = 10;
@@ -254,6 +255,20 @@ function textWidth(text: string): number {
   return Math.ceil(text.length * 7.2 + 28);
 }
 
+const LINE_CLAMP = 96;
+
+function clampLine(text: string): string {
+  return text.length > LINE_CLAMP ? `${text.slice(0, LINE_CLAMP - 1).trimEnd()}...` : text;
+}
+
+function clampCompartments(compartments: BoxCompartment[]): BoxCompartment[] {
+  return compartments.map((compartment) =>
+    compartment.lines.some((line) => line.length > LINE_CLAMP)
+    ? { ...compartment, lines: compartment.lines.map(clampLine) }
+    : compartment
+  );
+}
+
 function labelWidth(text: string): number {
   return Math.ceil(text.length * 7.4) + 16;
 }
@@ -381,13 +396,14 @@ function boxFrom(
   name: string,
   specializes: string[] | undefined,
   packageName: string | undefined,
-  compartments: BoxCompartment[],
+  rawCompartments: BoxCompartment[],
   ports: SysmlPortUsage[],
   label?: string,
   rounded = kind === 'requirement',
   keyword?: string,
   metadataKeyword?: string,
 ): BoxModel {
+  const compartments = clampCompartments(rawCompartments);
   const nameLine = label ?? (specializes && specializes.length > 0 ? `${name} :> ${specializes.join(', ')}` : name);
   const hasMetadata = Boolean(metadataKeyword);
   const headerHt = hasMetadata ? HEADER_PAD + 2 * (STEREOTYPE_SIZE + 4) + NAME_SIZE + HEADER_PAD : HEADER_HEIGHT;
@@ -596,10 +612,10 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
     shortName: usage.shortName,
   });
   const attributeLines = (usage.attributes ?? []).map(attributeLine);
-  const compartments = [
+  const compartments = clampCompartments([
     ...(attributeLines.length > 0 ? [{ caption: 'attributes', lines: attributeLines }] : []),
     ...(usage.variants && usage.variants.length > 0 ? [{ caption: 'variants', lines: usage.variants }] : []),
-  ];
+  ]);
   const ports = usage.ports ?? [];
   let westPad = 0;
   let eastPad = 0;
@@ -892,7 +908,7 @@ function commentGraphics(
   const notes: BoxModel[] = [];
   const edges: LayoutEdge[] = [];
   comments.forEach((comment, index) => {
-    const body = comment.body.split('\n').filter((line) => line.length > 0);
+    const body = documentationLines(comment.body);
     const header = [
       ...(comment.keyword ? [guillemet('comment')] : []),
       ...(comment.name ? [comment.name] : []),
@@ -945,8 +961,9 @@ function metadataGraphics(
   const notes: BoxModel[] = [];
   const edges: LayoutEdge[] = [];
   features.forEach((feature, index) => {
-    const header = [guillemet('metadata'), ...(feature.decl ? [feature.decl] : [])];
-    const width = Math.max(160, ...[...header, ...feature.values].map(textWidth)) + 18;
+    const header = [guillemet('metadata'), ...(feature.decl ? [feature.decl] : [])].map(clampLine);
+    const values = feature.values.map(clampLine);
+    const width = Math.max(160, ...[...header, ...values].map(textWidth)) + 18;
     const id = `metadata:${index}`;
     notes.push({
       id,
@@ -962,7 +979,7 @@ function metadataGraphics(
       headerHeight: 0,
       usage: false,
       compound: false,
-      compartments: [{ caption: 'body', lines: feature.values }],
+      compartments: [{ caption: 'body', lines: values }],
       ports: [],
       flowDirections: {},
     });
@@ -1046,9 +1063,13 @@ function referencedNames(db: SysmlDB): { name: string; packageName?: string }[] 
     }
     found.push({ name, ...(packageName ? { packageName } : {}) });
   };
+  const definitionPackages = new Map<string, string | undefined>();
+  for (const definition of db.getDefinitions()) {
+    definitionPackages.set(definition.name, definition.packageName);
+  }
   for (const relationship of db.getRelationships()) {
-    add(relationship.source);
-    add(relationship.target);
+    add(relationship.source, definitionPackages.get(endpointId(relationship.source)));
+    add(relationship.target, definitionPackages.get(endpointId(relationship.target)));
   }
   for (const usage of db.getUsages()) {
     if (usage.kind === 'part') {
@@ -1465,6 +1486,28 @@ function occurrenceEdges(definitions: SysmlConstructDef[], boxes: BoxModel[]): L
     walk(definition.name, definition.members ?? []);
   }
   return edges;
+}
+
+function shownConstructDefs(db: SysmlDB, showConstraints: boolean): SysmlConstructDef[] {
+  const definitions = db.getConstructDefs();
+  if (showConstraints) {
+    return definitions;
+  }
+  const referenced = new Set<string>();
+  for (const relationship of db.getRelationships()) {
+    referenced.add(endpointId(relationship.source));
+    referenced.add(endpointId(relationship.target));
+  }
+  for (const usage of [...db.getUsages(), ...db.getConstructUsages()]) {
+    if (usage.typeName) {
+      referenced.add(endpointId(usage.typeName));
+    }
+  }
+  for (const assertion of db.getAssertions()) {
+    referenced.add(endpointId(assertion.source));
+    referenced.add(endpointId(assertion.target));
+  }
+  return definitions.filter((definition) => definition.kind !== 'constraint' || referenced.has(definition.name));
 }
 
 function buildConstructBoxes(definitions: SysmlConstructDef[]): BoxModel[] {
@@ -2690,6 +2733,7 @@ function elkNodeFor(box: BoxModel, boxes: BoxModel[], ownedEdges: LayoutEdge[]):
       'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
       'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
+      'elk.layered.cycleBreaking.strategy': 'DEPTH_FIRST',
       'elk.nodeSize.constraints': 'MINIMUM_SIZE',
       'elk.nodeSize.minimum': `(${box.visualWidth},${box.height})`,
       'elk.padding': `[top=${padTop},left=16,bottom=14,right=16]`,
@@ -2764,7 +2808,26 @@ function orderStateChildren(nodes: PlacedNode[]): Set<string> {
       packages.add(parent.box.packageName);
     }
   }
+  growStateAncestors(nodes);
   return packages;
+}
+
+function growStateAncestors(nodes: PlacedNode[]): void {
+  const depth = (id: string): number => id.split('/').length;
+  const byDepth = nodes
+    .filter((node) => node.box.kind === 'state' && node.box.compound)
+    .sort((left, right) => depth(right.box.id) - depth(left.box.id));
+  for (const parent of byDepth) {
+    const children = nodes.filter((node) => isDirectChild(parent.box.id, node.box.id));
+    if (children.length === 0) {
+      continue;
+    }
+    const bottom = Math.max(...children.map((child) => child.y + (child.elk.height ?? child.box.height)));
+    const needed = bottom + 18 - parent.y;
+    if (needed > (parent.elk.height ?? parent.box.height)) {
+      parent.elk.height = needed;
+    }
+  }
 }
 
 /** After nested states are restacked, the package follows the shorter machine. */
@@ -2879,6 +2942,7 @@ function packageNode(
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.layered.layering.strategy': 'LONGEST_PATH',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+      'elk.layered.nodePlaceemnt.bk.fixedAlignment': 'LAYER_SWEEP',
       'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.separateConnectedComponents': 'true',
       'elk.aspectRatio': '1.15',
@@ -3566,10 +3630,10 @@ function appendClassifierHeader(
   metadataStereotype?: string,
 ): void {
   const lineCount = (metadataStereotype ? 1 : 0) + (stereotype ? 1 : 0);
-  const nameY = lineCount === 2 
+  const nameY = lineCount === 2
     ? HEADER_PAD + STEREOTYPE_SIZE + 4 + STEREOTYPE_SIZE + 4 + NAME_SIZE
-    : lineCount === 1 
-      ? HEADER_PAD + STEREOTYPE_SIZE + 4 + NAME_SIZE 
+    : lineCount === 1
+      ? HEADER_PAD + STEREOTYPE_SIZE + 4 + NAME_SIZE
       : HEADER_PAD + NAME_SIZE;
   if (metadataStereotype) {
     body
@@ -3629,6 +3693,8 @@ export const renderer: DiagramRenderer = {
     let rootUsages = db.getRootPartUsages();
     let packages = db.getPackages();
     const title = db.getDiagramTitle();
+    const showConstraints = db.getShowConstraints() || getPreviewConstraints();
+    const showMetadata = db.getShowMetadata() || getPreviewMetadata();
     let boxes = [
       ...buildBoxes(
         db.getPartDefs(),
@@ -3643,7 +3709,7 @@ export const renderer: DiagramRenderer = {
       ),
       ...buildActionBoxes([...db.getActionDefs(), ...db.getActionUsages()], db.getPerforms()),
       ...buildStateBoxes([...db.getStateDefs(), ...db.getStateUsages()]),
-      ...buildConstructBoxes(db.getConstructDefs()),
+      ...buildConstructBoxes(shownConstructDefs(db, showConstraints)),
       ...buildConstructUsageBoxes(
         db.getConstructUsages().filter((usage) => !(geometryShown() && db.getSpatialItems().some((item) => item.name === usage.name))),
         sequenceShown() ? db.getSequences() : [],
@@ -3659,7 +3725,7 @@ export const renderer: DiagramRenderer = {
       boxes.push(...browserBoxes(db));
     }
     boxes.push(...commentGraphics(db.getComments(), boxes).notes);
-    boxes.push(...metadataGraphics(db.getMetadataFeatures(), boxes).notes);
+    boxes.push(...metadataGraphics(showMetadata ? db.getMetadataFeatures() : [], boxes).notes);
     boxes.push(...representationGraphics(db.getRepresentations(), boxes).notes);
     boxes.push(...allocationGraphics(db.getAllocations(), boxes).nodes);
     boxes.push(...exposeGraphics(db.getExposes(), boxes, packages).nodes);
@@ -3692,7 +3758,7 @@ export const renderer: DiagramRenderer = {
     const dependency = dependencyGraphics(db.getDependencies(), boxes);
     boxes.push(...dependency.hubs);
     const comments = commentGraphics(db.getComments(), boxes);
-    const metadataNotes = metadataGraphics(db.getMetadataFeatures(), boxes);
+    const metadataNotes = metadataGraphics(showMetadata ? db.getMetadataFeatures() : [], boxes);
     const actionEdges: LayoutEdge[] = [];
     const representations = representationGraphics(db.getRepresentations(), boxes);
     const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');

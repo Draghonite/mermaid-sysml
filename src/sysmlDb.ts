@@ -4,6 +4,7 @@ export interface SysmlDefinition {
   kind: 'part' | 'port' | 'enum' | 'action' | 'item' | 'allocation' | 'metadata' | 'calc' | 'analysis' | 'requirement' | 'constraint' | 'case' | 'verification' | 'use case' | 'view' | 'viewpoint' | 'rendering' | 'concern' | 'occurrence' | 'flow' | 'individual' | 'attribute' | 'extended' | 'state';
   name: string;
   specializes?: string[];
+  packageName?: string;
 }
 
 export interface SysmlPackage {
@@ -572,6 +573,8 @@ export class SysmlDB implements DiagramDB {
   private connections: SysmlConnection[] = [];
   private title = '';
   private showDocumentation = false;
+  private showConstraints = false;
+  private showMetadata = false;
   private performs: SysmlPerform[] = [];
   private unrestricted = new Set<string>();
 
@@ -1029,6 +1032,22 @@ export class SysmlDB implements DiagramDB {
     return this.showDocumentation;
   }
 
+  setShowConstraints(show: boolean): void {
+    this.showConstraints = show;
+  }
+
+  getShowConstraints(): boolean {
+    return this.showConstraints;
+  }
+
+  setShowMetadata(show: boolean): void {
+    this.showMetadata = show;
+  }
+
+  getShowMetadata(): boolean {
+    return this.showMetadata;
+  }
+
   clear(): void {
     this.packages = [];
     this.imports = [];
@@ -1381,10 +1400,10 @@ function copyActionDef(definition: SysmlActionDef): SysmlActionDef {
 }
 
 function toOrdered(
-  definition: { name: string; specializes?: string[] },
+  definition: { name: string; specializes?: string[]; packageName?: string },
   kind: SysmlDefinition['kind'],
 ): SysmlDefinition {
-  return defined({ kind, name: definition.name, specializes: copySpecializes(definition.specializes) });
+  return defined({ kind, name: definition.name, specializes: copySpecializes(definition.specializes), packageName: definition.packageName });
 }
 
 function copyConnection(connection: SysmlConnection): SysmlConnection {
