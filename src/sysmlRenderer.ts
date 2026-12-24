@@ -5181,11 +5181,7 @@ export const renderer: DiagramRenderer = {
           const gapY = down ? start.y + 16 : start.y - 16;
           const arriveY = down ? end.y - 16 : end.y + 16;
           const gutter = hostBounds.x + hostBounds.width - 16;
-          const candidates = [
-            [start, { x: start.x, y: gapY }, { x: end.x, y: gapY }, end],
-            [start, { x: start.x, y: gapY }, { x: gutter, y: gapY }, { x: gutter, y: arriveY }, { x: end.x, y: arriveY }, end],
-            [start, { x: start.x, y: gapY }, { x: hostBounds.x + 16, y: gapY }, { x: hostBounds.x + 16, y: arriveY }, { x: end.x, y: arriveY }, end],
-          ].map((candidate) => dedupePoints(candidate));
+
           const nestedBlockers = placed.nodes
             .filter(
               (candidate) =>

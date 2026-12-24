@@ -25,6 +25,32 @@ describe('browserTree', () => {
     expect(() => toggleBrowserBranch(orphanRow)).not.toThrow();
   });
 
+  it('handles rows and child elements without data-path, non-SVG elements, and missing marks', () => {
+    const root = document.createElement('div');
+    root.className = 'sysml-browser';
+
+    const triggerRow = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    triggerRow.className = 'sysml-browser-row';
+    // No data-path attribute on trigger row
+    root.append(triggerRow);
+
+    const childWithoutPath = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    childWithoutPath.className = 'sysml-browser-row';
+    root.append(childWithoutPath);
+
+    const nonSvgChild = document.createElement('div');
+    nonSvgChild.className = 'sysml-browser-row';
+    nonSvgChild.setAttribute('data-path', '/sub');
+    root.append(nonSvgChild);
+
+    expect(() => toggleBrowserBranch(triggerRow)).not.toThrow();
+    expect(triggerRow.classList.contains('sysml-browser-collapsed')).toBe(true);
+
+    // Expand back
+    expect(() => toggleBrowserBranch(triggerRow)).not.toThrow();
+    expect(triggerRow.classList.contains('sysml-browser-collapsed')).toBe(false);
+  });
+
   it('toggles browser branch collapse and expand state', async () => {
     const db = parse(browserSource);
     const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

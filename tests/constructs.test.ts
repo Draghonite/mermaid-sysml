@@ -493,4 +493,95 @@ describe('additional definition nodes', () => {
       host.remove();
     }
   });
+
+  it('handles connection specialization, enum docs, aliases in defs, and flow directions', () => {
+    const db = new SysmlDB();
+    parseSysml(
+      `
+      sysml-beta
+      connection def WiredLink;
+      connection def OpticalLink :> WiredLink;
+      enum def Status {
+        doc /* Status indicator */
+        Off;
+        On;
+      }
+      part def Device {
+        alias Gadget for Device;
+        perform action initialize;
+      }
+      port def DualPort {
+        inout packet : Real;
+      }
+      `,
+      db,
+    );
+
+    expect(db.getConnectionDefs()).toContainEqual(
+      expect.objectContaining({ name: 'OpticalLink', specializes: ['WiredLink'] }),
+    );
+    expect(db.getRelationships()).toContainEqual({
+      kind: 'specialization',
+      source: 'OpticalLink',
+      target: 'WiredLink',
+    });
+    expect(db.getEnumDefs()).toContainEqual(
+      expect.objectContaining({ name: 'Status', doc: 'Status indicator' }),
+    );
+    expect(db.getAliases()).toContainEqual(
+      expect.objectContaining({ name: 'Gadget', target: 'Device' }),
+    );
+    expect(db.getPortDefs()).toContainEqual(
+      expect.objectContaining({
+        name: 'DualPort',
+        flows: [{ direction: 'inout', name: 'packet', typeName: 'Real' }],
+      }),
+    );
+    expect(db.getPerforms()).toContainEqual(
+      expect.objectContaining({ performer: 'Device', name: 'initialize' }),
+    );
+
+    // Direct coverage for empty satisfaction and flow edge retrieval
+    expect(db.getFlowEdges()).toEqual([]);
+    db.addBinding({ source: 'portA', target: 'portB' });
+    expect(db.getBindings()).toEqual([{ source: 'portA', target: 'portB' }]);
+    db.addSatisfaction({ requirement: '', by: 'part.elem' });
+    db.addSatisfaction({ requirement: 'req1', by: '' });
+    expect(db.getRelationships().filter((r) => r.kind === 'satisfy')).toEqual([]);
+
+    const extraDb = new SysmlDB();
+    parseSysml(
+      `
+      sysml-beta
+      occurrence CommSeq {
+        part server : Server {
+          event occurrence ping;
+        }
+      }
+      item myBox {
+        item :>> shape : Box;
+      }
+      part def Tank {
+        assert constraint limit : Limit;
+        assert constraint safety;
+      }
+      `,
+      extraDb,
+    );
+    expect(extraDb.getSequences()).toContainEqual(
+      expect.objectContaining({
+        name: 'CommSeq',
+        lifelines: [expect.objectContaining({ name: 'server', events: ['ping'] })],
+      }),
+    );
+    expect(extraDb.getSpatialItems()).toContainEqual(
+      expect.objectContaining({ name: 'myBox', shape: 'Box' }),
+    );
+    expect(extraDb.getAssertions()).toContainEqual(
+      expect.objectContaining({ source: 'Tank', target: 'limit' }),
+    );
+    expect(extraDb.getAssertions()).toContainEqual(
+      expect.objectContaining({ source: 'Tank', target: 'safety' }),
+    );
+  });
 });

@@ -313,25 +313,79 @@ describe('preview views', () => {
 
   it('covers advanced previewView helper branches and edge cases', () => {
     const text = [
-      'package ComplexPkg {',
+      'package RootPkg {',
+      '    package ChildPkg {',
+      '        part def PDef;',
+      '        item def IDef;',
+      '        action def ADef;',
+      '        action aAct;',
+      '        state def SDef;',
+      '        exhibit state sState {',
+      '            state nested;',
+      '        }',
+      '        part pPart;',
+      '        view def VDef;',
+      '        view vView;',
+      '        calc def CDef;',
+      '        calc cCalc;',
+      '    }',
+      '    package GrandchildPkg {',
+      '    }',
       '    view def MyView;',
       '    view myView : MyView {',
-      '        expose ComplexPkg;',
+      '        expose ChildPkg::*;',
       '    }',
-      '    item def MyItem;',
-      '    item myItem : MyItem;',
-      '    action def MyAction;',
-      '    action myAction : MyAction;',
-      '    state def MyState;',
-      '    state myState : MyState;',
+      '    port def MyPort;',
+      '    interface def MyIF;',
+      '    connection def MyConn;',
+      '    requirement def MyReq;',
       '}',
     ].join('\n');
     const db = parse(`sysml-beta\n${text}`);
     const members = viewMemberIds(db, 'myView');
     expect(members.has('myView')).toBe(true);
-    expect(members.has('MyView')).toBe(true);
+    expect(members.has('ChildPkg')).toBe(true);
+    expect(members.has('PDef')).toBe(true);
+    expect(members.has('IDef')).toBe(true);
+    expect(members.has('ADef')).toBe(true);
+    expect(members.has('aAct')).toBe(true);
+    expect(members.has('SDef')).toBe(true);
+    expect(members.has('sState')).toBe(true);
+    expect(members.has('pPart')).toBe(true);
+    expect(members.has('VDef')).toBe(true);
+    expect(members.has('vView')).toBe(true);
+    expect(members.has('cCalc')).toBe(true);
 
+    const choices = previewChoices(db);
     expect(choiceForElement([], db, 'NonExistent')).toBeUndefined();
+    expect(choiceForElement(choices, db, 'RootPkg')?.id).toBe('package:RootPkg');
+    expect(choiceForElement(choices, db, 'MyPort')?.id).toBe('package:RootPkg');
+
+    const topLevelDb = parse(`sysml-beta
+part def TopPart;
+port def TopPort;
+interface def TopIF;
+connection def TopConn;
+requirement def TopReq;
+view def TopElemView;
+view topElemUsage : TopElemView {
+  render asElementTable;
+}
+view def TopTreeView;
+view topTreeUsage : TopTreeView {
+  render asTree;
+}
+`);
+    const topChoices = previewChoices(topLevelDb);
+    expect(choiceForElement(topChoices, topLevelDb, 'TopPort')?.id).toBe('standard:iv');
+    expect(choiceForElement(topChoices, topLevelDb, 'TopIF')?.id).toBe('standard:iv');
+    expect(choiceForElement(topChoices, topLevelDb, 'TopConn')?.id).toBe('standard:iv');
+    expect(choiceForElement(topChoices, topLevelDb, 'TopReq')?.id).toBe('standard:gv');
+    expect(choiceForElement(topChoices, topLevelDb, 'topElemUsage')?.id).toBe('view:TopElemView');
+
+    const standardOnlyChoices = topChoices.filter((c) => c.scope.kind === 'standard');
+    expect(choiceForElement(standardOnlyChoices, topLevelDb, 'topElemUsage')?.id).toBe('standard:grv');
+    expect(choiceForElement(standardOnlyChoices, topLevelDb, 'topTreeUsage')?.id).toBe('standard:bv');
 
     // Test boxInScope with various kinds (note, dot, unresolved, nested ids)
     const scoped = applyPreviewScope(
@@ -339,27 +393,71 @@ describe('preview views', () => {
         { id: 'note1', kind: 'note', usage: false },
         { id: 'dot1', kind: 'dot', usage: false },
         { id: 'unres1', kind: 'unresolved', usage: false, unresolved: true },
-        { id: 'parent/child', kind: 'part', usage: true, packageName: 'ComplexPkg' },
-        { id: 'parent', kind: 'part', usage: false, packageName: 'ComplexPkg' },
+        { id: 'parent/child', kind: 'part', usage: true, packageName: 'ChildPkg' },
+        { id: 'parent', kind: 'part', usage: false, packageName: 'ChildPkg' },
       ],
-      [],
-      [{ name: 'ComplexPkg' }],
-      { kind: 'package', name: 'ComplexPkg' },
+      [{ sources: ['pkg:ChildPkg'], targets: ['parent'] }],
+      [
+        { name: 'RootPkg' },
+        { name: 'ChildPkg', parent: 'RootPkg' },
+      ],
+      { kind: 'package', name: 'RootPkg' },
       new Set(['parent']),
     );
     expect(scoped.boxes.length).toBeGreaterThan(0);
+    expect(scoped.edges.length).toBe(1);
 
-    // Test standard scope with action/state roots in gv
+    // Test view scope keeping package names from members
+    const viewScoped = applyPreviewScope(
+      [{ id: 'pPart', kind: 'part', usage: true, packageName: 'ChildPkg' }],
+      [],
+      [
+        { name: 'RootPkg' },
+        { name: 'ChildPkg', parent: 'RootPkg' },
+      ],
+      { kind: 'view', name: 'myView' },
+      new Set(['ChildPkg', 'pPart']),
+    );
+    expect(viewScoped.packages.some((pkg) => pkg.name === 'ChildPkg')).toBe(true);
+
+    // Test standard scope with action/state roots in gv and other views
     const stdScoped = applyPreviewScope(
       [
         { id: 'action1/sub', kind: 'action', usage: true },
         { id: 'action1', kind: 'action', usage: false },
+        { id: 'part1/port1', kind: 'port', usage: true },
+        { id: 'part1', kind: 'part', usage: false },
       ],
       [],
       [],
       { kind: 'standard', view: 'gv' },
       new Set(),
     );
-    expect(stdScoped.boxes.length).toBe(1);
+    expect(stdScoped.boxes.some((b) => b.id === 'action1')).toBe(true);
+    expect(stdScoped.boxes.some((b) => b.id === 'action1/sub')).toBe(false);
+
+    const ivScoped = applyPreviewScope(
+      [
+        { id: 'part1/port1', kind: 'port', usage: true },
+        { id: 'part1', kind: 'part', usage: false },
+      ],
+      [],
+      [],
+      { kind: 'standard', view: 'iv' },
+      new Set(),
+    );
+    expect(ivScoped.boxes.some((b) => b.id === 'part1/port1')).toBe(true);
+
+    // Test enclosingElement with quoted name, inside-block line, and out-of-bounds line
+    const quotedSource = [
+      "package 'Custom Outer' {",
+      '    // empty comment line',
+      "    part def 'Custom Inner';",
+      '}',
+    ].join('\n');
+    expect(enclosingElement(quotedSource, 0)).toBe('Custom Outer');
+    expect(enclosingElement(quotedSource, 1)).toBe('Custom Outer');
+    expect(enclosingElement(quotedSource, 2)).toBe('Custom Inner');
+    expect(enclosingElement(quotedSource, 999)).toBe('Custom Inner');
   });
 });
