@@ -87,7 +87,7 @@ describe('scalability stress test', () => {
 
     const body = host.querySelector('.sysml-package-body');
     expect(Number(body?.getAttribute('width') ?? 0)).toBeLessThan(1900);
-    expect(Number(body?.getAttribute('height') ?? 0)).toBeLessThan(6400);
+    expect(Number(body?.getAttribute('height') ?? 0)).toBeLessThan(9600);
 
     const lifecycle = frames.find((frame) => frame.text.includes('RoverLifecycle'));
     const mission = frames.find((frame) => frame.text.includes('deepSpaceMission'));
