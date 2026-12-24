@@ -804,6 +804,3 @@ if (document.getElementById('sysml-preview-root')) {
 
 window.addEventListener('vscode.markdown.updateContent', schedule);
 schedule();
-if (document.body) {
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
-}

@@ -3785,7 +3785,7 @@ export const renderer: DiagramRenderer = {
         'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
         'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
         'elk.crossingMinimization.strategy': 'LAYER_SWEEP',
-        'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+        'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
         'elk.separateConnectedComponents': 'true',
         'elk.aspectRatio': '1.15',
         'elk.spacing.nodeNode': '28',
