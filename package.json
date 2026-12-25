@@ -38,7 +38,7 @@
     "generate:parser": "node scripts/generate-parser.mjs",
     "dev": "npm run generate:parser && vite",
     "build": "npm run generate:parser && tsc -p tsconfig.json",
-    "build:vscode": "npm run generate:parser && npx vite build --config extensions/vscode-sysml/vite.config.ts",
+    "build:vscode": "npm run generate:parser && npm --prefix extensions/vscode-sysml run build",
     "install:local": "npm --prefix extensions/vscode-sysml run install:local",
     "test": "npm run generate:parser && vitest run",
     "test:coverage": "npm run generate:parser && vitest run --coverage",

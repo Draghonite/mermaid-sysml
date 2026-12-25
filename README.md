@@ -119,7 +119,7 @@ await mermaid.run();
 
 ### Definitions & Interfaces
 
-````mermaid
+````
 
 package VehicleDefinitions {
   doc
@@ -160,7 +160,7 @@ package VehicleDefinitions {
 
 ### Multi-Specialization & Package Boundaries
 
-````mermaid
+````
 
 title Hybrid Powertrain Inheritance
 package PowertrainCore {
