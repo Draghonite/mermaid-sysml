@@ -120,7 +120,7 @@ await mermaid.run();
 ### Definitions & Interfaces
 
 ````mermaid
-sysml-beta
+
 package VehicleDefinitions {
   doc
   /*
@@ -161,7 +161,7 @@ package VehicleDefinitions {
 ### Multi-Specialization & Package Boundaries
 
 ````mermaid
-sysml-beta
+
 title Hybrid Powertrain Inheritance
 package PowertrainCore {
   part def CombustionEngine {
