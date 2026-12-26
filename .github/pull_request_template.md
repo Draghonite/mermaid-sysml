@@ -14,4 +14,3 @@
 - [ ] Added or updated unit tests in `tests/` (`npm run test:coverage` passes thresholds)
 - [ ] Updated `dev/examples.md` and `README.md` if syntax or configuration changed
 - [ ] Verified `npm run lint`, `npm run typecheck`, and `npm run build` succeed cleanly
-- [ ] Checked both `sysmlv2` and `cameo` notation outputs (if renderer changes were made)

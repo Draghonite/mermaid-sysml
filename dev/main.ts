@@ -1,9 +1,33 @@
 import mermaid from 'mermaid';
-import type { MermaidConfig } from 'mermaid';
 import { lexer, parser } from 'marked';
 import type { Token, Tokens } from 'marked';
 import { sysmlDiagram } from '../src/index.js';
+import { toggleBrowserBranch } from '../src/browserTree.js';
 import examples from './examples.md?raw';
+
+const modelSources = import.meta.glob('./models/*.sysml', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+function expandModelIncludes(code: string): string {
+  return code.replace(/^([ \t]*)%%\s*include:\s*(.+?)\s*$/gim, (match, indent: string, relPath: string) => {
+    const key = relPath.trim();
+    const content = modelSources[key];
+    if (content === undefined) {
+      return match;
+    }
+    const body = content.trimEnd();
+    if (!indent) {
+      return body;
+    }
+    return body
+      .split('\n')
+      .map((line) => (line ? indent + line : line))
+      .join('\n');
+  });
+}
 
 const gallery = document.querySelector('#gallery');
 
@@ -17,10 +41,6 @@ function appendHtml(host: HTMLElement, html: string): void {
   host.append(...wrap.childNodes);
 }
 
-function notationOf(source: string): 'cameo' | 'sysmlv2' {
-  return /%%\s*notation:\s*cameo\b/.test(source) ? 'cameo' : 'sysmlv2';
-}
-
 /** Render Markdown, keeping each mermaid fence as raw text so `:>` is not entity-encoded. */
 function mountExamples(markdown: string, host: HTMLElement): HTMLElement[] {
   const diagrams: HTMLElement[] = [];
@@ -30,7 +50,7 @@ function mountExamples(markdown: string, host: HTMLElement): HTMLElement[] {
       section.className = 'diagram-block';
       const pre = document.createElement('pre');
       pre.className = 'mermaid';
-      pre.textContent = token.text;
+      pre.textContent = expandModelIncludes(token.text);
       const error = document.createElement('p');
       error.className = 'diagram-error';
       error.hidden = true;
@@ -53,13 +73,8 @@ async function renderGallery(): Promise<void> {
   }
   const diagrams = mountExamples(examples, gallery);
   await mermaid.registerExternalDiagrams([sysmlDiagram]);
+  mermaid.initialize({ startOnLoad: false });
   for (const block of diagrams) {
-    const source = block.textContent ?? '';
-    const notation = notationOf(source);
-    mermaid.initialize({
-      startOnLoad: false,
-      sysml: { notation },
-    } as MermaidConfig);
     try {
       await mermaid.run({ nodes: [block] });
     } catch (error: unknown) {
@@ -73,6 +88,18 @@ async function renderGallery(): Promise<void> {
     }
   }
 }
+
+document.addEventListener('click', (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+  const row = target.closest('.sysml-browser-branch');
+  if (!row) {
+    return;
+  }
+  toggleBrowserBranch(row);
+});
 
 renderGallery().catch((error: unknown) => {
   console.error(error);

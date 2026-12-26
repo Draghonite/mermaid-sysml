@@ -1,0 +1,14 @@
+---
+description: SysML v2 specification governs parsing and graphical notation
+alwaysApply: true
+---
+
+# SysML v2 specification
+
+Read `AGENTS.md` before changing parsing, layout, or diagram symbols.
+
+The development copy of OMG SysML 2.0 Part 1 (`formal/2026-03-02`) is `dev/reference/sysml-v2-specification.pdf`. Do not import it into the npm package, the VS Code extension, or generated output. Do not paste specification text into the repo.
+
+Graphical symbols are clause 8.2.3 (PDF page 225). Clause 7 (page 47) is the informative language description, not the notation. Clause 8 is normative. Textual notation is 8.2.2. Standard views are 9.2.20, Table 34.
+
+Match the PDF when a symbol is in question. Keep the single `sysml` / `sysml-beta` layout and the fixed light palette in `src/styles.ts`.

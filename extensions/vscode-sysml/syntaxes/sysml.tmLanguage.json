@@ -33,7 +33,7 @@
       "patterns": [
         {
           "name": "keyword.control.directive.sysml",
-          "match": "^\\s*(sysml(?:-beta)?)(?:\\s+(bdd|ibd|pkg|req|act|stm|par|uc))?\\b"
+          "match": "^\\s*(sysml(?:-beta)?)\\b"
         },
         {
           "name": "keyword.other.title.sysml",
@@ -43,6 +43,10 @@
     },
     "strings": {
       "patterns": [
+        {
+          "name": "entity.name.unrestricted.sysml",
+          "match": "'(?:\\\\'|[^'\\\\])*'"
+        },
         {
           "name": "string.quoted.double.sysml",
           "begin": "\"",
@@ -60,19 +64,35 @@
       "patterns": [
         {
           "name": "keyword.control.import.sysml",
-          "match": "\\b(private|public|protected|import|alias|all)\\b"
+          "match": "\\b(alias|all|as|import|library|member|namespace|of|private|protected|public|standard)\\b"
         },
         {
           "name": "storage.type.sysml",
-          "match": "\\b(package|part|port|interface|attribute|enum|item|action|state|constraint|requirement|connection|allocation|occurrence|view|viewpoint|rendering|metadata|calc|use|case|analysis|verification|concern|individual|snapshot|timeslice|def)\\b"
+          "match": "\\b(action|actor|allocation|analysis|attribute|behavior|binding|bool|calc|case|class|classifier|comment|concern|connection|connector|constraint|datatype|def|dependency|enum|expr|feature|flow|function|individual|interaction|interface|item|metaclass|metadata|occurrence|package|part|port|predicate|rendering|requirement|snapshot|state|step|struct|succession|timeslice|transition|use|verification|view|viewpoint)\\b"
         },
         {
           "name": "storage.modifier.sysml",
-          "match": "\\b(abstract|variation|variant|readonly|derived|ref|in|out|inout|end|return)\\b"
+          "match": "\\b(abstract|composite|const|constant|default|derived|end|in|inout|nonunique|ordered|out|portion|ref|return|variant|variation)\\b"
         },
         {
           "name": "keyword.other.relationship.sysml",
-          "match": "\\b(specializes|subsets|redefines|references|conjugates|chains|featured|by|connect|to|from|flow|succession|first|then|bind|assert|assume|require|satisfy|verify|expose|filter|doc|comment|about|rep|language)\\b"
+          "match": "\\b(about|allocate|assert|assume|bind|by|chains|conjugate|conjugates|conjugation|connect|crosses|differences|disjoining|disjoint|doc|expose|featured|featuring|filter|from|intersects|inverse|inverting|language|redefines|redefinition|references|rep|require|satisfy|specialization|specializes|subclassifier|subset|subsets|subtype|to|typed|typing|unions|verify|via)\\b"
+        },
+        {
+          "name": "keyword.control.sysml",
+          "match": "\\b(accept|after|assign|decide|do|else|entry|event|exhibit|exit|first|for|fork|if|include|join|loop|merge|parallel|perform|send|terminate|then|until|when|while)\\b"
+        },
+        {
+          "name": "keyword.other.operator.sysml",
+          "match": "\\b(and|hastype|implies|istype|not|or|xor)\\b"
+        },
+        {
+          "name": "constant.language.sysml",
+          "match": "\\b(false|null|true)\\b"
+        },
+        {
+          "name": "keyword.other.sysml",
+          "match": "\\b(assoc|at|defined|frame|inv|locale|message|meta|multiplicity|new|objective|render|stakeholder|subject|type|var)\\b"
         }
       ]
     },
