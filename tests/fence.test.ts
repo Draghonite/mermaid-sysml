@@ -3,7 +3,7 @@ import { isSysmlSource, sysmlFenceHtml } from '../extensions/vscode-sysml/fence.
 
 describe('vscode markdown fence handoff', () => {
   it('recognizes sysml fences and keeps specialization characters in the preview html', () => {
-    const source = 'sysml-beta bdd\npart def SportsCar :> Vehicle;\n';
+    const source = 'sysml-beta\npart def SportsCar :> Vehicle;\n';
     expect(isSysmlSource(source)).toBe(true);
     expect(isSysmlSource('flowchart TD\nA-->B')).toBe(false);
     const html = sysmlFenceHtml(source);

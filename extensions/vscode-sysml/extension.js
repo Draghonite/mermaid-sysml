@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Buffer } from 'node:buffer';
 import { clearTimeout, setTimeout } from 'node:timers';
 import * as vscode from 'vscode';
+import { suggestFileSymbols } from './completions.js';
 import { isSysmlSource, sysmlFenceHtml } from './fence.js';
 
 /** @type {Map<string, vscode.WebviewPanel>} */
@@ -54,20 +56,82 @@ function buildWebviewHtml(webview, extensionUri) {
       font-family: var(--vscode-font-family, system-ui, sans-serif);
       overflow: hidden;
     }
+    body {
+      display: flex;
+      flex-direction: column;
+    }
     #sysml-toolbar {
-      position: fixed;
-      top: 10px;
-      right: 14px;
+      position: relative;
       z-index: 100;
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
       gap: 4px;
+      margin: 8px 14px 0;
       padding: 4px 6px;
-      background: rgba(255, 255, 255, 0.92);
+      background: #ffffff;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      user-select: none;
+    }
+    #sysml-view-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-right: auto;
+      font-size: 12px;
+    }
+    #sysml-view-controls[hidden] {
+      display: none;
+    }
+    #sysml-detail-controls {
+      display: flex;
+      align-items: center;
+      margin-right: auto;
+      gap: 10px;
+      font-size: 12px;
+    }
+    #sysml-view-controls:not([hidden]) ~ #sysml-detail-controls {
+      margin-right: 0;
+    }
+    #sysml-view {
+      max-width: 240px;
+      font-size: 12px;
+    }
+    #sysml-export {
+      position: relative;
+      display: flex;
+    }
+    #sysml-export-run {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+    #sysml-export-menu {
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+      margin-left: -1px;
+      padding: 2px 6px;
+    }
+    #sysml-export-options {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      min-width: 120px;
+      padding: 4px;
+      background: #ffffff;
       border: 1px solid #d0d7de;
       border-radius: 6px;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-      user-select: none;
+    }
+    #sysml-export-options[hidden] {
+      display: none;
+    }
+    #sysml-export-options button {
+      text-align: left;
     }
     #sysml-error-banner {
       position: fixed;
@@ -106,6 +170,16 @@ function buildWebviewHtml(webview, extensionUri) {
     #sysml-toolbar button:hover {
       background: #eaeef2;
     }
+    #sysml-toolbar button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    #sysml-toolbar-sep {
+      width: 1px;
+      align-self: stretch;
+      margin: 2px 4px;
+      background: #d0d7de;
+    }
     #sysml-zoom-label {
       min-width: 44px;
       text-align: center;
@@ -114,8 +188,9 @@ function buildWebviewHtml(webview, extensionUri) {
       color: #57606a;
     }
     #sysml-viewport {
+      flex: 1 1 auto;
       width: 100%;
-      height: 100%;
+      min-height: 0;
       overflow: auto;
       cursor: grab;
     }
@@ -126,7 +201,7 @@ function buildWebviewHtml(webview, extensionUri) {
       display: flex;
       justify-content: flex-start;
       align-items: flex-start;
-      padding: 44px 24px 24px 24px;
+      padding: 16px 24px 24px 24px;
       width: max-content;
       min-width: 100%;
       min-height: 100%;
@@ -139,12 +214,28 @@ function buildWebviewHtml(webview, extensionUri) {
   </style>
 </head>
 <body>
-  <div id="sysml-toolbar" role="toolbar" aria-label="Diagram zoom controls">
+  <div id="sysml-toolbar" role="toolbar" aria-label="Diagram controls">
+    <div id="sysml-view-controls">
+      <label for="sysml-view">View</label>
+      <select id="sysml-view" title="View"></select>
+      <label><input id="sysml-follow" type="checkbox" /> Follow cursor</label>
+    </div>
+    <div id="sysml-detail-controls">
+      <label><input id="sysml-docs" type="checkbox" /> Docs</label>
+      <label title="Draw constraint definitions"><input id="sysml-constraints" type="checkbox" /> Constraints</label>
+      <label title="Draw metadata annotation notes"><input id="sysml-metadata" type="checkbox" /> Metadata</label>
+    </div>
     <button id="sysml-zoom-out" title="Zoom Out (-)">−</button>
     <span id="sysml-zoom-label">Fit</span>
     <button id="sysml-zoom-in" title="Zoom In (+)">+</button>
     <button id="sysml-zoom-reset" title="Actual Size (100%)">100%</button>
     <button id="sysml-zoom-fit" title="Fit to Window">Fit</button>
+    <span id="sysml-toolbar-sep" aria-hidden="true"></span>
+    <div id="sysml-export">
+      <button id="sysml-export-run" type="button" title="Export" disabled>Export SVG</button>
+      <button id="sysml-export-menu" type="button" title="Export format" aria-haspopup="true" disabled>▾</button>
+      <div id="sysml-export-options" hidden></div>
+    </div>
   </div>
   <div id="sysml-error-banner" role="status" aria-live="polite"></div>
   <div id="sysml-viewport">
@@ -212,6 +303,33 @@ function resolveIncludes(code, mdFilePath) {
 }
 
 /**
+ * @param {vscode.Uri} sourceUri
+ * @param {string} format
+ * @param {string} payload
+ */
+async function saveDiagramExport(sourceUri, format, payload) {
+  const base = path.basename(sourceUri.fsPath, path.extname(sourceUri.fsPath));
+  const extension = format === 'jpg' ? 'jpg' : format;
+  const filters =
+    format === 'svg'
+      ? { SVG: ['svg'] }
+      : format === 'png'
+        ? { PNG: ['png'] }
+        : format === 'csv'
+          ? { CSV: ['csv'] }
+          : { JPEG: ['jpg', 'jpeg'] };
+  const target = await vscode.window.showSaveDialog({
+    defaultUri: vscode.Uri.file(path.join(path.dirname(sourceUri.fsPath), `${base}.${extension}`)),
+    filters,
+  });
+  if (!target) {
+    return;
+  }
+  const bytes = format === 'svg' || format === 'csv' ? Buffer.from(payload, 'utf8') : Buffer.from(payload, 'base64');
+  await vscode.workspace.fs.writeFile(target, bytes);
+}
+
+/**
  * @param {vscode.WebviewPanel} panel
  * @param {vscode.TextDocument} document
  */
@@ -220,6 +338,31 @@ function postDocumentToPanel(panel, document) {
     type: 'render',
     code: document.getText(),
   });
+}
+
+/**
+ * @param {vscode.WebviewPanel} panel
+ * @param {vscode.TextEditor} editor
+ */
+function postCursorToPanel(panel, editor) {
+  const position = editor.selection.active;
+  const range = editor.document.getWordRangeAtPosition(position);
+  void panel.webview.postMessage({
+    type: 'cursor',
+    line: position.line,
+    name: range ? editor.document.getText(range) : '',
+  });
+}
+
+function previewDelayFor(document) {
+  const kb = document.getText().length / 1024;
+  if (kb < 64) {
+    return 200;
+  }
+  if (kb < 512) {
+    return 500;
+  }
+  return 1200;
 }
 
 /**
@@ -269,6 +412,29 @@ export function activate(context) {
         if (msg && msg.type === 'ready') {
           const doc = await vscode.workspace.openTextDocument(targetUri);
           postDocumentToPanel(panel, doc);
+          const editor = vscode.window.visibleTextEditors.find((item) => item.document.uri.toString() === key);
+          if (editor) {
+            postCursorToPanel(panel, editor);
+          }
+          return;
+        }
+        if (msg && msg.type === 'copy' && typeof msg.data === 'string') {
+          await vscode.env.clipboard.writeText(msg.data);
+          return;
+        }
+        if (
+          msg &&
+          msg.type === 'export' &&
+          (msg.format === 'svg' || msg.format === 'png' || msg.format === 'jpg' || msg.format === 'csv') &&
+          typeof msg.data === 'string' &&
+          msg.data.length > 0
+        ) {
+          try {
+            await saveDiagramExport(targetUri, msg.format, msg.data);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            void vscode.window.showErrorMessage(`Could not export the diagram: ${message}`);
+          }
         }
       });
 
@@ -293,7 +459,7 @@ export function activate(context) {
     }
     updateTimer = setTimeout(() => {
       postDocumentToPanel(panel, event.document);
-    }, 200);
+    }, previewDelayFor(event.document));
   });
 
   const sysmlIncludeSub = vscode.workspace.onDidChangeTextDocument((event) => {
@@ -317,7 +483,36 @@ export function activate(context) {
     }, 250);
   });
 
-  context.subscriptions.push(previewCommand, changeDocSub, sysmlIncludeSub);
+  const completionProvider = vscode.languages.registerCompletionItemProvider('sysml', {
+    provideCompletionItems(document, position, _token, context) {
+      const suggestion = suggestFileSymbols(document.getText(), document.offsetAt(position));
+      if (!suggestion) {
+        return [];
+      }
+      const invoked = context.triggerKind === vscode.CompletionTriggerKind.Invoke;
+      if (suggestion.prefix.length === 0 && !invoked) {
+        return [];
+      }
+      const range = new vscode.Range(
+        document.positionAt(suggestion.replaceStart),
+        document.positionAt(suggestion.replaceEnd),
+      );
+      return suggestion.names.map((name) => {
+        const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Variable);
+        item.range = range;
+        return item;
+      });
+    },
+  });
+
+  const cursorSub = vscode.window.onDidChangeTextEditorSelection((event) => {
+    const panel = panelsByUri.get(event.textEditor.document.uri.toString());
+    if (panel) {
+      postCursorToPanel(panel, event.textEditor);
+    }
+  });
+
+  context.subscriptions.push(previewCommand, changeDocSub, sysmlIncludeSub, completionProvider, cursorSub);
 
   return {
     extendMarkdownIt(md) {
