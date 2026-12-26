@@ -1,6 +1,9 @@
 node_modules/
+src/parser/generated/
 dist/
 .vite/
 *.tsbuildinfo
 coverage/
 extensions/vscode-sysml/*.vsix
+extensions/vscode-sysml/media/
+temp/

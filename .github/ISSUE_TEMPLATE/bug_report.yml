@@ -18,20 +18,10 @@ body:
       description: Paste the smallest `sysml-beta` snippet that reproduces the issue.
       render: sysml
       value: |
-        sysml-beta bdd
+        sysml-beta
         package Example {
           part def Vehicle;
         }
-    validations:
-      required: true
-
-  - type: dropdown
-    id: notation
-    attributes:
-      label: Notation Mode
-      options:
-        - sysmlv2 (default)
-        - cameo
     validations:
       required: true
 
