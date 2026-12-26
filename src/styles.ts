@@ -21,8 +21,7 @@ function pick(value: string | undefined, fallback: string): string {
 }
 
 /**
- * Fixed light diagram CSS.
- * Mermaid still passes theme variables; only the font is read from them.
+ * Standard light diagram CSS with a single uniform neutral color for all connectors.
  */
 export function styles(theme: SysmlThemeVariables = {}): string {
   const fontFamily = pick(theme.fontFamily, 'inherit');
@@ -33,23 +32,23 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-family: ${fontFamily};
       font-size: ${fontSize};
       font-weight: 600;
-      fill: #000000;
+      fill: #0f172a;
       stroke: none;
     }
     .sysml-block-frame {
       fill: #ffffff;
-      stroke: #000000;
+      stroke: #1e293b;
       stroke-width: 1.5;
     }
     .sysml-compartment-divider {
-      stroke: #000000;
+      stroke: #cbd5e1;
       stroke-width: 1;
     }
     .sysml-block-stereotype,
     .sysml-package-stereotype {
       font-family: ${fontFamily};
       font-size: 11px;
-      fill: #000000;
+      fill: #475569;
       stroke: none;
     }
     .sysml-block-name,
@@ -57,38 +56,38 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       font-family: ${fontFamily};
       font-size: 14px;
       font-weight: 700;
-      fill: #000000;
+      fill: #0f172a;
       stroke: none;
     }
     .sysml-usage-name {
       font-family: ${fontFamily};
       font-size: 14px;
       font-weight: 700;
-      fill: #000000;
+      fill: #0f172a;
       stroke: none;
     }
     .sysml-compartment-label {
       font-family: ${fontFamily};
       font-size: 10px;
       font-style: italic;
-      fill: #000000;
+      fill: #64748b;
       stroke: none;
       text-anchor: middle;
     }
     .sysml-item {
       font-family: ${fontFamily};
       font-size: 14px;
-      fill: #000000;
+      fill: #1e293b;
       stroke: none;
     }
     .sysml-port {
       fill: #ffffff;
-      stroke: #000000;
+      stroke: #1e293b;
       stroke-width: 1.5;
     }
     .sysml-port-arrow {
       fill: none;
-      stroke: #000000;
+      stroke: #64748b;
       stroke-width: 1.25;
       stroke-linecap: round;
       stroke-linejoin: round;
@@ -96,29 +95,47 @@ export function styles(theme: SysmlThemeVariables = {}): string {
     .sysml-port-label {
       font-family: ${fontFamily};
       font-size: 12px;
-      fill: #000000;
+      fill: #334155;
       stroke: none;
     }
     .sysml-package-body {
       fill: #ffffff;
-      stroke: #000000;
+      stroke: #1e293b;
       stroke-width: 1.5;
     }
     .sysml-package-tab {
       fill: #ffffff;
-      stroke: #000000;
+      stroke: #1e293b;
       stroke-width: 1.5;
+    }
+    .sysml-imported .sysml-package-tab,
+    .sysml-imported .sysml-package-body {
+      stroke-dasharray: 6 4;
     }
     .sysml-package-doc {
       font-family: ${fontFamily};
       font-size: 12px;
       font-style: italic;
-      fill: #000000;
+      fill: #475569;
       stroke: none;
     }
     .sysml-edge {
       fill: none;
-      stroke: #000000;
+      stroke: #64748b;
+      stroke-width: 1.5;
+    }
+    .sysml-edge-satisfy,
+    .sysml-edge-verify,
+    .sysml-edge-include,
+    .sysml-edge-assert,
+    .sysml-edge-import,
+    .sysml-edge-dependency,
+    .sysml-edge-annotation {
+      stroke-dasharray: 6 4;
+    }
+    .sysml-redefine-bar {
+      fill: none;
+      stroke: #64748b;
       stroke-width: 1.5;
     }
     .sysml-edge-end {
@@ -126,43 +143,64 @@ export function styles(theme: SysmlThemeVariables = {}): string {
     }
     .sysml-arrowhead {
       fill: none;
-      stroke: #000000;
+      stroke: #64748b;
       stroke-width: 1.25;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
     .sysml-arrowhead-filled {
-      fill: #000000;
+      fill: #64748b;
       stroke: none;
     }
     .sysml-edge-succession-flow {
       stroke-dasharray: 6 4;
+    }
+    .sysml-lifeline {
+      fill: none;
+      stroke: #64748b;
+      stroke-width: 1.5;
+      stroke-dasharray: 6 4;
+    }
+    .sysml-sequence-event {
+      fill: #64748b;
+      stroke: none;
+    }
+    .sysml-axis {
+      fill: none;
+      stroke: #64748b;
+      stroke-width: 1.5;
+    }
+    .sysml-browser-mark {
+      fill: #64748b;
+      stroke: none;
+    }
+    .sysml-browser-branch {
+      cursor: pointer;
+    }
+    .sysml-shape,
+    .sysml-grid-cell {
+      fill: #ffffff;
+      stroke: #1e293b;
+      stroke-width: 1.5;
     }
     .sysml-state-ref,
     .sysml-unresolved,
     .sysml-swimlane {
       stroke-dasharray: 6 4;
     }
-    .sysml-edge-satisfy,
-    .sysml-edge-verify,
-    .sysml-edge-include,
-    .sysml-edge-dependency,
-    .sysml-edge-annotation {
-      stroke-dasharray: 6 4;
-    }
     .sysml-note {
       fill: #ffffff;
-      stroke: #000000;
+      stroke: #1e293b;
       stroke-width: 1.5;
     }
     .sysml-note-fold {
       fill: none;
-      stroke: #000000;
+      stroke: #64748b;
       stroke-width: 1.25;
     }
     .sysml-control-fork rect,
     .sysml-control-join rect {
-      fill: #000000;
+      fill: #64748b;
       stroke: none;
     }
     .sysml-control-decide polygon,
@@ -170,27 +208,27 @@ export function styles(theme: SysmlThemeVariables = {}): string {
     .sysml-control-terminate circle,
     .sysml-control-terminate line {
       fill: #ffffff;
-      stroke: #000000;
+      stroke: #64748b;
       stroke-width: 1.5;
     }
     .sysml-dependency-dot,
     .sysml-portion-mark {
-      fill: #000000;
+      fill: #64748b;
       stroke: none;
     }
     .sysml-edge-label {
       font-family: ${fontFamily};
       font-size: 12px;
-      fill: #000000;
+      fill: #475569;
       stroke: none;
     }
     .sysml-composition-diamond {
-      fill: #000000;
+      fill: #64748b;
       stroke: none;
     }
     .sysml-specialization-triangle {
       fill: #ffffff;
-      stroke: #000000;
+      stroke: #64748b;
       stroke-width: 1.5;
     }
   `;

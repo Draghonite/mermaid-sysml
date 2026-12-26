@@ -5,4 +5,5 @@ dist/
 *.tsbuildinfo
 coverage/
 extensions/vscode-sysml/*.vsix
+extensions/vscode-sysml/media/
 temp/

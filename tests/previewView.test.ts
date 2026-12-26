@@ -56,7 +56,7 @@ describe('preview views', () => {
     ]);
     expect(needsViewSwitcher(views)).toBe(true);
     const choices = previewChoices(views);
-    expect(choices.map((choice) => choice.id)).toEqual(['all', 'standard:gv', 'standard:iv', 'view:TableView', 'view:parts']);
+    expect(choices.map((choice) => choice.id)).toEqual(['all', 'standard:gv', 'standard:iv', 'standard:grv', 'view:TableView', 'view:parts']);
     expect(defaultPreviewChoice(choices)?.id).toBe('all');
 
     const packages = parse(exposeSource);
@@ -229,6 +229,74 @@ describe('preview views', () => {
       states.remove();
     }
 
+    setPreviewScope({ kind: 'standard', view: 'sv' });
+    const sequenceSource = `sysml-beta\n${readFileSync(join(process.cwd(), 'dev/models/sequence.sysml'), 'utf8')}`;
+    const sequenceDb = parse(sequenceSource);
+    expect(previewChoices(sequenceDb).map((choice) => choice.id)).toContain('standard:sv');
+    expect(choiceForElement(previewChoices(sequenceDb), sequenceDb, 'toasting')?.id).toBe('standard:sv');
+    const sequence = await render(sequenceSource, 'preview-sv');
+    try {
+      const text = sequence.textContent ?? '';
+      expect(text).toContain('lever : Lever');
+      expect(text).toContain('start');
+      expect(text).toContain('pressed');
+      expect(sequence.querySelectorAll('.sysml-lifeline').length).toBeGreaterThan(0);
+      expect(text).not.toContain('«part def»');
+    } finally {
+      sequence.remove();
+    }
+
+    setPreviewScope({ kind: 'standard', view: 'gev' });
+    const geometrySource = `sysml-beta\n${readFileSync(join(process.cwd(), 'dev/models/geometry.sysml'), 'utf8')}`;
+    const geometryDb = parse(geometrySource);
+    expect(previewChoices(geometryDb).map((choice) => choice.id)).toContain('standard:gev');
+    expect(choiceForElement(previewChoices(geometryDb), geometryDb, 'tray')?.id).toBe('standard:gev');
+    const geometry = await render(geometrySource, 'preview-gev');
+    try {
+      const text = geometry.textContent ?? '';
+      expect(text).toContain('coordinate frame');
+      expect(text).toContain('tray : Cuboid');
+      expect(text).toContain('temperature = 180');
+      expect(geometry.querySelectorAll('.sysml-shape').length).toBeGreaterThan(0);
+      expect(text).not.toContain('«item def»');
+    } finally {
+      geometry.remove();
+    }
+
+    setPreviewScope({ kind: 'standard', view: 'grv' });
+    const gridSource = `sysml-beta\n${readFileSync(join(process.cwd(), 'dev/models/grid.sysml'), 'utf8')}`;
+    const gridDb = parse(gridSource);
+    expect(previewChoices(gridDb).map((choice) => choice.id)).toContain('standard:grv');
+    const grid = await render(gridSource, 'preview-grv');
+    try {
+      const text = grid.textContent ?? '';
+      expect(text).toContain('table');
+      expect(text).toContain('relationship matrix');
+      expect(text).toContain('heater : HeatingElement');
+      expect(text).toContain('×');
+      expect(text).not.toContain('«part def»');
+    } finally {
+      grid.remove();
+    }
+
+    setPreviewScope({ kind: 'standard', view: 'bv' });
+    const browserSource = `sysml-beta\n${readFileSync(join(process.cwd(), 'dev/models/browser.sysml'), 'utf8')}`;
+    const browserDb = parse(browserSource);
+    expect(previewChoices(browserDb).map((choice) => choice.id)).toContain('standard:bv');
+    expect(choiceForElement(previewChoices(browserDb), browserDb, 'structure')?.id).toBe('standard:bv');
+    expect(choiceForElement(previewChoices(browserDb), browserDb, 'Toaster')?.id).toBe('standard:iv');
+    const browser = await render(browserSource, 'preview-bv');
+    try {
+      const text = browser.textContent ?? '';
+      expect(text).toContain('«part def» Toaster');
+      expect(text).toContain('«part» element : HeatingElement');
+      expect(text).toContain('«port» inlet : PowerPort');
+      expect(browser.querySelectorAll('.sysml-browser-row').length).toBeGreaterThan(3);
+      expect(text).not.toContain('«view def»');
+    } finally {
+      browser.remove();
+    }
+
     setPreviewScope({ kind: 'standard', view: 'gv' });
     const general = await render(standardSource, 'preview-gv');
     try {
@@ -241,5 +309,155 @@ describe('preview views', () => {
     } finally {
       general.remove();
     }
+  });
+
+  it('covers advanced previewView helper branches and edge cases', () => {
+    const text = [
+      'package RootPkg {',
+      '    package ChildPkg {',
+      '        part def PDef;',
+      '        item def IDef;',
+      '        action def ADef;',
+      '        action aAct;',
+      '        state def SDef;',
+      '        exhibit state sState {',
+      '            state nested;',
+      '        }',
+      '        part pPart;',
+      '        view def VDef;',
+      '        view vView;',
+      '        calc def CDef;',
+      '        calc cCalc;',
+      '    }',
+      '    package GrandchildPkg {',
+      '    }',
+      '    view def MyView;',
+      '    view myView : MyView {',
+      '        expose ChildPkg::*;',
+      '    }',
+      '    port def MyPort;',
+      '    interface def MyIF;',
+      '    connection def MyConn;',
+      '    requirement def MyReq;',
+      '}',
+    ].join('\n');
+    const db = parse(`sysml-beta\n${text}`);
+    const members = viewMemberIds(db, 'myView');
+    expect(members.has('myView')).toBe(true);
+    expect(members.has('ChildPkg')).toBe(true);
+    expect(members.has('PDef')).toBe(true);
+    expect(members.has('IDef')).toBe(true);
+    expect(members.has('ADef')).toBe(true);
+    expect(members.has('aAct')).toBe(true);
+    expect(members.has('SDef')).toBe(true);
+    expect(members.has('sState')).toBe(true);
+    expect(members.has('pPart')).toBe(true);
+    expect(members.has('VDef')).toBe(true);
+    expect(members.has('vView')).toBe(true);
+    expect(members.has('cCalc')).toBe(true);
+
+    const choices = previewChoices(db);
+    expect(choiceForElement([], db, 'NonExistent')).toBeUndefined();
+    expect(choiceForElement(choices, db, 'RootPkg')?.id).toBe('package:RootPkg');
+    expect(choiceForElement(choices, db, 'MyPort')?.id).toBe('package:RootPkg');
+
+    const topLevelDb = parse(`sysml-beta
+part def TopPart;
+port def TopPort;
+interface def TopIF;
+connection def TopConn;
+requirement def TopReq;
+view def TopElemView;
+view topElemUsage : TopElemView {
+  render asElementTable;
+}
+view def TopTreeView;
+view topTreeUsage : TopTreeView {
+  render asTree;
+}
+`);
+    const topChoices = previewChoices(topLevelDb);
+    expect(choiceForElement(topChoices, topLevelDb, 'TopPort')?.id).toBe('standard:iv');
+    expect(choiceForElement(topChoices, topLevelDb, 'TopIF')?.id).toBe('standard:iv');
+    expect(choiceForElement(topChoices, topLevelDb, 'TopConn')?.id).toBe('standard:iv');
+    expect(choiceForElement(topChoices, topLevelDb, 'TopReq')?.id).toBe('standard:gv');
+    expect(choiceForElement(topChoices, topLevelDb, 'topElemUsage')?.id).toBe('view:TopElemView');
+
+    const standardOnlyChoices = topChoices.filter((c) => c.scope.kind === 'standard');
+    expect(choiceForElement(standardOnlyChoices, topLevelDb, 'topElemUsage')?.id).toBe('standard:grv');
+    expect(choiceForElement(standardOnlyChoices, topLevelDb, 'topTreeUsage')?.id).toBe('standard:bv');
+
+    // Test boxInScope with various kinds (note, dot, unresolved, nested ids)
+    const scoped = applyPreviewScope(
+      [
+        { id: 'note1', kind: 'note', usage: false },
+        { id: 'dot1', kind: 'dot', usage: false },
+        { id: 'unres1', kind: 'unresolved', usage: false, unresolved: true },
+        { id: 'parent/child', kind: 'part', usage: true, packageName: 'ChildPkg' },
+        { id: 'parent', kind: 'part', usage: false, packageName: 'ChildPkg' },
+      ],
+      [{ sources: ['pkg:ChildPkg'], targets: ['parent'] }],
+      [
+        { name: 'RootPkg' },
+        { name: 'ChildPkg', parent: 'RootPkg' },
+      ],
+      { kind: 'package', name: 'RootPkg' },
+      new Set(['parent']),
+    );
+    expect(scoped.boxes.length).toBeGreaterThan(0);
+    expect(scoped.edges.length).toBe(1);
+
+    // Test view scope keeping package names from members
+    const viewScoped = applyPreviewScope(
+      [{ id: 'pPart', kind: 'part', usage: true, packageName: 'ChildPkg' }],
+      [],
+      [
+        { name: 'RootPkg' },
+        { name: 'ChildPkg', parent: 'RootPkg' },
+      ],
+      { kind: 'view', name: 'myView' },
+      new Set(['ChildPkg', 'pPart']),
+    );
+    expect(viewScoped.packages.some((pkg) => pkg.name === 'ChildPkg')).toBe(true);
+
+    // Test standard scope with action/state roots in gv and other views
+    const stdScoped = applyPreviewScope(
+      [
+        { id: 'action1/sub', kind: 'action', usage: true },
+        { id: 'action1', kind: 'action', usage: false },
+        { id: 'part1/port1', kind: 'port', usage: true },
+        { id: 'part1', kind: 'part', usage: false },
+      ],
+      [],
+      [],
+      { kind: 'standard', view: 'gv' },
+      new Set(),
+    );
+    expect(stdScoped.boxes.some((b) => b.id === 'action1')).toBe(true);
+    expect(stdScoped.boxes.some((b) => b.id === 'action1/sub')).toBe(false);
+
+    const ivScoped = applyPreviewScope(
+      [
+        { id: 'part1/port1', kind: 'port', usage: true },
+        { id: 'part1', kind: 'part', usage: false },
+      ],
+      [],
+      [],
+      { kind: 'standard', view: 'iv' },
+      new Set(),
+    );
+    expect(ivScoped.boxes.some((b) => b.id === 'part1/port1')).toBe(true);
+
+    // Test enclosingElement with quoted name, inside-block line, and out-of-bounds line
+    const quotedSource = [
+      "package 'Custom Outer' {",
+      '    // empty comment line',
+      "    part def 'Custom Inner';",
+      '}',
+    ].join('\n');
+    expect(enclosingElement(quotedSource, 0)).toBe('Custom Outer');
+    expect(enclosingElement(quotedSource, 1)).toBe('Custom Outer');
+    expect(enclosingElement(quotedSource, 2)).toBe('Custom Inner');
+    expect(enclosingElement(quotedSource, 999)).toBe('Custom Inner');
   });
 });
