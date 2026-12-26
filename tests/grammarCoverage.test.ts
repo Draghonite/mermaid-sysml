@@ -62,6 +62,41 @@ package P {
     expect(header.source).not.toMatch(/^\s*docs\s*$/m);
     expect(header.source).toContain('doc /* Kept. */');
   });
+
+  it('blanks top-level constraints and metadata directives', () => {
+    const header = extractDiagramHeader(`sysml-beta
+constraints
+metadata
+package P {
+  doc /* Kept. */
+}
+`);
+    expect(header.constraints).toBe(true);
+    expect(header.metadata).toBe(true);
+    expect(header.source).not.toMatch(/^\s*constraints\s*$/m);
+    expect(header.source).not.toMatch(/^\s*metadata\s*$/m);
+    expect(header.source).toContain('package P {');
+  });
+
+  it('sets showConstraints and showMetadata on SysmlDB from diagram header and supports first as identifier', () => {
+    const db = new SysmlDB();
+    parseSysml(
+      `sysml-beta
+constraints
+metadata
+package P {
+  part first;
+  action first;
+}
+`,
+      db,
+    );
+    expect(db.getShowConstraints()).toBe(true);
+    expect(db.getShowMetadata()).toBe(true);
+    const usages = db.getUsages();
+    expect(usages.some((u) => u.name === 'first')).toBe(true);
+    expect(db.getActionUsages().some((u) => u.name === 'first')).toBe(true);
+  });
 });
 
 describe('SysML grammar forms outside the original diagram subset', () => {
