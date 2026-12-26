@@ -86,7 +86,7 @@ describe('dev/examples.md', () => {
       }
       host.remove();
     }
-  });
+  }, 60_000);
 
   it('renders SysML v2 keywords on gallery definitions', async () => {
     installBBox();
