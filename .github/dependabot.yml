@@ -2,12 +2,30 @@ version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     ignore:
       - dependency-name: "typescript"
         versions: [">= 6.0.0"]
+      - dependency-name: "mermaid"
+        versions: [">= 13.0.0"]
+    groups:
+      eslint:
+        patterns:
+          - "eslint"
+          - "@eslint/*"
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
