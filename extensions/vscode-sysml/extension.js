@@ -86,13 +86,14 @@ function buildWebviewHtml(webview, extensionUri) {
     #sysml-view-controls[hidden] {
       display: none;
     }
-    #sysml-docs-controls {
+    #sysml-detail-controls {
       display: flex;
       align-items: center;
       margin-right: auto;
+      gap: 10px;
       font-size: 12px;
     }
-    #sysml-view-controls:not([hidden]) ~ #sysml-docs-controls {
+    #sysml-view-controls:not([hidden]) ~ #sysml-detail-controls {
       margin-right: 0;
     }
     #sysml-view {
@@ -219,7 +220,11 @@ function buildWebviewHtml(webview, extensionUri) {
       <select id="sysml-view" title="View"></select>
       <label><input id="sysml-follow" type="checkbox" /> Follow cursor</label>
     </div>
-    <label id="sysml-docs-controls"><input id="sysml-docs" type="checkbox" /> Docs</label>
+    <div id="sysml-detail-controls">
+      <label><input id="sysml-docs" type="checkbox" /> Docs</label>
+      <label title="Draw constraint definitions"><input id="sysml-constraints" type="checkbox" /> Constraints</label>
+      <label title="Draw metadata annotation notes"><input id="sysml-metadata" type="checkbox" /> Metadata</label>
+    </div>
     <button id="sysml-zoom-out" title="Zoom Out (-)">−</button>
     <span id="sysml-zoom-label">Fit</span>
     <button id="sysml-zoom-in" title="Zoom In (+)">+</button>
@@ -349,6 +354,17 @@ function postCursorToPanel(panel, editor) {
   });
 }
 
+function previewDelayFor(document) {
+  const kb = document.getText().length / 1024;
+  if (kb < 64) {
+    return 200;
+  }
+  if (kb < 512) {
+    return 500;
+  }
+  return 1200;
+}
+
 /**
  * @param {vscode.ExtensionContext} context
  */
@@ -443,7 +459,7 @@ export function activate(context) {
     }
     updateTimer = setTimeout(() => {
       postDocumentToPanel(panel, event.document);
-    }, 200);
+    }, previewDelayFor(event.document));
   });
 
   const sysmlIncludeSub = vscode.workspace.onDidChangeTextDocument((event) => {

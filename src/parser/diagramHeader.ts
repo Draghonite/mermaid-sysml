@@ -4,11 +4,13 @@ export interface DiagramHeader {
   title?: string;
   /** Top-level `docs` draws documentation compartments. Off unless that directive is present. */
   docs?: boolean;
+  constraints?: boolean;
+  metadata?: boolean;
 }
 
 /**
  * Mermaid diagram directives are not part of the SysML grammar.
- * Blank `sysml` / `sysml-beta`, top-level `title` and `docs` lines, YAML frontmatter, and `%%`
+ * Blank `sysml` / `sysml-beta`, top-level `title`, `docs`, `constraints`, and `metadata` lines, YAML frontmatter, and `%%`
  * comments without shifting later tokens.
  */
 export function extractDiagramHeader(text: string): DiagramHeader {
@@ -21,6 +23,8 @@ export function extractDiagramHeader(text: string): DiagramHeader {
 
   let title: string | undefined;
   let docs = false;
+  let constraints = false;
+  let metadata = false;
   let depth = 0;
   let lineStart = true;
   let headerPending = true;
@@ -69,7 +73,7 @@ export function extractDiagramHeader(text: string): DiagramHeader {
     }
 
     if (lineStart && depth === 0) {
-      const titleMatch = /^title(?![A-Za-z0-9_])[ \t]+(\S[^\n]*)/.exec(slice(chars, index));
+      const titleMatch = /^title(?![A-Za-z0-9_])[ \t]+(\S[^\n]*)/.exec(sliceLine(chars, index));
       if (titleMatch) {
         const value = titleMatch[1]?.trim();
         if (value) {
@@ -81,10 +85,28 @@ export function extractDiagramHeader(text: string): DiagramHeader {
         lineStart = false;
         continue;
       }
-      const docsMatch = /^docs(?![A-Za-z0-9_])[ \t]*$/.exec(slice(chars, index).split('\n')[0] ?? '');
+      const docsMatch = /^docs(?![A-Za-z0-9_])[ \t]*$/.exec(sliceLine(chars, index));
       if (docsMatch) {
         docs = true;
         const end = index + docsMatch[0].length;
+        blank(chars, index, end);
+        index = end;
+        lineStart = false;
+        continue;
+      }
+      const constraintMatch = /^constraints(?![A-Za-z0-9_])[ \t]*$/.exec(sliceLine(chars, index));
+      if (constraintMatch) {
+        constraints = true;
+        const end = index + constraintMatch[0].length;
+        blank(chars, index, end);
+        index = end;
+        lineStart = false;
+        continue;
+      }
+      const metadataMatch = /^metadata(?![A-Za-z0-9_])[ \t]*$/.exec(sliceLine(chars, index));
+      if (metadataMatch) {
+        metadata = true;
+        const end = index + metadataMatch[0].length;
         blank(chars, index, end);
         index = end;
         lineStart = false;
@@ -105,6 +127,8 @@ export function extractDiagramHeader(text: string): DiagramHeader {
     source: chars.join(''),
     ...(title ? { title } : {}),
     ...(docs ? { docs } : {}),
+    ...(constraints ? { constraints } : {}),
+    ...(metadata ? { metadata } : {}),
   };
 }
 
@@ -146,6 +170,11 @@ function skipString(chars: string[], index: number, quote: string): number {
 
 function slice(chars: string[], start: number): string {
   return chars.slice(start).join('');
+}
+
+function sliceLine(chars: string[], start: number): string {
+  const end = chars.indexOf('\n', start);
+  return chars.slice(start, end === -1 ? chars.length : end).join('');
 }
 
 function blank(chars: string[], start: number, end: number): void {
