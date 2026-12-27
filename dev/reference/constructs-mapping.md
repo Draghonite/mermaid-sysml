@@ -31,10 +31,10 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **PDF Reference:** Clause 7.7 (p. 77), Clause 7.8 (p. 79), Clause 8.2.2.7 (p. 205), Clause 8.2.2.8 (p. 205), Clause 8.2.3.7 (p. 233), Clause 8.2.3.8 (p. 234), Clause 8.3.7 (p. 310), Clause 8.3.8 (p. 312), Table 5 (p. 78), Table 6 (p. 80).
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`attributeDefinition`, `attributeUsage`, `enumerationDefinition`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectEnumerationDefinition`, `collectSimpleDefinition`, `buildAttribute`).
-  - Database: `src/sysmlDb.ts` (`getEnumDefs`; `getConstructDefs` for `attribute def`; `getUsages` for attribute usages).
-  - Renderer: `src/sysmlRenderer.ts` (Attribute and enums compartments).
-  - Tests: `tests/enum.test.ts`, `tests/constructs.test.ts`.
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectEnumerationDefinition`, `collectSimpleDefinition`, `buildAttribute`, `buildRootAttribute`).
+  - Database: `src/sysmlDb.ts` (`getEnumDefs`; `getConstructDefs` for `attribute def`; `getUsages` for attribute and package-level enum usages).
+  - Renderer: `src/sysmlRenderer.ts` (Attribute and enums compartments; `«attribute»` and `«enum»` nodes for package-level usages).
+  - Tests: `tests/enum.test.ts`, `tests/constructs.test.ts`, `tests/specGaps.test.ts`.
 
 ## 4. Occurrences, Items & Parts
 - **Summary:** Occurrences have temporal/spatial extent (time slices, snapshots, individuals, events); Items represent objects acted upon or flowing; Parts represent modular units of structure.
@@ -71,20 +71,20 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **PDF Reference:** Clause 7.17 (p. 117), Clause 8.2.2.17 (p. 211), Clause 8.2.3.17 (p. 254), Clause 8.3.17 (p. 338), Table 15 (p. 119), Table 16 (p. 133).
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`actionDefinition`, `actionUsage`, `controlNode`, `successionAsUsage`, `actionTargetSuccession`, `guardedSuccession`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectActionDefinition`, `collectActionUsage`, `collectActionFlows`, `collectPerform`).
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectActionDefinition`, `collectActionUsage`, `collectActionFlows`, `controlFrom`, `collectPerform`).
   - Database: `src/sysmlDb.ts` (`getActionDefs`, `getActionUsages`, `getPerforms`, `getUsageReferences`).
-  - Renderer: `src/sysmlRenderer.ts` (Action flow view, swimlanes, control node symbols, `«perform»` edges).
-  - Tests: `tests/actions.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`.
+  - Renderer: `src/sysmlRenderer.ts` (Action flow view, swimlanes, control node symbols, `«if»` and `«loop»` compartments, `«perform»` edges).
+  - Tests: `tests/actions.test.ts`, `tests/specGaps.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`.
 
 ## 8. States & Transitions
 - **Summary:** State-based behavior (`state`), entry/do/exit actions, parallel states, and transition usages with triggers, guards, and effects.
 - **PDF Reference:** Clause 7.18 (p. 145), Clause 8.2.2.18 (p. 216), Clause 8.2.3.18 (p. 264), Clause 8.3.18 (p. 363), Table 17 (p. 146).
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`stateDefinition`, `transitionUsage`, `exhibitStateUsage`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectStateDefinition`, `collectStateContents`, `collectExhibit`).
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectStateDefinition`, `collectStateContents`, `collectExhibit`, `stateLines`).
   - Database: `src/sysmlDb.ts` (`getStateDefs`, `getStateUsages`, `getExhibits`).
-  - Renderer: `src/sysmlRenderer.ts` (State transition view, state compartments, transition arrows).
-  - Tests: `tests/models.test.ts`.
+  - Renderer: `src/sysmlRenderer.ts` (State transition view, state compartments, `states` rows of a `part def`, transition arrows).
+  - Tests: `tests/models.test.ts`, `tests/specGaps.test.ts`.
 
 ## 9. Calculations & Constraints
 - **Summary:** Parameterized computations returning results (`calc`) and logical predicates evaluating to boolean truth (`constraint`).

@@ -169,7 +169,7 @@ function packageMembers(db: SysmlDB, packageName: string): string[] {
     }
   }
   for (const usage of db.getUsages()) {
-    if (usage.kind === 'part' && !usage.owner && owned(usage.packageName)) {
+    if (usage.kind !== 'port' && usage.owner === undefined && owned(usage.packageName)) {
       names.push(usage.name);
     }
   }
@@ -446,7 +446,7 @@ function ownerPackage(db: SysmlDB, name: string): string | undefined {
     ...db.getPortDefs(),
     ...db.getViewUsages(),
     ...db.getConstructUsages(),
-    ...db.getUsages().filter((usage) => usage.kind === 'part'),
+    ...db.getUsages().flatMap((usage) => (usage.kind === 'part' || (usage.kind === 'attribute' && usage.owner === undefined) ? [usage] : [])),
   ].find((item) => item.name === simple);
   if (named?.packageName) {
     return named.packageName;

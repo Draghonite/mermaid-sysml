@@ -506,6 +506,7 @@ function buildBoxes(
             caption: 'attributes',
             lines: owned(attributeUsages).map((attribute) => attributeLine(attribute)),
           },
+          ...(definition.states ? [{ caption: 'states', lines: definition.states }] : []),
           ...(definition.variants && definition.variants.length > 0
             ? [{ caption: 'variants', lines: definition.variants }]
             : []),
@@ -639,6 +640,26 @@ function attributeLine(attribute: SysmlAttributeUsage): string {
   const type = attribute.subsets ? ` :> ${attribute.subsets}` : attribute.typeName ? ` : ${attribute.typeName}` : '';
   const redefines = attribute.redefines ? ` redefines ${attribute.redefines}` : '';
   return withPrefixes(attribute, `${attribute.name}${type}${redefines}${value}${unit}${multiplicity}`);
+}
+
+/** An attribute or enumeration usage without an owner is a rounded node (8.2.3.7, 8.2.3.8). */
+function rootAttributeBoxes(usages: SysmlAttributeUsage[]): BoxModel[] {
+  return usages
+    .filter((usage) => usage.owner === undefined && usage.name.length > 0)
+    .map((usage) =>
+      boxFrom(
+        'attribute',
+        usage.name,
+        undefined,
+        usage.packageName,
+        [{ caption: 'attributes', lines: (usage.attributes ?? []).map(attributeLine) }],
+        [],
+        clampLine(attributeLine({ ...usage, prefixes: undefined, metadataKeyword: undefined })),
+        true,
+        usage.keyword,
+        usage,
+      ),
+    );
 }
 
 function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
@@ -2822,13 +2843,12 @@ function controlBox(owner: string, control: SysmlActionControl): BoxModel {
   const keyword = control.kind === 'send' ? 'send action' : control.kind === 'accept' ? 'accept action' : control.kind === 'assign' ? 'assign' : control.kind === 'if' ? 'if' : 'loop';
   const lines = (control.text ?? '').split('\n').filter((line) => line.length > 0);
   const expression = control.kind === 'send' || control.kind === 'accept' || control.kind === 'assign';
-  const caption = control.kind === 'for' ? 'iterator' : 'condition';
   const box = boxFrom(
     'action',
     control.name,
     undefined,
     undefined,
-    !expression && lines.length > 0 ? [{ caption, lines }] : [],
+    control.sections ?? [],
     [],
     expression ? lines[0] : undefined,
     true,
@@ -4198,6 +4218,7 @@ export const renderer: DiagramRenderer = {
         usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
         interiors,
       ),
+      ...rootAttributeBoxes(usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute')),
       ...buildActionBoxes(actions, nestedSteps, db.getPerforms()),
       ...buildStateBoxes([...db.getStateDefs(), ...db.getStateUsages()]),
       ...buildConstructBoxes(shownConstructDefs(db, showConstraints), nestedSteps),

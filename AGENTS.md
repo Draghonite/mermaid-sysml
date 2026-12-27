@@ -82,7 +82,10 @@ A rule marked **Project choice** is a decision of this repository, not a require
 - **Project choice:** the standalone preview omits the frame of a top-level package that wraps other packages or is the only one in the file, along with its `doc` and any import drawn to or from it. The Top package checkbox draws it. A fence always draws every package.
 - A part that performs actions of an action flow is a dashed swimlane. Lanes sit side by side and share the top and bottom edges. Steps descend in flow order across the lanes (8.2.3.17).
 - `start` is a filled dot. `done` is a filled dot inside a ring. `terminate` is a circle with a cross (8.2.3.17, page 259).
+- An `if` is an `«if»` node with `if condition`, `then body`, and `else body` compartments. A loop is a `«loop»` node with `while condition` or `for iterator`, `loop body`, and `until condition` (8.2.3.17, pages 260 to 262). **Project choice:** bodies are rows of text, one per statement, with nested blocks shortened to `…`.
 - An `action` usage is a rounded action flow labeled `«action»` (8.2.3.17).
+- A `state` in a `part def` is a row in its `states` compartment (8.2.3.18, page 267). **Project choice:** its own nested states and transitions are not drawn.
+- An `attribute` or `enum` usage declared in a package is a rounded `«attribute»` or `«enum»` node (8.2.3.7, page 234; 8.2.3.8, page 235). A type that is not in the model gets no `«unresolved»` placeholder there.
 - `exhibit state` owns its nested states and transitions and is labeled `«exhibit-state»` (8.2.3.18).
 - `then`, `if … then`, and `else` start at the nearest earlier occurrence in the body, so consecutive ones share one source: `first a; then b; then c;` is a→b and a→c (7.17.4, 7.17.5). A guarded branch is labeled `[guard]`, the other branch `else` (8.2.3.17, page 264).
 - A case, analysis, verification, or use case, both definition and usage, draws its action flow like an action does. Included use cases are not steps of that flow yet, so a `then` to or from one draws no arrow (8.2.3.22 to 8.2.3.25).

@@ -38,6 +38,8 @@ export interface SysmlPartDef extends SysmlPrefixed {
   shortName?: string;
   /** `variant` members of a variation, drawn in a `variants` compartment (8.2.3.6). */
   variants?: string[];
+  /** `state` members, drawn in a `states` compartment (8.2.3.18). */
+  states?: string[];
 }
 
 /** `alias Name for Element`. Drawn as `«alias» Name` under that element's name (8.2.3.6). */
@@ -413,6 +415,8 @@ export interface SysmlActionControl {
   kind: 'fork' | 'join' | 'decide' | 'merge' | 'send' | 'accept' | 'assign' | 'terminate' | 'if' | 'while' | 'for';
   name: string;
   text?: string;
+  /** Condition, iterator, and body compartments of an `if` or a loop. */
+  sections?: { caption: string; lines: string[] }[];
 }
 
 export interface SysmlActionDef extends SysmlPrefixed {
@@ -538,6 +542,12 @@ export interface SysmlAttributeUsage extends SysmlFeature, SysmlPrefixed {
   value?: string;
   /** Unit identifier inside the value bracket, for example `kg` in `1750 [kg]`. */
   unit?: string;
+  /** Set for an `enum` usage (8.2.3.8). */
+  keyword?: 'enum';
+  /** Package of a usage without an owner, which is drawn as its own node (8.2.3.7, 8.2.3.8). */
+  packageName?: string;
+  /** Nested attributes of a usage without an owner. */
+  attributes?: SysmlAttributeUsage[];
 }
 
 export type SysmlUsage = SysmlPartUsage | SysmlPortUsage | SysmlAttributeUsage;
@@ -1328,6 +1338,13 @@ function copyImport(statement: SysmlImport): SysmlImport {
   });
 }
 
+function copyControl(control: SysmlActionControl): SysmlActionControl {
+  return defined({
+    ...control,
+    sections: control.sections?.map((section) => ({ ...section, lines: [...section.lines] })),
+  });
+}
+
 function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
   return defined({
     ...copyPrefixes(definition),
@@ -1337,6 +1354,7 @@ function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
     packageName: definition.packageName,
     shortName: definition.shortName,
     variants: present(definition.variants),
+    states: present(definition.states),
   });
 }
 
@@ -1433,7 +1451,7 @@ function copyConstructDef(definition: SysmlConstructDef): SysmlConstructDef {
     members: definition.members && definition.members.length > 0 ? definition.members.map(copyOccurrenceMember) : undefined,
     actions: definition.actions ? [...definition.actions] : undefined,
     successions: definition.successions?.map((step) => ({ ...step })),
-    controls: definition.controls?.map((control) => ({ ...control })),
+    controls: definition.controls?.map(copyControl),
     performs: definition.performs ? [...definition.performs] : undefined,
     stepPrefixes: definition.stepPrefixes,
   });
@@ -1491,7 +1509,7 @@ function copyActionDef(definition: SysmlActionDef): SysmlActionDef {
     parameters: definition.parameters.map((parameter) => ({ ...parameter })),
     actions: [...definition.actions],
     successions: definition.successions.map((step) => ({ ...step })),
-    controls: definition.controls && definition.controls.length > 0 ? definition.controls.map((control) => ({ ...control })) : undefined,
+    controls: definition.controls && definition.controls.length > 0 ? definition.controls.map(copyControl) : undefined,
     performs: definition.performs && definition.performs.length > 0 ? [...definition.performs] : undefined,
     stepPrefixes: definition.stepPrefixes,
     usage: definition.usage,
@@ -1543,6 +1561,9 @@ function copyAttribute(usage: SysmlAttributeUsage): SysmlAttributeUsage {
     redefines: usage.redefines,
     value: usage.value,
     unit: usage.unit,
+    keyword: usage.keyword,
+    packageName: usage.packageName,
+    attributes: present(usage.attributes)?.map(copyAttribute),
   });
 }
 

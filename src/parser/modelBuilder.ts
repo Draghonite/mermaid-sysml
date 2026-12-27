@@ -529,6 +529,31 @@ function freshName(base: string, used: Set<string>): string {
   return name;
 }
 
+/** Conditions of an `if` or a loop, without those of nested nodes. */
+function conditions(parser: SysMLv2Parser, node: ParserRuleContext): string[] {
+  return childrenNamed(parser, node, 'expressionParameterMember').map((member) => spacedText(parser, member));
+}
+
+/** Statements of an `if` or loop body in textual notation (8.2.3.17). */
+function bodyLines(parser: SysMLv2Parser, member: ParserRuleContext | undefined): string[] {
+  const body = member ? childNamed(parser, member, 'actionBodyParameter') : undefined;
+  return (body ? childrenNamed(parser, body, 'actionBodyItem') : [])
+    .filter((item) => !documentationText(parser, item))
+    .map((item) => statementText(parser, item))
+    .filter((line) => line.length > 0);
+}
+
+/** One statement on one line, with each nested block shortened. */
+function statementText(parser: SysMLv2Parser, statement: ParserRuleContext): string {
+  let text = spacedText(parser, statement);
+  let shorter = text;
+  do {
+    text = shorter;
+    shorter = text.replace(/\{[^{}]*\}/g, '…');
+  } while (shorter !== text);
+  return text.replace(/;$/, '');
+}
+
 function controlFrom(
   parser: SysMLv2Parser,
   node: ParserRuleContext,
@@ -536,13 +561,21 @@ function controlFrom(
 ): SysmlActionControl | undefined {
   const kind = ruleName(parser, node);
   const claim = (fallback: string): string => {
-    const declared = identificationName(parser, descendant(parser, node, 'usageDeclaration', NESTED_BODY));
+    const scope = childNamed(parser, node, 'actionNodePrefix') ?? node;
+    const declared = identificationName(parser, descendant(parser, scope, 'usageDeclaration', NESTED_BODY));
     const name = declared || fallback;
     if (!used.has(name)) {
       used.add(name);
       return name;
     }
     return freshName(fallback, used);
+  };
+  const structured = (
+    controlKind: 'if' | 'while' | 'for',
+    sections: { caption: string; lines: string[] }[],
+  ): SysmlActionControl => {
+    const drawn = sections.filter((section) => section.lines.length > 0);
+    return { kind: controlKind, name: claim(controlKind), ...(drawn.length > 0 ? { sections: drawn } : {}) };
   };
   if (kind === 'forkNode' || kind === 'joinNode' || kind === 'decisionNode' || kind === 'mergeNode') {
     const controlKind = kind === 'decisionNode' ? 'decide' : kind === 'forkNode' ? 'fork' : kind === 'joinNode' ? 'join' : 'merge';
@@ -569,36 +602,30 @@ function controlFrom(
     return { kind: 'assign', name: claim('assign'), ...(text ? { text } : {}) };
   }
   if (kind === 'ifNode') {
-    const condition = descendant(parser, node, 'ownedExpression', NESTED_BODY);
-    const bodies = childrenNamed(parser, node, 'actionBodyParameterMember');
-    const lines = [
-      ...(condition ? [spacedText(parser, condition)] : []),
-      ...bodies.map((body, index) => {
-        const names = descendants(parser, body, 'actionUsage').map((usage) => featureOf(parser, usage).name).filter((step) => step.length > 0);
-        const label = index === 0 ? 'then' : 'else';
-        return names.length > 0 ? `${label} ${names.join(', ')}` : '';
-      }),
-    ].filter((line) => line.length > 0);
-    return { kind: 'if', name: freshName('if', used), ...(lines.length > 0 ? { text: lines.join('\n') } : {}) };
+    const [thenBody, elseBody] = childrenNamed(parser, node, 'actionBodyParameterMember');
+    const elseIf = childNamed(parser, node, 'ifNodeParameterMember');
+    return structured('if', [
+      { caption: 'if condition', lines: conditions(parser, node) },
+      { caption: 'then body', lines: bodyLines(parser, thenBody) },
+      { caption: 'else body', lines: elseIf ? [statementText(parser, elseIf)] : bodyLines(parser, elseBody) },
+    ]);
   }
   if (kind === 'whileLoopNode') {
-    const condition = descendant(parser, node, 'ownedExpression', NESTED_BODY);
-    const body = childNamed(parser, node, 'actionBodyParameterMember');
-    const names = body
-      ? descendants(parser, body, 'actionUsage').map((usage) => featureOf(parser, usage).name).filter((step) => step.length > 0)
-      : [];
-    const lines = [...(condition ? [spacedText(parser, condition)] : []), ...names];
-    return { kind: 'while', name: freshName('while', used), ...(lines.length > 0 ? { text: lines.join('\n') } : {}) };
+    const expressions = conditions(parser, node);
+    const whileLines = hasKeyword(node, SysMLv2Lexer.WHILE) ? expressions.slice(0, 1) : [];
+    return structured('while', [
+      { caption: 'while condition', lines: whileLines },
+      { caption: 'loop body', lines: bodyLines(parser, childNamed(parser, node, 'actionBodyParameterMember')) },
+      { caption: 'until condition', lines: expressions.slice(whileLines.length) },
+    ]);
   }
   if (kind === 'forLoopNode') {
-    const variable = identificationName(parser, descendant(parser, node, 'usageDeclaration', NESTED_BODY));
-    const collection = descendants(parser, node, 'nodeParameter')[0]?.getText() ?? '';
-    const body = childNamed(parser, node, 'actionBodyParameterMember');
-    const names = body
-      ? descendants(parser, body, 'actionUsage').map((usage) => featureOf(parser, usage).name).filter((step) => step.length > 0)
-      : [];
-    const lines = [`${variable} in ${collection}`.trim(), ...names].filter((line) => line.length > 0 && line !== 'in');
-    return { kind: 'for', name: freshName('for', used), ...(lines.length > 0 ? { text: lines.join('\n') } : {}) };
+    const variable = childNamed(parser, node, 'forVariableDeclarationMember');
+    const collection = childNamed(parser, node, 'nodeParameterMember')?.getText() ?? '';
+    return structured('for', [
+      { caption: 'for iterator', lines: [`${variable ? spacedText(parser, variable) : ''} in ${collection}`.trim()] },
+      { caption: 'loop body', lines: bodyLines(parser, childNamed(parser, node, 'actionBodyParameterMember')) },
+    ]);
   }
   return undefined;
 }
@@ -1907,6 +1934,7 @@ function collectPartDefinition(
   }
   const doc = joinDocs(docs);
   const variants = body ? variantLines(parser, body) : [];
+  const states = body ? stateLines(parser, body) : [];
   const shortName = shortNameOf(parser, declaration);
   db.addPartDef({
     name,
@@ -1916,6 +1944,7 @@ function collectPartDefinition(
     ...prefixesOf(parser, ctx),
     ...(shortName ? { shortName } : {}),
     ...(variants.length > 0 ? { variants } : {}),
+    ...(states.length > 0 ? { states } : {}),
   });
 }
 
@@ -2248,7 +2277,12 @@ function dispatchUsage(
       sink.addPort(buildPortUsage(parser, ctx));
       return;
     case 'attributeUsage':
-      sink.addAttribute(buildAttribute(parser, ctx));
+      sink.addAttribute(owner === undefined ? buildRootAttribute(parser, ctx) : buildAttribute(parser, ctx));
+      return;
+    case 'enumerationUsage':
+      if (owner === undefined) {
+        sink.addAttribute({ ...buildRootAttribute(parser, ctx), keyword: 'enum' });
+      }
       return;
     case 'connectionUsage': {
       const connection = connectionFrom(parser, ctx, 'connectorPart', 'connectorEndMember');
@@ -2450,6 +2484,29 @@ function variantLines(parser: SysMLv2Parser, body: ParserRuleContext): string[] 
   return lines;
 }
 
+/** `state` members listed in a `states` compartment (8.2.3.18). */
+function stateLines(parser: SysMLv2Parser, body: ParserRuleContext): string[] {
+  const lines: string[] = [];
+  for (const item of childrenNamed(parser, body, 'definitionBodyItem')) {
+    const usage = bodyStatement(parser, item);
+    if (!usage || ruleName(parser, usage) !== 'stateUsage') {
+      continue;
+    }
+    const feature = featureOf(parser, usage);
+    if (!feature.name) {
+      continue;
+    }
+    const { prefixes = [], metadataKeyword } = prefixesOf(parser, usage);
+    const type = feature.typeName ? ` : ${feature.typeName}` : '';
+    const subsets = feature.subsets ? ` :> ${feature.subsets}` : '';
+    const multiplicity = feature.multiplicity ? ` [${feature.multiplicity}]` : '';
+    lines.push(
+      [...prefixes, ...(metadataKeyword ? [metadataKeyword] : []), `${feature.name}${type}${subsets}${multiplicity}`].join(' '),
+    );
+  }
+  return lines;
+}
+
 function buildPortUsage(parser: SysMLv2Parser, ctx: ParserRuleContext): SysmlPortUsage {
   const feature = featureOf(parser, ctx);
   const usage: SysmlPortUsage = {
@@ -2464,6 +2521,16 @@ function buildPortUsage(parser: SysMLv2Parser, ctx: ParserRuleContext): SysmlPor
     usage.multiplicity = feature.multiplicity;
   }
   return usage;
+}
+
+/** An attribute or enumeration usage without an owner keeps its nested attributes. */
+function buildRootAttribute(parser: SysMLv2Parser, ctx: ParserRuleContext): SysmlAttributeUsage {
+  const body = usageDefinitionBody(parser, ctx);
+  const attributes = (body ? childrenNamed(parser, body, 'definitionBodyItem') : [])
+    .map((item) => bodyStatement(parser, item))
+    .filter((usage): usage is ParserRuleContext => usage !== undefined && ruleName(parser, usage) === 'attributeUsage')
+    .map((usage) => buildAttribute(parser, usage));
+  return { ...buildAttribute(parser, ctx), ...(attributes.length > 0 ? { attributes } : {}) };
 }
 
 function buildAttribute(parser: SysMLv2Parser, ctx: ParserRuleContext): SysmlAttributeUsage {
@@ -2873,8 +2940,10 @@ function dbSink(db: SysmlDB, owner: string | undefined, packageName?: string): U
       db.addUsage(port);
     },
     addAttribute(attribute) {
-      if (owner) {
+      if (owner !== undefined) {
         attribute.owner = owner;
+      } else if (packageName) {
+        attribute.packageName = packageName;
       }
       db.addUsage(attribute);
     },
@@ -2976,6 +3045,11 @@ function descendants(parser: SysMLv2Parser, ctx: ParserRuleContext, name: string
     }
   }
   return found;
+}
+
+/** A keyword of this rule itself, not of a nested one. */
+function hasKeyword(ctx: ParserRuleContext, tokenType: number): boolean {
+  return (ctx.children ?? []).some((child) => child instanceof TerminalNode && child.symbol.type === tokenType);
 }
 
 function findTerminal(ctx: ParserRuleContext, tokenType: number): TerminalNode | undefined {

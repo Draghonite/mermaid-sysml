@@ -561,6 +561,17 @@ title Toaster exhibit state
 %% include: ./models/exhibit-state.sysml
 ```
 
+## Package members
+
+Reference model `dev/models/package-members.sysml`. An `attribute` or `enum` usage declared in a package is a rounded node (8.2.3.7, 8.2.3.8). A `state` in a `part def` is a row in its `states` compartment (8.2.3.18).
+
+```mermaid
+sysml-beta
+title Toaster settings
+
+%% include: ./models/package-members.sysml
+```
+
 ## Case usage bodies
 
 Reference model `dev/models/case-usage.sysml`. An analysis, verification, or use-case usage is a rounded node with subject, actors, and objective compartments. Nested actions are the action flow inside it. `verify` and `include use case` are solid arrows labeled `«verify»` and `«include»` (8.2.3.23, 8.2.3.24, 8.2.3.25).

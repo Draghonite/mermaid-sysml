@@ -817,7 +817,10 @@ describe('reference models', () => {
     parseSysml(source, db);
     const toast = db.getActionDefs().find((definition) => definition.name === 'ToastBread');
     expect(toast?.actions).toEqual(['lower']);
-    expect(toast?.successions).toEqual([{ source: 'lower', target: 'split' }]);
+    expect(toast?.successions).toEqual([
+      { source: 'lower', target: 'split' },
+      { source: 'lower', target: 'watch' },
+    ]);
     expect(toast?.controls).toEqual([
       { kind: 'fork', name: 'split' },
       { kind: 'decide', name: 'hot' },
@@ -827,9 +830,39 @@ describe('reference models', () => {
       { kind: 'accept', name: 'accept', text: 'StartSignal' },
       { kind: 'assign', name: 'assign', text: 'temp := 0' },
       { kind: 'terminate', name: 'terminate' },
-      { kind: 'if', name: 'if', text: 'temp <= 250.0\nthen hold\nelse pop' },
-      { kind: 'while', name: 'while', text: 'temp <= 250.0\nhold' },
-      { kind: 'for', name: 'for', text: 'crumb in tray\nclear' },
+      {
+        kind: 'if',
+        name: 'if',
+        sections: [
+          { caption: 'if condition', lines: ['temp <= 250.0'] },
+          { caption: 'then body', lines: ['action hold'] },
+          { caption: 'else body', lines: ['action pop'] },
+        ],
+      },
+      {
+        kind: 'while',
+        name: 'while',
+        sections: [
+          { caption: 'while condition', lines: ['temp <= 250.0'] },
+          { caption: 'loop body', lines: ['action hold'] },
+        ],
+      },
+      {
+        kind: 'for',
+        name: 'for',
+        sections: [
+          { caption: 'for iterator', lines: ['crumb in tray'] },
+          { caption: 'loop body', lines: ['action clear'] },
+        ],
+      },
+      {
+        kind: 'while',
+        name: 'watch',
+        sections: [
+          { caption: 'loop body', lines: ['assign level := level + 1'] },
+          { caption: 'until condition', lines: ['level >= 3'] },
+        ],
+      },
     ]);
     const host = await render(source, 'model-action-control');
     try {
@@ -842,8 +875,8 @@ describe('reference models', () => {
       expect(text).toContain('temp := 0');
       expect(text).toContain('«if»');
       expect(text).toContain('temp <= 250.0');
-      expect(text).toContain('then hold');
-      expect(text).toContain('else pop');
+      expect(text).toContain('then body');
+      expect(text).toContain('else body');
       expect(text).toContain('«loop»');
       expect(text).toContain('crumb in tray');
       expect(host.querySelectorAll('.sysml-control-fork').length).toBe(1);
