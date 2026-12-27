@@ -4098,6 +4098,13 @@ function portLabelRect(anchor: ElkPoint, east: boolean, text: string, below: boo
   };
 }
 
+/** Area kept free of unrelated connectors: the label and the gap between it and the frame. */
+function portLabelZone(anchor: ElkPoint, east: boolean, text: string, below: boolean): LabelRect {
+  const rect = portLabelRect(anchor, east, text, below);
+  const gap = PORT_SIZE / 2 + 4;
+  return { ...rect, x: east ? anchor.x : rect.x, width: rect.width + gap };
+}
+
 /** A port label sits above its connector, or below when fewer connectors cross it there (8.2.3.12). */
 function portLabelBelow(anchor: ElkPoint, east: boolean, text: string, paths: ElkPoint[][]): boolean {
   const crossings = (below: boolean): number => {
@@ -4569,6 +4576,20 @@ export const renderer: DiagramRenderer = {
           ? `${edge.kind}:${edge.targets[0] ?? ''}`
           : undefined;
     const unrouted: LayoutEdge[] = [];
+    const elkRouted = new Set<string>();
+    const portLabels = placed.nodes.flatMap(({ box }) =>
+      box.ports.flatMap((port, index) => {
+        const id = portElementId(box.id, port.name);
+        const anchor = portAnchors.get(id);
+        if (!anchor) {
+          return [];
+        }
+        const zone = (below: boolean): LabelRect => portLabelZone(anchor, index % 2 === 0, portLabel(port), below);
+        return [{ id, above: zone(false), below: zone(true) }];
+      }),
+    );
+    const unrelatedLabels = (edge: LayoutEdge) =>
+      portLabels.filter(({ id }) => !edge.sources.includes(id) && !edge.targets.includes(id));
     for (const { edge, ox, oy } of placed.edges) {
       const meta = edgeById.get(edge.id);
       if (!meta) {
@@ -4599,6 +4620,13 @@ export const renderer: DiagramRenderer = {
       } else if (targetPort && end) {
         points = snapEndOrthogonal(points, true, levelWith(end, targetPort));
       }
+      const meets = (rect: LabelRect): boolean =>
+        points.slice(1).some((to, index) => rectHitsSegment(rect, points[index] ?? to, to));
+      if (unrelatedLabels(meta).some(({ above, below }) => meets(above) && meets(below))) {
+        unrouted.push(meta);
+        continue;
+      }
+      elkRouted.add(meta.id);
       routes.set(meta.id, points);
       router.occupy(points, trunkOf(meta));
     }
@@ -4619,6 +4647,7 @@ export const renderer: DiagramRenderer = {
         router.route({
           source,
           target,
+          labels: unrelatedLabels(meta).map(({ above }) => above),
           ...surroundings(meta.sources[0] ?? '', meta.targets[0] ?? '', source.bounds, target.bounds, frames),
           ...(trunk ? { trunk } : {}),
         }),
@@ -4635,7 +4664,7 @@ export const renderer: DiagramRenderer = {
       }
       const hub = meta.kind === 'connect' ? nodeById.get(meta.sources[0] ?? '') : undefined;
       const points = hub?.box.kind === 'dot' ? joinDot(route, dotCenter(hub)) : route;
-      const elkLabel = laidEdge.sections?.length ? laidEdge.labels?.[0] : undefined;
+      const elkLabel = elkRouted.has(meta.id) ? laidEdge.labels?.[0] : undefined;
       const labelAt =
         elkLabel?.x !== undefined && elkLabel.y !== undefined
           ? {

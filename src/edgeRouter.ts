@@ -27,6 +27,8 @@ export interface RouteRequest {
   target: RouteEnd;
   /** Frames the connector may not cross. Neither end nor a container of an end belongs here. */
   obstacles: Bounds[];
+  /** Text the connector goes around whenever a path exists. */
+  labels?: Bounds[];
   /** Smallest frame that contains both ends. The connector stays inside it. */
   region: Bounds;
   /** Connectors that share a key may share a trunk. */
@@ -48,6 +50,7 @@ interface RoutedSegment {
 
 const STUB = 18;
 const CLEARANCE = 8;
+const LABEL_CLEARANCE = 2;
 const LANE = 9;
 const BEND_COST = 45;
 const CROSSING_COST = 60;
@@ -244,13 +247,20 @@ export class EdgeRouter {
   }
 
   route(request: RouteRequest): Point[] {
-    const found =
-      this.search(request, CLEARANCE) ??
-      this.search(request, 1) ??
-      this.search({ ...request, region: grow(request.region, 80) }, 1);
-    const points = found ?? this.direct(request);
+    const points =
+      this.find(request) ??
+      (request.labels?.length ? this.find({ ...request, labels: [] }) : undefined) ??
+      this.direct(request);
     this.occupy(points, request.trunk);
     return points;
+  }
+
+  private find(request: RouteRequest): Point[] | undefined {
+    return (
+      this.search(request, CLEARANCE) ??
+      this.search(request, 1) ??
+      this.search({ ...request, region: grow(request.region, 80) }, 1)
+    );
   }
 
   /** Last resort when both ends are walled in. */
@@ -266,14 +276,17 @@ export class EdgeRouter {
     const { source, target, region } = request;
     const targetHolds = contains(target.bounds, source.bounds);
     const sourceHolds = !targetHolds && contains(source.bounds, target.bounds);
-    const obstacles = request.obstacles.map((rect) => grow(rect, clearance));
+    const others = [
+      ...request.obstacles.map((rect) => grow(rect, clearance)),
+      ...(request.labels ?? []).map((rect) => grow(rect, LABEL_CLEARANCE)),
+    ];
+    const obstacles = [...others];
     if (!sourceHolds) {
       obstacles.push(grow(source.bounds, STUB - 0.5));
     }
     if (!targetHolds) {
       obstacles.push(grow(target.bounds, STUB - 0.5));
     }
-    const others = request.obstacles.map((rect) => grow(rect, clearance));
     const ownSource = sourceHolds ? [] : [source.bounds];
     const ownTarget = targetHolds ? [] : [target.bounds];
     const open = (own: Bounds[]) => (candidate: Attachment): boolean =>
