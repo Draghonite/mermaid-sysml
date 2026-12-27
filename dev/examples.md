@@ -428,6 +428,17 @@ title Toast control
 %% include: ./models/action-control.sysml
 ```
 
+## Decisions and use-case flows
+
+Reference model `dev/models/decision-flow.sysml`. A guarded branch is labeled `[guard]` and the other branch `else` (8.2.3.17). A use case draws the same action flow as an action, including control nodes, start, done, and item flows (8.2.3.25).
+
+```mermaid
+sysml-beta
+title Toast decisions
+
+%% include: ./models/decision-flow.sysml
+```
+
 ## Nested states
 
 Reference model `dev/models/state-nested.sysml`. A state usage can contain its own transition view (8.2.3.18). `parallel` adds `«parallel»`. A typed state is dashed. `exhibit state` is `«exhibit-state»`. A part `exhibit` draws `«exhibit»` to the state definition. A transition effect follows `/`.

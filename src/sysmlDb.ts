@@ -143,6 +143,8 @@ export interface SysmlFlowEdge {
   source: string;
   target: string;
   packageName?: string;
+  /** Action or case whose body declares the flow. */
+  owner?: string;
 }
 
 /** An `allocation` usage and the optional `allocate A to B` relationship (8.2.3.15). */
@@ -263,9 +265,11 @@ export interface SysmlConstructUsage {
   verifies?: string[];
   includes?: string[];
   calcs?: string[];
-  /** Nested actions drawn in the usage action-flow view. */
+  /** Action flow of a case body (8.2.3.22 through 8.2.3.25). */
   actions?: string[];
-  successions?: { source: string; target: string }[];
+  successions?: SysmlSuccession[];
+  controls?: SysmlActionControl[];
+  performs?: string[];
 }
 
 /** A definition node beyond parts, ports, and actions. Drawn as a square `«… def»`. */
@@ -298,6 +302,11 @@ export interface SysmlConstructDef {
   constraints: SysmlRequirementConstraint[];
   /** Timeslices, snapshots, and event occurrences nested in an `occurrence def`. */
   members?: SysmlOccurrenceMember[];
+  /** Action flow of a case body (8.2.3.22 through 8.2.3.25). */
+  actions?: string[];
+  successions?: SysmlSuccession[];
+  controls?: SysmlActionControl[];
+  performs?: string[];
 }
 
 /** One step of `first a; then b;`. Names are action usages owned by the same definition. */
@@ -1185,6 +1194,7 @@ function copyFlowEdge(edge: SysmlFlowEdge): SysmlFlowEdge {
     source: edge.source,
     target: edge.target,
     packageName: edge.packageName,
+    owner: edge.owner,
   });
 }
 
@@ -1342,6 +1352,10 @@ function copyConstructDef(definition: SysmlConstructDef): SysmlConstructDef {
     requirements: [...definition.requirements],
     constraints: definition.constraints.map((constraint) => ({ ...constraint })),
     members: definition.members && definition.members.length > 0 ? definition.members.map(copyOccurrenceMember) : undefined,
+    actions: definition.actions ? [...definition.actions] : undefined,
+    successions: definition.successions?.map((step) => ({ ...step })),
+    controls: definition.controls?.map((control) => ({ ...control })),
+    performs: definition.performs ? [...definition.performs] : undefined,
   });
 }
 

@@ -1417,12 +1417,21 @@ function bindGraphics(bindings: { source: string; target: string }[], boxes: Box
   return edges;
 }
 
+/** The step a flow end names inside the body that declares the flow. */
+function ownedStep(ref: string, owner: string | undefined, known: Set<string>): string | undefined {
+  if (!owner) {
+    return undefined;
+  }
+  const step = ref.includes('.') ? ref.slice(0, ref.indexOf('.')) : ref;
+  return [...known].find((id) => `/${id}`.includes(`/${owner}/`) && id.endsWith(`/${step}`));
+}
+
 function flowGraphics(flows: SysmlFlowEdge[], boxes: BoxModel[], ports: SysmlPortUsage[]): LayoutEdge[] {
   const known = new Set(boxes.map((box) => box.id));
   const edges: LayoutEdge[] = [];
   flows.forEach((flow, index) => {
-    const source = flowEndpoint(flow.source, ports, known, boxes);
-    const target = flowEndpoint(flow.target, ports, known, boxes);
+    const source = ownedStep(flow.source, flow.owner, known) ?? flowEndpoint(flow.source, ports, known, boxes);
+    const target = ownedStep(flow.target, flow.owner, known) ?? flowEndpoint(flow.target, ports, known, boxes);
     if (!source || !target) {
       return;
     }
@@ -1527,7 +1536,7 @@ function shownConstructDefs(db: SysmlDB, showConstraints: boolean): SysmlConstru
   return definitions.filter((definition) => definition.kind !== 'constraint' || referenced.has(definition.name));
 }
 
-function buildConstructBoxes(definitions: SysmlConstructDef[]): BoxModel[] {
+function buildConstructBoxes(definitions: SysmlConstructDef[], nested: Map<string, SysmlActionDef>): BoxModel[] {
   return definitions.flatMap((definition) => {
     const constraints = new Map<string, string[]>();
     for (const constraint of definition.constraints) {
@@ -1567,7 +1576,7 @@ function buildConstructBoxes(definitions: SysmlConstructDef[]): BoxModel[] {
       false,
       definition.keyword,
     );
-    return [box, ...occurrenceMemberBoxes(definition)];
+    return [...caseFlowBoxes(box, definition, nested), ...occurrenceMemberBoxes(definition)];
   });
 }
 
@@ -2384,7 +2393,26 @@ function drawSequence(body: Selection<SVGGElement, unknown, null, undefined>, gr
   }
 }
 
-function buildConstructUsageBoxes(usages: SysmlConstructUsage[], sequences: SysmlSequence[] = []): BoxModel[] {
+/** The action flow inside a case definition or usage (8.2.3.22 through 8.2.3.25). */
+function caseFlowBoxes(
+  parent: BoxModel,
+  flow: SysmlConstructDef | SysmlConstructUsage,
+  nested: Map<string, SysmlActionDef>,
+): BoxModel[] {
+  return actionFlowBoxes(
+    parent,
+    { ...flow, actions: flow.actions ?? [], successions: flow.successions ?? [] },
+    flow.name,
+    nested,
+    [],
+  );
+}
+
+function buildConstructUsageBoxes(
+  usages: SysmlConstructUsage[],
+  nested: Map<string, SysmlActionDef>,
+  sequences: SysmlSequence[] = [],
+): BoxModel[] {
   const byName = new Map(sequences.map((sequence) => [sequence.name, sequence]));
   return usages.flatMap((usage) => {
     const parent = boxFrom(
@@ -2398,27 +2426,16 @@ function buildConstructUsageBoxes(usages: SysmlConstructUsage[], sequences: Sysm
       true,
       usage.keyword,
     );
-    const steps = (usage.actions ?? []).map((name, index) => {
-      const step = boxFrom('action', name, undefined, usage.packageName, [], [], undefined, true);
-      step.id = `${usage.name}/${name}`;
-      step.usage = true;
-      step.order = index;
-      return step;
-    });
-    const known = new Set(steps.map((step) => step.id));
-    parent.compound = steps.length > 0;
-    parent.successions = (usage.successions ?? [])
-      .map((step) => ({ source: `${usage.name}/${step.source}`, target: `${usage.name}/${step.target}` }))
-      .filter((step) => known.has(step.source) && known.has(step.target));
+    const flow = caseFlowBoxes(parent, usage, nested);
     const sequence = byName.get(usage.name);
-    if (sequence && steps.length === 0) {
+    if (sequence && flow.length === 1) {
       const graphic = layoutSequence(sequence);
       parent.sequence = graphic;
       parent.visualWidth = Math.max(parent.visualWidth, graphic.width + 24);
       parent.width = parent.visualWidth + parent.westPad + parent.eastPad;
       parent.height = parent.headerHeight + 22 + graphic.height + 12;
     }
-    return [parent, ...steps];
+    return flow;
   });
 }
 
@@ -2650,7 +2667,7 @@ function controlBox(owner: string, control: SysmlActionControl): BoxModel {
   return box;
 }
 
-function performedStep(definition: SysmlActionDef, performed: string): string | undefined {
+function performedStep(definition: ActionFlow, performed: string): string | undefined {
   const parts = performed.split('.').filter((part) => part.length > 0);
   const last = parts[parts.length - 1];
   if (parts.length > 1 && parts[0] === definition.name && last && definition.actions.includes(last)) {
@@ -2687,13 +2704,23 @@ function flowEndpointBox(owner: string, name: string): BoxModel | undefined {
   return undefined;
 }
 
-function buildActionBoxes(definitions: SysmlActionDef[], performs: SysmlPerform[]): BoxModel[] {
+type ActionFlow = Pick<SysmlActionDef, 'name' | 'packageName' | 'actions' | 'successions' | 'controls' | 'performs'>;
+
+function nestedActions(definitions: SysmlActionDef[]): Map<string, SysmlActionDef> {
   const nested = new Map<string, SysmlActionDef>();
   for (const definition of definitions) {
     if (definition.owner) {
       nested.set(`${definition.owner}/${definition.name}`, definition);
     }
   }
+  return nested;
+}
+
+function buildActionBoxes(
+  definitions: SysmlActionDef[],
+  nested: Map<string, SysmlActionDef>,
+  performs: SysmlPerform[],
+): BoxModel[] {
   const boxes: BoxModel[] = [];
   for (const definition of definitions) {
     if (definition.owner) {
@@ -2733,6 +2760,17 @@ function actionBoxesFor(
   if (asStep) {
     parent.usage = true;
   }
+  return actionFlowBoxes(parent, definition, ownerId, nested, performs);
+}
+
+/** Steps, control nodes, and start or done marks of an action flow, after their parent (8.2.3.17). */
+function actionFlowBoxes(
+  parent: BoxModel,
+  definition: ActionFlow,
+  ownerId: string,
+  nested: Map<string, SysmlActionDef>,
+  performs: SysmlPerform[],
+): BoxModel[] {
   const lanes = new Map<string, string[]>();
   for (const perform of performs) {
     if (perform.performer === definition.name) {
@@ -2826,6 +2864,8 @@ function actionBoxesFor(
   return [parent, ...laneBoxes, ...steps, ...nestedBoxes];
 }
 
+const ACTION_FLOW_KINDS = new Set<BoxModel['kind']>(['action', 'case', 'analysis', 'verification', 'use case']);
+
 /** Action definitions with nested steps lay those steps out inside the definition. */
 function endpointInside(endpoint: string, ownerId: string): boolean {
   return endpoint === ownerId || endpoint.startsWith(`${ownerId}/`) || endpoint.startsWith(`${ownerId}.`);
@@ -2846,7 +2886,8 @@ function elkNodeFor(
   const nestedIds = new Set(
     boxes.filter((candidate) => candidate.id === box.id || candidate.id.startsWith(`${box.id}/`)).map((candidate) => candidate.id),
   );
-  const endpointIds = box.kind === 'action' ? nestedIds : childIds;
+  const ownsFlows = ACTION_FLOW_KINDS.has(box.kind);
+  const endpointIds = ownsFlows ? nestedIds : childIds;
   const owned = (box.successions ?? [])
     .filter((step) => endpointIds.has(step.source) && endpointIds.has(step.target))
     .map((step, index): LayoutEdge => ({
@@ -2856,7 +2897,7 @@ function elkNodeFor(
       targets: [step.target],
       ...(step.label ? { label: step.label } : {}),
     }));
-  if (box.kind === 'action') {
+  if (ownsFlows) {
     for (const edge of layoutEdges) {
       if (claimed.has(edge.id) || (edge.kind !== 'flow' && edge.kind !== 'succession-flow')) {
         continue;
@@ -3913,6 +3954,8 @@ export const renderer: DiagramRenderer = {
     const title = db.getDiagramTitle();
     const showConstraints = db.getShowConstraints() || getPreviewConstraints();
     const showMetadata = db.getShowMetadata() || getPreviewMetadata();
+    const actions = [...db.getActionDefs(), ...db.getActionUsages()];
+    const nestedSteps = nestedActions(actions);
     let boxes = [
       ...buildBoxes(
         db.getPartDefs(),
@@ -3925,11 +3968,12 @@ export const renderer: DiagramRenderer = {
         usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
         usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
       ),
-      ...buildActionBoxes([...db.getActionDefs(), ...db.getActionUsages()], db.getPerforms()),
+      ...buildActionBoxes(actions, nestedSteps, db.getPerforms()),
       ...buildStateBoxes([...db.getStateDefs(), ...db.getStateUsages()]),
-      ...buildConstructBoxes(shownConstructDefs(db, showConstraints)),
+      ...buildConstructBoxes(shownConstructDefs(db, showConstraints), nestedSteps),
       ...buildConstructUsageBoxes(
         db.getConstructUsages().filter((usage) => !(geometryShown() && db.getSpatialItems().some((item) => item.name === usage.name))),
+        nestedSteps,
         sequenceShown() ? db.getSequences() : [],
       ),
     ];

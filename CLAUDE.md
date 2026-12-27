@@ -73,8 +73,9 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 
 - **Active focus:** `chore/node-placement-and-routing`: ELK-first routing, `EdgeRouter`, 2D package packing, and the preview's Top package checkbox (off by default).
 - **Open:**
-  - A use-case usage loses `decide` nodes, `start`/`done`, and `succession flow` edges before layout.
-  - `dev/models/rover-system.sysml` does not parse (`if … then` after a named `decide`) and is excluded from `tests/layoutQuality.test.ts`.
+  - `boxInScope` in `src/previewView.ts` drops every `start` dot, and its arrow, when the preview shows a single package or view.
+  - `include` inside a use-case flow is not drawn as a step, so a `then` to or from it draws no arrow.
+  - `dev/models/rover-system.sysml` is invalid SysML (its `if` must directly follow the `decide`, and `state analysis` uses a reserved word) and is excluded from `tests/layoutQuality.test.ts`.
   - Part compounds still use 18–20px padding, not the 16/14/16 in `AGENTS.md`.
 - **Do not repeat:**
   - Moving nodes after routing (state reordering, lane alignment) left arrows cutting through blocks. Resize and move before `settlePackages`.

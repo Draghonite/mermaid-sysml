@@ -903,6 +903,7 @@ describe('reference models', () => {
         source: 'lowerBread.crumb',
         target: 'heatElements.crumb',
         packageName: 'ToasterBehavior',
+        owner: 'toastCycle',
       },
     ]);
     const host = await render(source, 'model-action-usage');

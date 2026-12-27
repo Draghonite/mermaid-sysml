@@ -82,7 +82,9 @@ A rule marked **Project choice** is a decision of this repository, not a require
 - `start` is a filled dot. `done` is a filled dot inside a ring. `terminate` is a circle with a cross (8.2.3.17, page 259).
 - An `action` usage is a rounded action flow labeled `«action»` (8.2.3.17).
 - `exhibit state` owns its nested states and transitions and is labeled `«exhibit-state»` (8.2.3.18).
-- An analysis, verification, or use-case usage keeps subject, actors, objective, and nested actions. `verify` is labeled `«verify»` and `include use case` is labeled `«include»` (8.2.3.23, 8.2.3.24, 8.2.3.25).
+- `then`, `if … then`, and `else` start at the nearest earlier occurrence in the body, so consecutive ones share one source: `first a; then b; then c;` is a→b and a→c (7.17.4, 7.17.5). A guarded branch is labeled `[guard]`, the other branch `else` (8.2.3.17, page 264).
+- A case, analysis, verification, or use case, both definition and usage, draws its action flow like an action does. Included use cases are not steps of that flow yet, so a `then` to or from one draws no arrow (8.2.3.22 to 8.2.3.25).
+- An analysis, verification, or use-case usage keeps subject, actors, and objective. `verify` is labeled `«verify»` and `include use case` is labeled `«include»` (8.2.3.23, 8.2.3.24, 8.2.3.25).
 - A concern usage and a viewpoint usage keep subject, stakeholders, and frames compartments. `satisfy` from a view usage to a viewpoint is a `«satisfy»` arrow (8.2.3.21, 8.2.3.26).
 - `flow of Item from part.port to part.port` attaches to those nested ports (8.2.3.16).
 - `bind a = b` is a solid edge labeled `=` between the two usages (8.2.3.13).
