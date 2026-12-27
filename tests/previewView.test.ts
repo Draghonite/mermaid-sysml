@@ -14,6 +14,7 @@ import {
   previewChoices,
   setPreviewScope,
   viewMemberIds,
+  type PreviewScope,
 } from '../src/previewView.js';
 import { setPreviewDocumentation } from '../src/documentationOption.js';
 import { renderer } from '../src/sysmlRenderer.js';
@@ -156,6 +157,49 @@ describe('preview views', () => {
     } finally {
       host.remove();
     }
+  });
+
+  it('keeps the start dot of a flow and its arrow in a package or view scope', async () => {
+    const text = `sysml-beta
+package Kitchen {
+  package Flows {
+    action def Toast { first start; then action load; then action heat; then done; }
+    use case def Brew { first start; then action pour; then done; }
+    state def Mode { entry; then idle; state idle; state hot; }
+  }
+  package Other { part def Rack; }
+  view flows { expose Flows::Toast; expose Flows::Brew; expose Flows::Mode; }
+}`;
+    const drawn = async (scope: PreviewScope) => {
+      setPreviewScope(scope);
+      const host = await render(text, 'preview-start-dots');
+      try {
+        return {
+          dots: host.querySelectorAll('.sysml-dependency-dot').length,
+          arrows: host.querySelectorAll('path[marker-end]').length,
+        };
+      } finally {
+        host.remove();
+      }
+    };
+    expect(await drawn({ kind: 'package', name: 'Flows' })).toEqual({ dots: 3, arrows: 6 });
+    expect(await drawn({ kind: 'view', name: 'flows' })).toEqual({ dots: 3, arrows: 9 });
+    expect(await drawn({ kind: 'package', name: 'Other' })).toEqual({ dots: 0, arrows: 0 });
+  });
+
+  it('keeps a dependency dot only when it is linked to a visible box', () => {
+    const scoped = applyPreviewScope(
+      [
+        { id: 'Rack', kind: 'part', usage: false, packageName: 'Other' },
+        { id: 'dependency:0', kind: 'dot', usage: false },
+        { id: 'dependency:1', kind: 'dot', usage: false, packageName: 'Other' },
+      ],
+      [{ sources: ['Rack'], targets: ['dependency:0'] }],
+      [{ name: 'Other' }],
+      { kind: 'package', name: 'Other' },
+      new Set(),
+    );
+    expect(scoped.boxes.map((box) => box.id)).toEqual(['Rack', 'dependency:0']);
   });
 
   it('leaves documentation compartments off until the docs directive or the preview option is on', async () => {

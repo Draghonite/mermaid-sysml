@@ -316,7 +316,7 @@ function boxInScope(box: ScopeBox, scope: PreviewScope, members: Set<string>, pa
     }
     return standardKeeps(box, scope.view);
   }
-  if (box.kind === 'note' || box.kind === 'dot' || box.unresolved) {
+  if (box.kind === 'note' || (box.kind === 'dot' && !box.id.includes('/')) || box.unresolved) {
     return false;
   }
   if (box.id.includes('/')) {
