@@ -4086,6 +4086,27 @@ function visualPortPoint(node: ElkNode, box: BoxModel, port: ElkPort): ElkPoint 
   return { x: side === 'e' ? right : left, y };
 }
 
+/** Text area of a port label, clear of the connector that leaves the port at the height of `anchor`. */
+function portLabelRect(anchor: ElkPoint, east: boolean, text: string, below: boolean): LabelRect {
+  const width = estimateTextWidth(text);
+  const gap = PORT_SIZE / 2 + 4;
+  return {
+    x: east ? anchor.x + gap : anchor.x - gap - width,
+    y: anchor.y + (below ? 3 : -15),
+    width,
+    height: 12,
+  };
+}
+
+/** A port label sits above its connector, or below when fewer connectors cross it there (8.2.3.12). */
+function portLabelBelow(anchor: ElkPoint, east: boolean, text: string, paths: ElkPoint[][]): boolean {
+  const crossings = (below: boolean): number => {
+    const rect = portLabelRect(anchor, east, text, below);
+    return paths.filter((path) => path.slice(1).some((end, index) => rectHitsSegment(rect, path[index] ?? end, end))).length;
+  };
+  return crossings(true) < crossings(false);
+}
+
 /** Centered name compartment. Definitions and usages both carry their keyword. */
 function appendClassifierHeader(
   body: Selection<SVGGElement, unknown, null, undefined>,
@@ -4745,6 +4766,8 @@ export const renderer: DiagramRenderer = {
       });
     }
 
+    const drawnPaths = routed.map((route) => route.drawn);
+    const labelsBelow = new Set<string>();
     const taken: LabelRect[] = [];
     const nodeBlocks = placed.nodes.map((placedNode) => {
       const frame = {
@@ -4754,12 +4777,17 @@ export const renderer: DiagramRenderer = {
         height: placedNode.elk.height ?? placedNode.box.height,
       };
       const ports = placedNode.box.ports.map((port, index) => {
-        const anchor = portAnchors.get(portElementId(placedNode.box.id, port.name));
+        const id = portElementId(placedNode.box.id, port.name);
+        const anchor = portAnchors.get(id) ?? frame;
         const width = labelWidth(portLabel(port));
         const east = index % 2 === 0;
+        const below = portLabelBelow(anchor, east, portLabel(port), drawnPaths);
+        if (below) {
+          labelsBelow.add(id);
+        }
         return {
-          x: east ? (anchor?.x ?? frame.x) + 8 : (anchor?.x ?? frame.x) - 8 - width,
-          y: (anchor?.y ?? frame.y) - 8,
+          x: east ? anchor.x + 8 : anchor.x - 8 - width,
+          y: anchor.y + (below ? 1 : -17),
           width,
           height: 16,
         };
@@ -5095,7 +5123,7 @@ export const renderer: DiagramRenderer = {
           .append('text')
           .attr('class', 'sysml-port-label')
           .attr('x', side === 'e' ? cx + PORT_SIZE / 2 + 4 : cx - PORT_SIZE / 2 - 4)
-          .attr('y', cy + 4)
+          .attr('y', cy + (labelsBelow.has(port.id) ? 13 : -5))
           .attr('text-anchor', side === 'e' ? 'start' : 'end')
           .text(portLabel(usage));
       }

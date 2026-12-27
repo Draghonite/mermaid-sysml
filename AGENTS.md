@@ -96,6 +96,7 @@ A rule marked **Project choice** is a decision of this repository, not a require
 - An alias is `«alias»` under the name. A variation lists `variant` members in a `variants` compartment (8.2.3.6).
 - Prefixes share one pair of guillemets with the kind, in this order: `abstract` or `variation`, `ref`, `#Name`, kind, `def`. Examples are `«abstract part def»`, `«ref part»`, and `«#Safety part def»`. `#Name def` is `«#Name def»`. Part and attribute rows start with the same prefixes, as `ref driver : Person`. `variant` is not repeated in a `variants` compartment. A short name such as `<'id'>` is part of the identification (8.2.3.2, 8.2.3.6, 8.2.3.27).
 - An interface end typed `~Port` keeps the conjugate mark, as `base : ~Port` (8.2.3.12, 8.2.3.14).
+- A port label sits beside its port, above the connector. It moves below only when fewer connectors cross it there (8.2.3.12, pages 243 and 244).
 - Sequence View (`sv`) is the `sequence` compartment of an occurrence. Part heads sit across the top, lifelines run downward, and a message is an arrow with a notched outline head between event occurrences (8.2.3.9, Table 34).
 - Geometry View (`gev`) draws exposed spatial items as wireframe shapes on a coordinate frame. A quantity such as temperature is written on the item (9.2.20.2.4, Table 34).
 - Grid View (`grv`) draws a view rendered `asElementTable` as a table of exposed elements and a relationship matrix. **Project choice:** a `×` marks `satisfy` (9.2.20.2.5, Table 34).

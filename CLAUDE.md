@@ -76,7 +76,7 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
   - An `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
   - All view crossings on the primary layout model (top package hidden) swing with package placement: 275, then 433 with the `«perform»`/`«frame»`/`«assume»`/`«require»` edges, then 199 once connected parts of a `part def` became boxes. `settlePackages` packs by height and ignores connectors, so slightly taller packages reshuffle the rest; a real fix must keep connected packages close together.
   - A `perform` inside a nested part draws no edge when another nested part has the same name, because the model records only the part's name, not its path.
-  - A connector that ends on a port runs through the port's label, because both sit at the port's height.
+  - An unrelated connector can still cross a port label vertically, because `EdgeRouter` does not treat port labels as obstacles.
   - `include` inside a use-case flow is not drawn as a step, so a `then` to or from it draws no arrow.
   - A `connect` that ends on the enclosing part's or definition's own port, or one from a part to its own content, draws no line. Parts of a `part def` are boxes only when a `connect` joins them to another of its parts (`getPartDefInteriors`).
   - `dev/models/rover-system.sysml` is invalid SysML (its `if` must directly follow the `decide`, and `state analysis` uses a reserved word) and is excluded from `tests/layoutQuality.test.ts`.
