@@ -73,7 +73,9 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 
 - **Active focus:** `chore/node-placement-and-routing`: ELK-first routing, `EdgeRouter`, 2D package packing, and the preview's Top package checkbox (off by default).
 - **Open:**
-  - Moving prefixes into the guillemets raised General View crossings from 44 to 72 on the primary layout model (top package hidden), and an `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
+  - An `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
+  - Adding the `«perform»`/`«frame»`/`«assume»`/`«require»` edges and the `packBlocks` gap fix raised All view crossings from 271 to 433 on the primary layout model (top package hidden).
+  - A `perform` inside a nested part draws no edge when another nested part has the same name, because the model records only the part's name, not its path.
   - `include` inside a use-case flow is not drawn as a step, so a `then` to or from it draws no arrow.
   - Parts of a `part def` are rows in its compartment, so a `connect` between them draws no line; neither does a `connect` that ends on the enclosing part's own port, or one from a part to its own content.
   - `dev/models/rover-system.sysml` is invalid SysML (its `if` must directly follow the `decide`, and `state analysis` uses a reserved word) and is excluded from `tests/layoutQuality.test.ts`.

@@ -87,6 +87,7 @@ A rule marked **Project choice** is a decision of this repository, not a require
 - A case, analysis, verification, or use case, both definition and usage, draws its action flow like an action does. Included use cases are not steps of that flow yet, so a `then` to or from one draws no arrow (8.2.3.22 to 8.2.3.25).
 - An analysis, verification, or use-case usage keeps subject, actors, and objective. `verify` is labeled `«verify»` and `include use case` is labeled `«include»` (8.2.3.23, 8.2.3.24, 8.2.3.25).
 - A concern usage and a viewpoint usage keep subject, stakeholders, and frames compartments. `satisfy` from a view usage to a viewpoint is a `«satisfy»` arrow (8.2.3.21, 8.2.3.26).
+- `perform`, `frame`, `assume`, and `require` of an element declared elsewhere are solid open arrows from the owner to that element, labeled with the keyword. A performed step of an action flow shows only its swimlane. A concern is not a framer, and only a requirement or its definition assumes (8.2.3.17, page 264; 8.2.3.20, page 271; 8.2.3.21, pages 277 and 278).
 - `flow of Item from part.port to part.port` attaches to those nested ports (8.2.3.16).
 - `bind a = b` is a solid edge labeled `=` between the two usages (8.2.3.13).
 - `assert constraint` is an `«assert»` arrow from the asserting usage or definition to the constraint. The asserted constraint is a rounded `«assert constraint»` usage (8.2.3.20).

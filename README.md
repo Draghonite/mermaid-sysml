@@ -30,6 +30,7 @@ The notation conforms to [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Pa
 - **Composition & Subsetting:** Nested parts stay within their owner's `parts` compartment. Composition diamonds appear for unresolved placeholder types. Subsetting (`:>`) renders with a hollow triangle, and redefinition (`:>>`) adds a bar behind the triangle.
 - **Orthogonal Connector Routing:** `connect`, `connection ... connect`, and `interface ... connect` edges route orthogonally between ports and parts without overlapping obstacles. `connect (a, b, c)` joins its ends at a filled dot.
 - **Dependencies & Allocations:** `dependency` renders as a dashed arrow from client to supplier (multiple clients/suppliers join at a filled dot). `allocate Source to Target` renders as a solid arrow labeled `«allocate»`.
+- **Performed Actions & Requirements:** `perform`, `frame`, `assume`, and `require` of an element declared elsewhere render as solid arrows labeled `«perform»`, `«frame»`, `«assume»`, and `«require»`.
 - **Flows & Messages:** Items and succession flows render as solid or dashed directed arrows attaching to nested boundary ports.
 - **Annotations & Comments:** `comment ... about` and `rep` notes display as folded-corner notes linked by dashed lines to their annotated elements.
 - **Standard Views (Clause 9.2.20, Table 34):**
@@ -64,7 +65,7 @@ The project includes a companion utility for VS Code (`extensions/vscode-sysml`)
 | **Dependencies & Allocations** | `dependency Name from Client to Supplier`, multi-endpoint junction dots, and `allocate Source to Target` |
 | **Comments & Representations** | Folded notes with `comment Name about Element /* ... */` and `rep Name language "..." /* ... */` |
 | **Attributes & Multiplicities** | Typing (`:`), subsetting (`:>`), redefinition (`:>>`), defaults (`= 1750`), units (`[kg]`), and multiplicities (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) |
-| **Requirements** | `requirement <'id'> name` with `subject`, `frame`, `require`/`assume` constraints, and `satisfy ... by` edges |
+| **Requirements** | `requirement <'id'> name` with `subject`, `frame`, `require`/`assume` constraints, `frame`/`assume`/`require` references to other elements, and `satisfy ... by` edges |
 | **Connectors & Ports** | Hierarchical part usages, conjugated ports (`~PortIF`), boundary port synthesis, `connect a to b`, `connect (a, b, c)`, and `bind a = b` |
 
 ---

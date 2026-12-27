@@ -443,6 +443,14 @@ export interface SysmlPerform {
   packageName?: string;
 }
 
+/** An element that names another one with `perform`, `frame`, `assume`, or `require` (8.2.3.17, 8.2.3.20, 8.2.3.21). */
+export interface SysmlUsageReference {
+  kind: 'perform' | 'frame' | 'assume' | 'require';
+  source: string;
+  target: string;
+  packageName?: string;
+}
+
 export interface SysmlInterfaceFlow {
   source: string;
   target: string;
@@ -597,6 +605,7 @@ export class SysmlDB implements DiagramDB {
   private showConstraints = false;
   private showMetadata = false;
   private performs: SysmlPerform[] = [];
+  private usageReferences: SysmlUsageReference[] = [];
   private unrestricted = new Set<string>();
 
   addPackage(pkg: SysmlPackage): void {
@@ -811,6 +820,14 @@ export class SysmlDB implements DiagramDB {
 
   getActionUsages(): SysmlActionDef[] {
     return this.actionUsages.map(copyActionDef);
+  }
+
+  addUsageReference(reference: SysmlUsageReference): void {
+    this.usageReferences.push({ ...reference });
+  }
+
+  getUsageReferences(): SysmlUsageReference[] {
+    return this.usageReferences.map((reference) => ({ ...reference }));
   }
 
   addPerform(perform: SysmlPerform): void {
@@ -1105,6 +1122,7 @@ export class SysmlDB implements DiagramDB {
     this.title = '';
     this.showDocumentation = false;
     this.performs = [];
+    this.usageReferences = [];
     this.unrestricted = new Set();
   }
 }

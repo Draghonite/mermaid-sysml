@@ -605,6 +605,17 @@ title Bracket connections
 %% include: ./models/connection.sysml
 ```
 
+## Perform, frame, assume, and require
+
+Reference model `dev/models/usage-references.sysml`. `perform`, `frame`, `assume`, and `require` of an element declared elsewhere are solid arrows to that element, labeled with the keyword (8.2.3.17, 8.2.3.20, 8.2.3.21).
+
+```mermaid
+sysml-beta
+title Toasting requirements
+
+%% include: ./models/usage-references.sysml
+```
+
 ## Binding connections
 
 Reference model `dev/models/binding.sysml`. `bind a = b` is a solid edge labeled `=` between the two usages (8.2.3.13).

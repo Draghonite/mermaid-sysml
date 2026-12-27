@@ -72,9 +72,9 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`actionDefinition`, `actionUsage`, `controlNode`, `successionAsUsage`, `actionTargetSuccession`, `guardedSuccession`).
   - Model Builder: `src/parser/modelBuilder.ts` (`collectActionDefinition`, `collectActionUsage`, `collectActionFlows`, `collectPerform`).
-  - Database: `src/sysmlDb.ts` (`getActionDefs`, `getActionUsages`, `getPerforms`).
-  - Renderer: `src/sysmlRenderer.ts` (Action flow view, swimlanes, control node symbols).
-  - Tests: `tests/actions.test.ts`, `tests/models.test.ts`.
+  - Database: `src/sysmlDb.ts` (`getActionDefs`, `getActionUsages`, `getPerforms`, `getUsageReferences`).
+  - Renderer: `src/sysmlRenderer.ts` (Action flow view, swimlanes, control node symbols, `«perform»` edges).
+  - Tests: `tests/actions.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`.
 
 ## 8. States & Transitions
 - **Summary:** State-based behavior (`state`), entry/do/exit actions, parallel states, and transition usages with triggers, guards, and effects.
@@ -101,10 +101,10 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **PDF Reference:** Clause 7.21 (p. 161), Clause 7.22 (p. 169), Clause 7.23 (p. 170), Clause 7.24 (p. 173), Clause 7.25 (p. 177), Clause 8.2.2.21 (p. 220), Clause 8.2.2.22 (p. 221), Clause 8.2.2.23 (p. 222), Clause 8.2.2.24 (p. 222), Clause 8.2.2.25 (p. 222), Clause 8.2.3.21 (p. 272), Clause 8.2.3.22 (p. 278), Clause 8.2.3.23 (p. 278), Clause 8.2.3.24 (p. 280), Clause 8.2.3.25 (p. 281), Clause 8.3.21 (p. 383), Clause 8.3.22 (p. 398), Clause 8.3.23 (p. 403), Clause 8.3.24 (p. 406), Clause 8.3.25 (p. 410), Table 20 (p. 163), Table 21 (p. 171), Table 22 (p. 174), Table 23 (p. 178).
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`requirementDefinition`, `concernDefinition`, `caseDefinition`, `useCaseDefinition`, `verificationCaseDefinition`, `analysisCaseDefinition`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectRequirement`, `collectRequirementLike`, `collectCaseLike`, `collectSatisfaction`).
-  - Database: `src/sysmlDb.ts` (`getRequirements`, `getConstructDefs`, `getConstructUsages`, `getSatisfactions`).
-  - Renderer: `src/sysmlRenderer.ts` (`«requirement»`, `«concern»`, and case nodes; `«satisfy»`, `«verify»`, and `«include»` edges).
-  - Tests: `tests/requirements.test.ts`, `tests/models.test.ts`.
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectRequirement`, `collectRequirementLike`, `collectRequirementReferences`, `collectCaseLike`, `collectSatisfaction`).
+  - Database: `src/sysmlDb.ts` (`getRequirements`, `getConstructDefs`, `getConstructUsages`, `getSatisfactions`, `getUsageReferences`).
+  - Renderer: `src/sysmlRenderer.ts` (`«requirement»`, `«concern»`, and case nodes; `«satisfy»`, `«verify»`, `«include»`, `«frame»`, `«assume»`, and `«require»` edges).
+  - Tests: `tests/requirements.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`.
 
 ## 11. Views, Viewpoints & Renderings
 - **Summary:** Specification of view artifacts (`view`), stakeholder perspectives (`viewpoint`), and formatting/rendering (`rendering`), supporting the 8 standard views (Table 34).

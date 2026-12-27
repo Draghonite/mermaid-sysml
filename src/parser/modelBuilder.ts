@@ -1009,6 +1009,36 @@ function readRequirementUsageBody(parser: SysMLv2Parser, body: ParserRuleContext
 }
 
 /**
+ * `frame`, `assume`, and `require` of an element declared elsewhere (8.2.3.20, 8.2.3.21).
+ * A concern is not a framer or an assumer, and a viewpoint is not an assumer.
+ */
+function collectRequirementReferences(
+  parser: SysMLv2Parser,
+  body: ParserRuleContext,
+  db: SysmlDB,
+  packageName: string | undefined,
+  owner: string,
+  ownerKind: 'requirement' | 'viewpoint' | 'concern',
+): void {
+  const stop = new Set(['requirementBody']);
+  for (const item of childrenNamed(parser, body, 'requirementBodyItem')) {
+    const framed = descendant(parser, item, 'framedConcernUsage', stop);
+    const constraint = descendant(parser, item, 'requirementConstraintMember', stop);
+    const usage = framed ?? (constraint ? childNamed(parser, constraint, 'requirementConstraintUsage') : undefined);
+    const target = bareQualifiedName((usage ? childNamed(parser, usage, 'ownedReferenceSubsetting') : undefined)?.getText() ?? '');
+    if (!owner || !target) {
+      continue;
+    }
+    const assumed = constraint ? childNamed(parser, constraint, 'requirementKind')?.getText() === 'assume' : false;
+    const kind = framed ? 'frame' : assumed ? 'assume' : 'require';
+    if ((kind === 'frame' && ownerKind === 'concern') || (kind === 'assume' && ownerKind !== 'requirement')) {
+      continue;
+    }
+    db.addUsageReference({ kind, source: owner, target, ...(packageName ? { packageName } : {}) });
+  }
+}
+
+/**
  * `requirement def`, `concern def`, and `viewpoint def` share a requirement body (8.2.3.21, 8.2.3.26).
  * A concern and a viewpoint draw their stakeholders.
  */
@@ -1029,6 +1059,7 @@ function collectRequirementLike(
   const constraints: SysmlRequirementConstraint[] = [];
   let subject: { name: string; typeName?: string } | undefined;
   if (body) {
+    collectRequirementReferences(parser, body, db, packageName, name, kind);
     for (const item of childrenNamed(parser, body, 'requirementBodyItem')) {
       const doc = documentationText(parser, item);
       if (doc) {
@@ -1559,6 +1590,9 @@ function collectConstructUsage(
   const requirementKind = kind === 'concern' || kind === 'viewpoint' ? kind : undefined;
   const requirementBody = requirementKind ? childNamed(parser, ctx, 'requirementBody') : undefined;
   const requirement = requirementBody ? readRequirementUsageBody(parser, requirementBody) : undefined;
+  if (requirementKind && requirementBody) {
+    collectRequirementReferences(parser, requirementBody, db, packageName, feature.name, requirementKind);
+  }
   const doc = collected ? joinDocs(collected.docs) : requirement ? joinDocs(requirement.docs) : undefined;
   if (kind === 'occurrence') {
     const sequence = sequenceOf(parser, ctx, db, feature.name, packageName);
@@ -2047,6 +2081,7 @@ function collectRequirement(
   let frame: string | undefined;
   const constraints: SysmlRequirementConstraint[] = [];
   if (body) {
+    collectRequirementReferences(parser, body, db, packageName, name, 'requirement');
     for (const item of childrenNamed(parser, body, 'requirementBodyItem')) {
       const doc = documentationText(parser, item);
       if (doc) {
@@ -2732,6 +2767,15 @@ function collectPerform(
     name: perform.name,
     ...(packageName ? { packageName } : {}),
   });
+  const declaration = childNamed(parser, ctx, 'performActionUsageDeclaration');
+  if (declaration && childNamed(parser, declaration, 'ownedReferenceSubsetting')) {
+    db.addUsageReference({
+      kind: 'perform',
+      source: owner,
+      target: perform.performed,
+      ...(packageName ? { packageName } : {}),
+    });
+  }
 }
 
 function spacedText(parser: SysMLv2Parser, ctx: ParserRuleContext): string {

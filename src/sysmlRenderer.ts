@@ -39,6 +39,7 @@ import {
   type SysmlStateTransition,
   type SysmlExhibit,
   type SysmlAssertion,
+  type SysmlUsageReference,
   type SysmlExpose,
   type SysmlDependency,
   type SysmlComment,
@@ -196,7 +197,7 @@ type BrowserMember =
 
 interface LayoutEdge {
   id: string;
-  kind: SysmlRelationship['kind'] | 'end' | 'succession' | 'transition' | 'dependency' | 'annotation' | 'portion' | 'event' | 'allocate' | 'flow' | 'message' | 'succession-flow' | 'exhibit' | 'expose' | 'bind' | 'assert' | 'import' | 'subset' | 'redefine';
+  kind: SysmlRelationship['kind'] | 'end' | 'succession' | 'transition' | 'dependency' | 'annotation' | 'portion' | 'event' | 'allocate' | 'flow' | 'message' | 'succession-flow' | 'exhibit' | 'expose' | 'bind' | 'assert' | SysmlUsageReference['kind'] | 'import' | 'subset' | 'redefine';
   label?: string;
   /** Client links of an n-ary dependency have no arrowhead (8.2.3.3). */
   head?: boolean;
@@ -1304,7 +1305,11 @@ function addUnresolvedPlaceholders(db: SysmlDB, boxes: BoxModel[]): void {
       known.add(usage.name);
     }
   }
-  for (const reference of referencedNames(db)) {
+  const undrawn = db
+    .getUsageReferences()
+    .filter((reference) => !reference.target.includes('.') && referenceSource(reference.source, boxes))
+    .map((reference) => ({ name: endpointId(reference.target), packageName: reference.packageName }));
+  for (const reference of [...referencedNames(db), ...undrawn]) {
     if (known.has(reference.name)) {
       continue;
     }
@@ -1655,6 +1660,9 @@ function shownConstructDefs(db: SysmlDB, showConstraints: boolean): SysmlConstru
   for (const assertion of db.getAssertions()) {
     referenced.add(endpointId(assertion.source));
     referenced.add(endpointId(assertion.target));
+  }
+  for (const reference of db.getUsageReferences()) {
+    referenced.add(endpointId(reference.target));
   }
   return definitions.filter((definition) => definition.kind !== 'constraint' || referenced.has(definition.name));
 }
@@ -2672,6 +2680,38 @@ function assertGraphics(assertions: SysmlAssertion[], boxes: BoxModel[]): Layout
         kind: 'assert',
         label: guillemet('assert'),
         sources: [assertion.source],
+        targets: [target],
+      });
+    }
+  });
+  return edges;
+}
+
+/** A nested part is found by its own name when no other drawn part shares it. */
+function referenceSource(name: string, boxes: BoxModel[]): string | undefined {
+  if (boxes.some((box) => box.id === name)) {
+    return name;
+  }
+  const nested = boxes.filter((box) => box.kind === 'part' && box.id.endsWith(`/${name}`));
+  return nested.length === 1 ? nested[0]?.id : undefined;
+}
+
+/**
+ * Solid `«perform»`, `«frame»`, `«assume»`, and `«require»` arrows (8.2.3.17, 8.2.3.20, 8.2.3.21).
+ * A performed step of an action flow has no box of its own name; its swimlane shows the performer.
+ */
+function referenceGraphics(references: SysmlUsageReference[], boxes: BoxModel[]): LayoutEdge[] {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const edges: LayoutEdge[] = [];
+  references.forEach((reference, index) => {
+    const source = referenceSource(reference.source, boxes);
+    const target = endpointId(reference.target);
+    if (source && source !== target && nodes.has(target)) {
+      edges.push({
+        id: `${reference.kind}-${index}`,
+        kind: reference.kind,
+        label: guillemet(reference.kind),
+        sources: [source],
         targets: [target],
       });
     }
@@ -4179,6 +4219,7 @@ export const renderer: DiagramRenderer = {
     const binds = bindGraphics(db.getBindings(), boxes);
     const exhibits = exhibitGraphics(db.getExhibits(), boxes);
     const assertions = assertGraphics(db.getAssertions(), boxes);
+    const references = referenceGraphics(db.getUsageReferences(), boxes);
     const imported = importGraphics(db.getImports(), packages);
     packages = [...packages, ...imported.packages];
     const exposed = exposeGraphics(db.getExposes(), boxes, packages);
@@ -4193,6 +4234,7 @@ export const renderer: DiagramRenderer = {
       ...binds,
       ...exhibits,
       ...assertions,
+      ...references,
       ...imported.edges,
       ...exposed.edges,
     );
@@ -4627,6 +4669,10 @@ export const renderer: DiagramRenderer = {
         meta.kind === 'exhibit' ||
         meta.kind === 'expose' ||
         meta.kind === 'assert' ||
+        meta.kind === 'perform' ||
+        meta.kind === 'frame' ||
+        meta.kind === 'assume' ||
+        meta.kind === 'require' ||
         meta.kind === 'import'
       ) {
         edgePath.attr('marker-end', `url(#${markerId})`);
