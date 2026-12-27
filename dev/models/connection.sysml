@@ -7,6 +7,15 @@ package Mount {
   part plate : Plate;
   connect bracket to plate;
 
+  part def Shelf {
+    part left : Bracket;
+    part right : Bracket;
+    part board : Plate;
+    part cover : Plate;
+    connect left to board;
+    connection brace : Bolted connect (left, right, board);
+  }
+
   part mount {
     part left : Bracket;
     part right : Bracket;

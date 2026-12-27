@@ -147,7 +147,7 @@ export interface SysmlFlowEdge {
   source: string;
   target: string;
   packageName?: string;
-  /** Action or case whose body declares the flow. */
+  /** Action, case, or part definition whose body declares the flow. */
   owner?: string;
 }
 
@@ -518,6 +518,8 @@ export interface SysmlBinding {
   target: string;
   name?: string;
   packageName?: string;
+  /** Definition whose body declares the binding. */
+  owner?: string;
 }
 
 /** A `port` usage. `conjugate` is set by the `~Type` form. */
@@ -933,6 +935,41 @@ export class SysmlDB implements DiagramDB {
   }
 
   /**
+   * Interconnection view inside a `part def` frame (8.2.3.11): the parts that its connections join,
+   * with the connections, flows, and bindings its body declares. Other parts stay in the `parts` compartment.
+   */
+  getPartDefInteriors(): SysmlPartUsage[] {
+    return this.partDefs.flatMap((definition) => {
+      const owned = this.usages.filter(
+        (usage): usage is SysmlPartUsage => usage.kind === 'part' && usage.owner === definition.name,
+      );
+      const names = new Set(owned.map((part) => part.name));
+      const joinedParts = (connection: SysmlConnection): string[] =>
+        connectionPaths(connection)
+          .map((path) => path.split('.')[0] ?? '')
+          .filter((name) => names.has(name));
+      const connections = this.connections.filter(
+        (connection) => connection.owner === definition.name && new Set(joinedParts(connection)).size > 1,
+      );
+      if (connections.length === 0) {
+        return [];
+      }
+      const joined = new Set(connections.flatMap(joinedParts));
+      const interior = copyPartUsage({
+        kind: 'part',
+        name: definition.name,
+        typeName: '',
+        children: owned.filter((part) => joined.has(part.name)),
+        connections,
+        flows: this.flowEdges.filter((flow) => flow.owner === definition.name),
+        bindings: this.bindings.filter((binding) => binding.owner === definition.name),
+      });
+      synthesizeBoundaryPorts(interior, this.usages, []);
+      return [interior];
+    });
+  }
+
+  /**
    * Add boundary ports that a connector names but the usage body does not redeclare,
    * when that port is declared on the referenced part definition.
    */
@@ -1127,12 +1164,16 @@ export class SysmlDB implements DiagramDB {
   }
 }
 
+function connectionPaths(connection: SysmlConnectionUsage): string[] {
+  return [connection.source, connection.target, ...(connection.furtherEnds ?? [])];
+}
+
 function synthesizeBoundaryPorts(part: SysmlPartUsage, usages: SysmlUsage[], flows: SysmlFlowEdge[]): void {
   for (const child of part.children ?? []) {
     synthesizeBoundaryPorts(child, usages, flows);
   }
   const ends = [
-    ...(part.connections ?? []).flatMap((connection) => [connection.source, connection.target, ...(connection.furtherEnds ?? [])]),
+    ...(part.connections ?? []).flatMap(connectionPaths),
     ...flows.flatMap((flow) => [flow.source, flow.target]),
     ...(part.flows ?? []).flatMap((flow) => [flow.source, flow.target]),
   ];
@@ -1198,6 +1239,7 @@ function copyBinding(binding: SysmlBinding): SysmlBinding {
     target: binding.target,
     name: binding.name,
     packageName: binding.packageName,
+    owner: binding.owner,
   });
 }
 

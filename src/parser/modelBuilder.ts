@@ -2887,9 +2887,15 @@ function dbSink(db: SysmlDB, owner: string | undefined, packageName?: string): U
       db.addConnection(connection);
     },
     addFlow(flow) {
+      if (owner) {
+        flow.owner = owner;
+      }
       db.addFlowEdge(flow);
     },
     addBinding(binding) {
+      if (owner) {
+        binding.owner = owner;
+      }
       db.addBinding(binding);
     },
   };

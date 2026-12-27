@@ -71,7 +71,8 @@ A rule marked **Project choice** is a decision of this repository, not a require
 
 - Draw one diagram for a `sysml` / `sysml-beta` fence. The standalone preview can show the standard views from 9.2.20, Table 34: General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), Sequence View (`sv`), Geometry View (`gev`), Grid View (`grv`), and Browser View (`bv`).
 - Definition nodes are square and labeled `«… def»`. Usage nodes are rounded and labeled with the usage keyword, such as `«part»` or `«requirement»` (8.2.3.6, 8.2.3.11, 8.2.3.21).
-- A nested part listed in a `parts` compartment stays in that compartment. **Project choice:** a composition diamond is drawn from the owner to the part type only when that type is an unresolved placeholder. The specification allows it for any composite feature (8.2.3.6).
+- A `part def` draws its interconnection view inside its frame (8.2.3.11). **Project choice:** only parts that a `connect` in the same definition joins to another of its parts are boxes there. The other parts are rows in the `parts` compartment, and a boxed part has no row.
+- **Project choice:** a composition diamond is drawn from the owner to the part type only when that type is an unresolved placeholder. The specification allows it for any composite feature (8.2.3.6).
 - The standalone `.sysml` preview has a view switcher. A fence still draws one combined diagram. Do not add a view switch to the Mermaid fence unless a later request asks for a fence view selector.
 - A usage declared with `ref`, such as `ref part` or `ref state`, has a dashed outline (8.2.3.11, 8.2.3.18). A type alone does not make a usage a reference.
 - **Project choice:** a referenced name that is not in the model is an `«unresolved»` placeholder with a light dotted outline (`#64748b`), so it never looks like a reference.

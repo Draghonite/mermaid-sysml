@@ -30,6 +30,12 @@ async function draw(source: string, scope: PreviewScope = { kind: 'all' }) {
       markers: paths.filter((path) => path.hasAttribute('marker-end')).length,
       dots: [...host.querySelectorAll('.sysml-dependency-dot')].map((dot) => `M${dot.getAttribute('cx')},${dot.getAttribute('cy')}`),
       labels: [...host.querySelectorAll('.sysml-edge-label')].map((label) => label.textContent),
+      ports: [...host.querySelectorAll('.sysml-port')].map((port) => {
+        const [x = 0, y = 0] = (port.parentElement?.getAttribute('transform') ?? '').match(/-?[\d.]+/g)?.map(Number) ?? [];
+        return { x: x + Number(port.getAttribute('x')) + 6, y: y + Number(port.getAttribute('y')) + 6 };
+      }),
+      rows: [...host.querySelectorAll('.sysml-item')].map((row) => row.textContent),
+      kinds: [...host.querySelectorAll('.sysml-edge')].map((edge) => edge.getAttribute('class') ?? ''),
       unresolved: host.querySelectorAll('.sysml-unresolved').length,
       frames: [...host.querySelectorAll('.sysml-block')].map((block) => {
         const [x = 0, y = 0] = (block.getAttribute('transform') ?? '').match(/-?[\d.]+/g)?.map(Number) ?? [];
@@ -102,10 +108,107 @@ describe('connections between parts', () => {
     expect((await draw('part a; part b; connect (a, b, gone);')).unresolved).toBe(1);
   });
 
-  it('does not tie the parts of a definition to package parts of the same name', async () => {
-    const drawn = await draw('part def Car { part a; part b; part c; connect a to b; connect (a, b, c); } part a; part b; part c;');
+  it.each([{ kind: 'all' }, { kind: 'package', name: 'P' }, { kind: 'standard', view: 'iv' }] as PreviewScope[])(
+    'draws the connections of a definition inside its frame, not to package parts of the same name (%o)',
+    async (scope) => {
+      const drawn = await draw(
+        `package P {
+          part def Car { part a; part b; part c; part spare; connect a to b; connection tri : Link connect (a, b, c); }
+          part a; part b; part c;
+        } package Q { part def Link; }`,
+        scope,
+      );
+      expect(drawn.lines).toHaveLength(4);
+      expect(drawn.dots).toHaveLength(1);
+      expect(drawn.labels).toContain('tri : Link');
+      const car = drawn.frames.find((frame) => frame.name === 'Car');
+      for (const line of drawn.lines) {
+        const numbers = (line.match(/-?[\d.]+/g) ?? []).map(Number);
+        numbers.forEach((value, index) => {
+          const [low, high] = index % 2 === 0 ? [car?.x, car?.right] : [car?.y, car?.bottom];
+          expect(value).toBeGreaterThanOrEqual(low ?? Infinity);
+          expect(value).toBeLessThanOrEqual(high ?? -Infinity);
+        });
+      }
+      expect(drawn.frames.filter((frame) => frame.name === 'a')).toHaveLength(2);
+      expect(drawn.frames.filter((frame) => frame.name === 'spare')).toHaveLength(0);
+      expect(drawn.rows).toEqual(['spare']);
+    },
+  );
+
+  it('keeps same-named parts, flows, and bindings with the definition that declares them', () => {
+    const db = parse(`
+      part def Cpu { port bus; }
+      part def First { part cpu : Cpu; part radio : Cpu; connect cpu.bus to radio.bus; }
+      part def Second {
+        part cpu : Cpu; part radio : Cpu;
+        connect cpu.bus to radio.bus; flow cpu.bus to radio.bus; bind cpu.bus = radio.bus;
+      }
+    `);
+    const [first, second] = db.getPartDefInteriors();
+    expect(first?.children?.map((part) => [part.name, part.ports?.map((port) => port.name)])).toEqual([['cpu', ['bus']], ['radio', ['bus']]]);
+    expect([first?.flows, first?.bindings]).toEqual([undefined, undefined]);
+    expect(second?.flows).toHaveLength(1);
+    expect(second?.bindings).toHaveLength(1);
+  });
+
+  it('draws a flow or binding between boxed parts once, in its own definition', async () => {
+    const drawn = await draw(`
+      part def Cpu { port bus; }
+      part def First { part cpu : Cpu; part radio : Cpu; flow cpu.bus to radio.bus; bind cpu.bus = radio.bus; }
+      part def Second {
+        part cpu : Cpu; part radio : Cpu;
+        connect cpu.bus to radio.bus; flow cpu.bus to radio.bus; bind cpu.bus = radio.bus;
+      }
+    `);
+    expect(drawn.lines).toHaveLength(1);
+    expect(drawn.kinds.filter((kind) => kind.includes('sysml-edge-flow'))).toHaveLength(1);
+    expect(drawn.kinds.filter((kind) => kind.includes('sysml-edge-bind'))).toHaveLength(1);
+  });
+
+  it('ends on the port symbols of boxed parts, past their labels', async () => {
+    const drawn = await draw(`
+      part def Cpu { port spi : SomeLongPortTypeName; port bus : SomeLongPortTypeName; port wake : SomeLongPortTypeName; }
+      part def Sensor { port bus : SomeLongPortTypeName; port alarm : SomeLongPortTypeName; }
+      part def Radio { port spi : SomeLongPortTypeName; }
+      part def Unit {
+        part cpu : Cpu; part sensor : Sensor; part radio : Radio;
+        connect cpu.bus to sensor.bus; connect cpu.spi to radio.spi; connect sensor.alarm to cpu.wake;
+        flow of Wake from sensor.alarm to cpu.wake;
+      }
+      port def SomeLongPortTypeName;
+    `);
+    expect(drawn.lines).toHaveLength(3);
+    for (const line of drawn.lines) {
+      const stops = (line.match(/[MLQ][^MLQ]+/g) ?? []).map((command) => ({
+        straight: command.startsWith('L'),
+        at: (command.match(/-?[\d.]+/g) ?? []).slice(-2).map(Number),
+      }));
+      stops.forEach(({ straight, at }, index) => {
+        const before = stops[index - 1]?.at ?? at;
+        expect(!straight || Math.min(Math.abs(at[0]! - before[0]!), Math.abs(at[1]! - before[1]!)) < 0.01).toBe(true);
+      });
+      const numbers = (line.match(/-?[\d.]+/g) ?? []).map(Number);
+      for (const [x = 0, y = 0] of [numbers.slice(0, 2), numbers.slice(-2)]) {
+        expect(drawn.ports.some((port) => Math.hypot(port.x - x, port.y - y) <= 8)).toBe(true);
+      }
+    }
+  });
+
+  it('keeps rows when a connection joins no other part of the definition', async () => {
+    const drawn = await draw(`
+      part def Radio { port rf; port aux; }
+      part def Base { port link; part radio : Radio; connect radio.rf to link; connect radio.rf to radio.aux; }
+    `);
     expect(drawn.lines).toHaveLength(0);
-    expect(drawn.dots).toHaveLength(0);
+    expect(drawn.rows).toContain('radio : Radio');
+  });
+
+  it('still joins two ports of a definition that also has boxed parts', async () => {
+    const source = 'part def Base { port near; port far; connect Base.near to Base.far; PARTS }';
+    const plain = await draw(source.replace('PARTS', ''));
+    const boxed = await draw(source.replace('PARTS', 'part a; part b; connect a to b;'));
+    expect(boxed.lines).toHaveLength(plain.lines.length + 1);
   });
 
   it('stops at the frame of a nested part that was moved after routing', async () => {
@@ -125,7 +228,7 @@ describe('connections between parts', () => {
 
   it('draws the reference model', async () => {
     const drawn = await draw(readFileSync(join(process.cwd(), 'dev/models/connection.sysml'), 'utf8'));
-    expect(drawn.lines).toHaveLength(5);
-    expect(drawn.dots).toHaveLength(1);
+    expect(drawn.lines).toHaveLength(9);
+    expect(drawn.dots).toHaveLength(2);
   });
 });

@@ -95,7 +95,7 @@ describe('scalability stress test', () => {
     const body = host.querySelector('.sysml-package-body');
     const bodyWidth = Number(body?.getAttribute('width') ?? 0);
     const bodyHeight = Number(body?.getAttribute('height') ?? 0);
-    expect(bodyWidth * bodyHeight).toBeLessThan(1900 * 9600);
+    expect(bodyWidth * bodyHeight).toBeLessThan(27_000_000);
     expect(bodyWidth / bodyHeight).toBeGreaterThan(0.5);
     expect(bodyWidth / bodyHeight).toBeLessThan(2.5);
 

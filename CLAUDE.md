@@ -74,10 +74,11 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 - **Active focus:** `chore/node-placement-and-routing`: ELK-first routing, `EdgeRouter`, 2D package packing, and the preview's Top package checkbox (off by default).
 - **Open:**
   - An `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
-  - All view crossings on the primary layout model (top package hidden) rose from 275 to 433 with the `«perform»`/`«frame»`/`«assume»`/`«require»` edges. `settlePackages` packs by height and ignores connectors, so slightly taller packages reshuffled the rest. Sorting by area (226) only moves crossings to other views (General View 26 to 40); a real fix must keep connected packages close together.
+  - All view crossings on the primary layout model (top package hidden) swing with package placement: 275, then 433 with the `«perform»`/`«frame»`/`«assume»`/`«require»` edges, then 199 once connected parts of a `part def` became boxes. `settlePackages` packs by height and ignores connectors, so slightly taller packages reshuffle the rest; a real fix must keep connected packages close together.
   - A `perform` inside a nested part draws no edge when another nested part has the same name, because the model records only the part's name, not its path.
+  - A connector that ends on a port runs through the port's label, because both sit at the port's height.
   - `include` inside a use-case flow is not drawn as a step, so a `then` to or from it draws no arrow.
-  - Parts of a `part def` are rows in its compartment, so a `connect` between them draws no line; neither does a `connect` that ends on the enclosing part's own port, or one from a part to its own content.
+  - A `connect` that ends on the enclosing part's or definition's own port, or one from a part to its own content, draws no line. Parts of a `part def` are boxes only when a `connect` joins them to another of its parts (`getPartDefInteriors`).
   - `dev/models/rover-system.sysml` is invalid SysML (its `if` must directly follow the `decide`, and `state analysis` uses a reserved word) and is excluded from `tests/layoutQuality.test.ts`.
   - Part compounds still use 18–20px padding, not the 16/14/16 in `AGENTS.md`.
 - **Do not repeat:**

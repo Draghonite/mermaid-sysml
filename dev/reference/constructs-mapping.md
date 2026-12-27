@@ -43,7 +43,7 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`occurrenceDefinition`, `itemDefinition`, `partDefinition`).
   - Model Builder: `src/parser/modelBuilder.ts` (`collectPartDefinition`, `buildPartUsage`, `collectSimpleDefinition`, `collectOccurrenceMembers`).
   - Database: `src/sysmlDb.ts` (`getPartDefs`, `getRootPartUsages`; `getConstructDefs` for `item def`, `occurrence def`, and `individual def`).
-  - Renderer: `src/sysmlRenderer.ts` (Part boxes, `parts` compartments, composition diamonds for unresolved types, occurrence compartments).
+  - Renderer: `src/sysmlRenderer.ts` (Part boxes, `parts` compartments, connected parts of a `part def` as boxes inside its frame, composition diamonds for unresolved types, occurrence compartments).
   - Tests: `tests/models.test.ts`, `tests/constructs.test.ts`.
 
 ## 5. Ports, Connections & Interfaces
@@ -52,7 +52,7 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`portDefinition`, `connectionDefinition`, `connectionUsage`, `interfaceDefinition`, `interfaceUsage`, `bindingConnectorAsUsage`).
   - Model Builder: `src/parser/modelBuilder.ts` (`collectPortDefinition`, `collectConnectionDefinition`, `collectInterfaceDefinition`, `connectionFrom`, `interfaceConnectionFrom`, `bindingFrom`).
-  - Database: `src/sysmlDb.ts` (`getPortDefs`, `getConnectionDefs`, `getInterfaceDefs`, `getConnections`, `getBindings`).
+  - Database: `src/sysmlDb.ts` (`getPortDefs`, `getConnectionDefs`, `getInterfaceDefs`, `getConnections`, `getPartDefInteriors`, `getBindings`).
   - Renderer: `src/sysmlRenderer.ts` (Port boxes on boundaries, solid connection edges, a filled dot for n-ary connections, interface nodes).
   - Tests: `tests/connections.test.ts`, `tests/parser.test.ts`, `tests/models.test.ts`.
 

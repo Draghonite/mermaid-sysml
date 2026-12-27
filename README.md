@@ -27,7 +27,7 @@ The notation conforms to [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Pa
 
 ### Layout, Connectors & Relationships
 - **Unified Diagrams (`sysml` / `sysml-beta`):** Definitions, internal compartments, specialization hierarchies, and package boundaries render harmoniously within one view.
-- **Composition & Subsetting:** Nested parts stay within their owner's `parts` compartment. Composition diamonds appear for unresolved placeholder types. Subsetting (`:>`) renders with a hollow triangle, and redefinition (`:>>`) adds a bar behind the triangle.
+- **Composition & Subsetting:** Nested parts of a `part def` stay within its `parts` compartment, except parts joined by a `connect` in that definition, which are boxes inside its frame. Composition diamonds appear for unresolved placeholder types. Subsetting (`:>`) renders with a hollow triangle, and redefinition (`:>>`) adds a bar behind the triangle.
 - **Orthogonal Connector Routing:** `connect`, `connection ... connect`, and `interface ... connect` edges route orthogonally between ports and parts without overlapping obstacles. `connect (a, b, c)` joins its ends at a filled dot.
 - **Dependencies & Allocations:** `dependency` renders as a dashed arrow from client to supplier (multiple clients/suppliers join at a filled dot). `allocate Source to Target` renders as a solid arrow labeled `«allocate»`.
 - **Performed Actions & Requirements:** `perform`, `frame`, `assume`, and `require` of an element declared elsewhere render as solid arrows labeled `«perform»`, `«frame»`, `«assume»`, and `«require»`.

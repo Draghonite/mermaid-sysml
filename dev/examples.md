@@ -596,7 +596,7 @@ title Crumb feature flow
 
 ## Connections
 
-Reference model `dev/models/connection.sysml`. `connect a to b` is a plain line between two parts or ports, labeled with the connection's name and type. `connect (a, b, c)` meets at a filled dot (8.2.3.13).
+Reference model `dev/models/connection.sysml`. `connect a to b` is a plain line between two parts or ports, labeled with the connection's name and type. `connect (a, b, c)` meets at a filled dot (8.2.3.13). Connected parts of a `part def` are boxes inside its frame; the others stay in its `parts` compartment (8.2.3.11).
 
 ```mermaid
 sysml-beta

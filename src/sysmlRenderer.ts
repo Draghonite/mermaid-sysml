@@ -474,9 +474,13 @@ function buildBoxes(
   partUsages: SysmlPartUsage[],
   attributeUsages: SysmlAttributeUsage[],
   portUsages: SysmlPortUsage[],
+  interiors: SysmlPartUsage[],
 ): BoxModel[] {
   const boxes: BoxModel[] = [];
   for (const definition of partDefs) {
+    const boxed = new Set(
+      interiors.find((interior) => interior.name === definition.name)?.children?.map((part) => part.name) ?? [],
+    );
     const owned = <T extends { owner?: string }>(items: T[]): T[] => items.filter((item) => item.owner === definition.name);
     const identified = withShortName(definition.name, definition.shortName);
     const label =
@@ -494,7 +498,9 @@ function buildBoxes(
         [
           {
             caption: 'parts',
-            lines: owned(partUsages).map((part) => withPrefixes(part, featureText(part.name, part.typeName, part.multiplicity, part.subsets))),
+            lines: owned(partUsages)
+              .filter((part) => !boxed.has(part.name))
+              .map((part) => withPrefixes(part, featureText(part.name, part.typeName, part.multiplicity, part.subsets))),
           },
           {
             caption: 'attributes',
@@ -925,7 +931,7 @@ function connectionGraphics(
   };
 }
 
-/** Connections declared in a package or a definition. Ends inside a definition are drawn only when they are its ports. */
+/** Connections declared in a package or a definition. A connection between parts of a `part def` is drawn inside its frame instead. */
 function packageConnectionGraphics(
   connections: SysmlConnection[],
   boxes: BoxModel[],
@@ -3169,7 +3175,7 @@ function packageNode(
   const memberBoxes = boxes.filter((box) => box.packageName === pkg.name && !box.usage);
   const claimed = new Set<string>();
   const children = [
-    ...memberBoxes.map((box) => elkNodeFor(box, boxes, ownedEdges, edges, claimed)),
+    ...memberBoxes.map((box) => usageNodes.get(box.id) ?? elkNodeFor(box, boxes, ownedEdges, edges, claimed)),
     ...rootUsages
       .filter((usage) => usage.packageName === pkg.name)
       .flatMap((usage) => {
@@ -3277,6 +3283,9 @@ function compactSparseUsages(node: ElkNode, boxById: Map<string, BoxModel>): voi
     for (const edge of node.edges ?? []) {
       delete (edge as ElkExtendedEdge).sections;
     }
+    return;
+  }
+  if (box?.kind === 'part' && !box.usage) {
     return;
   }
   const collided = children.some((left, index) =>
@@ -3736,6 +3745,11 @@ function snapEndOrthogonal(points: ElkPoint[], atEnd: boolean, snapped: ElkPoint
   return dedupePoints(copy);
 }
 
+/** The port point at the exact height of the route, so a rounding difference does not read as a corner. */
+function levelWith(point: ElkPoint, port: ElkPoint): ElkPoint {
+  return Math.abs(port.y - point.y) < 0.5 ? { x: port.x, y: point.y } : port;
+}
+
 function snapToVisual(point: ElkPoint, node: ElkNode, box: BoxModel): ElkPoint {
   const left = (node.x ?? 0) + box.westPad;
   const right = left + box.visualWidth;
@@ -4134,6 +4148,15 @@ export const renderer: DiagramRenderer = {
     const showMetadata = db.getShowMetadata() || getPreviewMetadata();
     const actions = [...db.getActionDefs(), ...db.getActionUsages()];
     const nestedSteps = nestedActions(actions);
+    const interiors = db.getPartDefInteriors();
+    const definitionParts = new Set(
+      usages.flatMap((usage) => (usage.kind === 'part' && usage.owner ? [`${usage.owner}/${usage.name}`] : [])),
+    );
+    const outsideDefinitions = <T extends { source: string; target: string; furtherEnds?: string[]; owner?: string }>(items: T[]): T[] =>
+      items.filter(
+        ({ source, target, furtherEnds = [], owner }) =>
+          !owner || ![source, target, ...furtherEnds].some((path) => definitionParts.has(`${owner}/${path.split('.')[0] ?? ''}`)),
+      );
     let boxes = [
       ...buildBoxes(
         db.getPartDefs(),
@@ -4145,6 +4168,7 @@ export const renderer: DiagramRenderer = {
         usages.filter((usage): usage is SysmlPartUsage => usage.kind === 'part'),
         usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute'),
         usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port'),
+        interiors,
       ),
       ...buildActionBoxes(actions, nestedSteps, db.getPerforms()),
       ...buildStateBoxes([...db.getStateDefs(), ...db.getStateUsages()]),
@@ -4193,13 +4217,20 @@ export const renderer: DiagramRenderer = {
       );
     }
     const usageScratch: LayoutEdge[] = [];
+    for (const interior of interiors) {
+      const frame = boxes.find((box) => box.id === interior.name);
+      if (frame) {
+        frame.compound = true;
+        usageNode(interior, undefined, boxes, usageScratch);
+      }
+    }
     for (const usage of rootUsages) {
       usageNode(usage, undefined, boxes, usageScratch);
     }
     addUnresolvedPlaceholders(db, boxes);
     const dependency = dependencyGraphics(db.getDependencies(), boxes);
     const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
-    const connections = packageConnectionGraphics(db.getConnections(), boxes, ports);
+    const connections = packageConnectionGraphics(outsideDefinitions(db.getConnections()), boxes, ports);
     boxes.push(...dependency.hubs, ...connections.hubs);
     const comments = commentGraphics(db.getComments(), boxes);
     const metadataNotes = metadataGraphics(showMetadata ? db.getMetadataFeatures() : [], boxes);
@@ -4215,8 +4246,8 @@ export const renderer: DiagramRenderer = {
     edges.push(...connections.edges, ...missingTypeEdges(usages, boxes));
     const portions = occurrenceEdges(db.getConstructDefs(), boxes);
     const allocations = allocationGraphics(db.getAllocations(), boxes);
-    const flows = flowGraphics(db.getFlowEdges(), boxes, ports);
-    const binds = bindGraphics(db.getBindings(), boxes);
+    const flows = flowGraphics(outsideDefinitions(db.getFlowEdges()), boxes, ports);
+    const binds = bindGraphics(outsideDefinitions(db.getBindings()), boxes);
     const exhibits = exhibitGraphics(db.getExhibits(), boxes);
     const assertions = assertGraphics(db.getAssertions(), boxes);
     const references = referenceGraphics(db.getUsageReferences(), boxes);
@@ -4285,7 +4316,9 @@ export const renderer: DiagramRenderer = {
     edges.push(...featureEdges(rootUsages, boxes));
     const usageEdges: LayoutEdge[] = [];
     const usageNodes = new Map(
-      rootUsages.map((usage) => [usage.name, usageNode(usage, undefined, boxes, usageEdges)] as const),
+      [...interiors.filter((interior) => keptIds.has(interior.name)), ...rootUsages].map(
+        (usage) => [usage.name, usageNode(usage, undefined, boxes, usageEdges)] as const,
+      ),
     );
     const loose = boxes.filter((box) => !box.packageName && !box.usage);
     const pkgEdgeIds = new Set(
@@ -4297,7 +4330,7 @@ export const renderer: DiagramRenderer = {
       }),
     );
     const claimed = new Set<string>();
-    const looseNodes = loose.map((box) => elkNodeFor(box, boxes, actionEdges, edges, claimed));
+    const looseNodes = loose.map((box) => usageNodes.get(box.id) ?? elkNodeFor(box, boxes, actionEdges, edges, claimed));
     const graph: ElkNode = {
       id: 'sysml',
       layoutOptions: {
@@ -4532,12 +4565,18 @@ export const renderer: DiagramRenderer = {
         unrouted.push(meta);
         continue;
       }
+      const sourcePort = portAnchors.get(meta.sources[0] ?? '');
+      const targetPort = portAnchors.get(meta.targets[0] ?? '');
       if (sourceNode && points[0]) {
         points = snapEndOrthogonal(points, false, snapToVisual(points[0], sourceNode.elk, sourceNode.box));
+      } else if (sourcePort && points[0]) {
+        points = snapEndOrthogonal(points, false, levelWith(points[0], sourcePort));
       }
       const end = points[points.length - 1];
       if (targetNode && end) {
         points = snapEndOrthogonal(points, true, snapToVisual(end, targetNode.elk, targetNode.box));
+      } else if (targetPort && end) {
+        points = snapEndOrthogonal(points, true, levelWith(end, targetPort));
       }
       routes.set(meta.id, points);
       router.occupy(points, trunkOf(meta));
