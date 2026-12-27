@@ -1,7 +1,7 @@
 import type { MermaidConfig } from 'mermaid';
 import { sysmlDiagram } from '../../src/index.ts';
 import { setPreviewDocumentation } from '../../src/documentationOption.ts';
-import { setPreviewConstraints, setPreviewMetadata } from '../../src/detailOptions.ts';
+import { setPreviewConstraints, setPreviewMetadata, setPreviewTopPackage } from '../../src/detailOptions.ts';
 import { parseSysml } from '../../src/parser/sysmlParser.ts';
 import {
   choiceForElement,
@@ -80,6 +80,7 @@ interface PreviewState {
   showDocs?: boolean;
   showConstraints?: boolean;
   showMetadata?: boolean;
+  showTopPackage?: boolean;
 }
 
 declare function acquireVsCodeApi(): {
@@ -119,6 +120,7 @@ let followCursor = false;
 let showDocs = false;
 let showConstraints = false;
 let showMetadata = false;
+let showTopPackage = false;
 let exportFormat: ExportFormat = 'svg';
 let cursorLine = 0;
 let cursorName = '';
@@ -473,6 +475,14 @@ function setupStandaloneControls(): void {
       void renderStandalone(lastCode);
     }
   });
+  document.getElementById('sysml-top-package')?.addEventListener('change', (event) => {
+    const input = event.currentTarget;
+    showTopPackage = input instanceof HTMLInputElement && input.checked;
+    vscodeApi?.setState({ ...(vscodeApi.getState() ?? {}), showTopPackage });
+    if (lastCode) {
+      void renderStandalone(lastCode);
+    }
+  });
   document.getElementById('sysml-export-run')?.addEventListener('click', () => {
     void exportDiagram(activeExportFormat());
   });
@@ -582,6 +592,7 @@ async function renderBlock(block: HTMLElement): Promise<void> {
     setPreviewDocumentation(false);
     setPreviewConstraints(false);
     setPreviewMetadata(false);
+    setPreviewTopPackage(true);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
     mountSvg(block, svg);
@@ -772,6 +783,7 @@ async function renderStandaloneNow(rawCode: string): Promise<void> {
     setPreviewDocumentation(showDocs);
     setPreviewConstraints(showConstraints);
     setPreviewMetadata(showMetadata);
+    setPreviewTopPackage(showTopPackage);
     const svgEl = await drawModel(root, db);
     failedRenders = 0;
     setStandaloneError(null);
@@ -869,10 +881,12 @@ if (document.getElementById('sysml-preview-root')) {
     showDocs = vscodeApi.getState()?.showDocs === true;
     showConstraints = vscodeApi.getState()?.showConstraints === true;
     showMetadata = vscodeApi.getState()?.showMetadata === true;
+    showTopPackage = vscodeApi.getState()?.showTopPackage === true;
     for (const [elementId, checked] of [
       ['sysml-docs', showDocs],
       ['sysml-constraints', showConstraints],
-      ['sysml-metadata', showMetadata]
+      ['sysml-metadata', showMetadata],
+      ['sysml-top-package', showTopPackage]
     ] as const) {
       const toggle = document.getElementById(elementId);
       if (toggle instanceof HTMLInputElement) {

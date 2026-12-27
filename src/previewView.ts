@@ -400,6 +400,17 @@ export function applyPreviewScope<B extends ScopeBox, E extends ScopeEdge, P ext
   };
 }
 
+/**
+ * Top-level packages whose frame adds no information: the only one in the model, or one that wraps
+ * other packages. A top-level package beside others that holds its members directly is kept.
+ */
+export function redundantTopPackages(packages: { name: string; parent?: string }[]): Set<string> {
+  const top = packages.filter((pkg) => !pkg.parent);
+  return new Set(
+    top.filter((pkg) => top.length === 1 || packages.some((child) => child.parent === pkg.name)).map((pkg) => pkg.name),
+  );
+}
+
 function packageNames(packages: { name: string; parent?: string }[], name: string): Set<string> {
   const names = new Set<string>([name]);
   let grew = true;

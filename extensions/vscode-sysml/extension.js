@@ -224,6 +224,7 @@ function buildWebviewHtml(webview, extensionUri) {
       <label><input id="sysml-docs" type="checkbox" /> Docs</label>
       <label title="Draw constraint definitions"><input id="sysml-constraints" type="checkbox" /> Constraints</label>
       <label title="Draw metadata annotation notes"><input id="sysml-metadata" type="checkbox" /> Metadata</label>
+      <label title="Draw the frame of a top-level package that wraps the model"><input id="sysml-top-package" type="checkbox" /> Top package</label>
     </div>
     <button id="sysml-zoom-out" title="Zoom Out (-)">−</button>
     <span id="sysml-zoom-label">Fit</span>

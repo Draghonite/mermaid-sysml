@@ -46,6 +46,7 @@ The project includes a companion utility for VS Code (`extensions/vscode-sysml`)
 - **Basic Syntax Highlighting:** TextMate grammar providing keyword, definition, usage, and string highlighting for `.sysml` files.
 - **Standalone Preview:** Dedicated preview command (`SysML: Open Preview to the Side`) allowing you to inspect `.sysml` files directly beside your code.
 - **Interactive View Switcher:** Toggles between the complete model, individual packages, custom views, or standard views (`gv`, `iv`, `afv`, `stv`, `sv`, `gev`, `grv`, `bv`).
+- **Top Package Toggle:** Shows the frame of a top-level package that wraps the whole model. Off by default, so its contents use the full canvas.
 - **Documentation Toggle:** Interactive toggle to show or hide `doc /* ... */` compartments.
 - **Markdown Preview Integration:** Seamlessly renders ````mermaid sysml-beta ... ```` code blocks inside VS Code's built-in Markdown preview.
 
