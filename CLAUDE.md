@@ -84,7 +84,6 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
   - An `exhibit state` in a nested part, or in a part shown only as a row, draws its box but no `«exhibit»` arrow.
   - Two parts that exhibit states with bodies and the same name produce two boxes with mixed contents.
   - `exhibit state` uses the `«exhibit»` arrow in every form; the specification's example (page 148) joins it to its part with a hollow diamond.
-  - `dev/models/rover-system.sysml` is invalid SysML (its `if` must directly follow the `decide`, and `state analysis` uses a reserved word) and is excluded from `tests/layoutQuality.test.ts`.
   - Part compounds still use 18–20px padding, not the 16/14/16 in `AGENTS.md`.
 - **Do not repeat:**
   - Moving nodes after routing (state reordering, lane alignment) left arrows cutting through blocks. Resize and move before `settlePackages`.

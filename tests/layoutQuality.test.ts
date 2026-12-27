@@ -194,8 +194,7 @@ describe('layout quality', () => {
   });
 
   const models = readdirSync(join(process.cwd(), 'dev/models'))
-    // Invalid SysML: its `if ... then` does not directly follow the decide, and it names a state `analysis`.
-    .filter((name) => name.endsWith('.sysml') && name !== 'rover-system.sysml');
+    .filter((name) => name.endsWith('.sysml'));
   it.each(models)('draws %s without collisions', async (name) => {
     const { frames, paths } = await draw(readFileSync(join(process.cwd(), 'dev/models', name), 'utf8'));
     expect(overlaps(frames, (frame) => frame.name)).toEqual([]);

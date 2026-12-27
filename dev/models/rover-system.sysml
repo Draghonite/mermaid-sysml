@@ -208,8 +208,8 @@ package RoverSystem {
         succession init_to_plan first init then plan;
         succession plan_to_drive first plan then drive;
 
-        decide terrainCheck;
         first drive then terrainCheck;
+        decide terrainCheck;
             if plan.routeReady then collect;
             else plan;
 
@@ -238,8 +238,8 @@ package RoverSystem {
         state scienceMode {
             entry; then drilling;
             state drilling;
-            state analysis;
-            transition drill_to_analyze first drilling then analysis;
+            state analyzing;
+            transition drill_to_analyze first drilling then analyzing;
         }
 
         state safeMode;
@@ -352,9 +352,10 @@ package RoverSystem {
 
     view def RoverSystemView {
         satisfy EngineeringViewpoint;
-        expose rover::*;
         render asTreeDiagram;
     }
 
-    view roverSystemView : RoverSystemView;
+    view roverSystemView : RoverSystemView {
+        expose rover::*;
+    }
 }
