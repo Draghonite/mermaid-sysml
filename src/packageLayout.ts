@@ -168,7 +168,7 @@ export function packBlocks(sizes: { width: number; height: number }[], limit: nu
       }
       let y = 0;
       for (const step of skyline.slice(index)) {
-        if (step.x >= start.x + size.width) {
+        if (step.x >= start.x + size.width + gap) {
           break;
         }
         y = Math.max(y, step.y);

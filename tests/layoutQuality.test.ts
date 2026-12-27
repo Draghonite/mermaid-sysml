@@ -298,4 +298,16 @@ describe('block packing', () => {
     expect(overlaps(rects.map((rect) => ({ ...rect, width: rect.width + 18, height: rect.height + 18 })), (rect) => `${rect.x}`)).toEqual([]);
     expect(spots[2]).toEqual({ x: 320, y: 100 });
   });
+
+  it('keeps the gap beside a taller neighbor closed to later blocks', () => {
+    const sizes = [
+      { width: 100, height: 100 },
+      { width: 100, height: 200 },
+      { width: 110, height: 40 },
+      { width: 125, height: 40 },
+    ];
+    const { spots } = packBlocks(sizes, 300, 20);
+    const rects = spots.map((spot, index) => ({ ...spot, ...sizes[index]! }));
+    expect(overlaps(rects.map((rect) => ({ ...rect, width: rect.width + 18, height: rect.height + 18 })), (rect) => `${rect.x}`)).toEqual([]);
+  });
 });
