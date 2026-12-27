@@ -594,6 +594,17 @@ title Crumb feature flow
 %% include: ./models/feature-flow.sysml
 ```
 
+## Connections
+
+Reference model `dev/models/connection.sysml`. `connect a to b` is a plain line between two parts or ports, labeled with the connection's name and type. `connect (a, b, c)` meets at a filled dot (8.2.3.13).
+
+```mermaid
+sysml-beta
+title Bracket connections
+
+%% include: ./models/connection.sysml
+```
+
 ## Binding connections
 
 Reference model `dev/models/binding.sysml`. `bind a = b` is a solid edge labeled `=` between the two usages (8.2.3.13).

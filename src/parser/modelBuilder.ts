@@ -2593,6 +2593,7 @@ function connectionFrom(
   return {
     source: ends[0],
     target: ends[1],
+    ...(ends.length > 2 ? { furtherEnds: ends.slice(2) } : {}),
     ...(name ? { name } : {}),
     ...(declared?.typeName ? { typeName: declared.typeName } : {}),
   };
@@ -2834,6 +2835,11 @@ function dbSink(db: SysmlDB, owner: string | undefined, packageName?: string): U
       db.addUsage(attribute);
     },
     addConnection(connection) {
+      if (owner) {
+        connection.owner = owner;
+      } else if (packageName) {
+        connection.packageName = packageName;
+      }
       db.addConnection(connection);
     },
     addFlow(flow) {

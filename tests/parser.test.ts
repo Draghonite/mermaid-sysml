@@ -345,8 +345,8 @@ describe('sysml diagram plugin', () => {
       value: '5',
     });
     expect(db.getConnections()).toEqual([
-      { source: 'p1', target: 'p2' },
-      { source: 'pkgUnit.p1', target: 'pkgPort' },
+      { source: 'p1', target: 'p2', owner: 'Unit' },
+      { source: 'pkgUnit.p1', target: 'pkgPort', packageName: 'OpsPkg' },
     ]);
   });
 

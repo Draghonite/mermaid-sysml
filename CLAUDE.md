@@ -75,6 +75,7 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 - **Open:**
   - Moving prefixes into the guillemets raised General View crossings from 44 to 72 on the primary layout model (top package hidden), and an `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
   - `include` inside a use-case flow is not drawn as a step, so a `then` to or from it draws no arrow.
+  - Parts of a `part def` are rows in its compartment, so a `connect` between them draws no line; neither does a `connect` that ends on the enclosing part's own port, or one from a part to its own content.
   - `dev/models/rover-system.sysml` is invalid SysML (its `if` must directly follow the `decide`, and `state analysis` uses a reserved word) and is excluded from `tests/layoutQuality.test.ts`.
   - Part compounds still use 18–20px padding, not the 16/14/16 in `AGENTS.md`.
 - **Do not repeat:**

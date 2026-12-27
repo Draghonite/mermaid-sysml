@@ -469,6 +469,8 @@ interface SysmlFeature {
 export interface SysmlConnectionUsage {
   source: string;
   target: string;
+  /** Third and later ends of `connect (a, b, c)`. */
+  furtherEnds?: string[];
   name?: string;
   /** Interface definition, rendered as `: Mounting`. */
   interfaceDef?: string;
@@ -534,10 +536,15 @@ export type SysmlUsage = SysmlPartUsage | SysmlPortUsage | SysmlAttributeUsage;
 export interface SysmlConnection {
   source: string;
   target: string;
+  /** Third and later ends of `connect (a, b, c)`. */
+  furtherEnds?: string[];
   name?: string;
   interfaceDef?: string;
   /** Connection definition, rendered as `status : StatusLink`. */
   typeName?: string;
+  /** Definition whose body declares the connection. */
+  owner?: string;
+  packageName?: string;
 }
 
 export interface SysmlRelationship {
@@ -1107,7 +1114,7 @@ function synthesizeBoundaryPorts(part: SysmlPartUsage, usages: SysmlUsage[], flo
     synthesizeBoundaryPorts(child, usages, flows);
   }
   const ends = [
-    ...(part.connections ?? []).flatMap((connection) => [connection.source, connection.target]),
+    ...(part.connections ?? []).flatMap((connection) => [connection.source, connection.target, ...(connection.furtherEnds ?? [])]),
     ...flows.flatMap((flow) => [flow.source, flow.target]),
     ...(part.flows ?? []).flatMap((flow) => [flow.source, flow.target]),
   ];
@@ -1444,9 +1451,12 @@ function copyConnection(connection: SysmlConnection): SysmlConnection {
   return defined({
     source: connection.source,
     target: connection.target,
+    furtherEnds: connection.furtherEnds ? [...connection.furtherEnds] : undefined,
     name: connection.name,
     interfaceDef: connection.interfaceDef,
     typeName: connection.typeName,
+    owner: connection.owner,
+    packageName: connection.packageName,
   });
 }
 

@@ -8,7 +8,9 @@ import {
   type SysmlAttributeUsage,
   type SysmlFlowEdge,
   type SysmlFlowFeature,
+  type SysmlConnection,
   type SysmlConnectionDef,
+  type SysmlConnectionUsage,
   type SysmlInterfaceDef,
   type SysmlPackage,
   type SysmlImport,
@@ -699,6 +701,25 @@ function nestedHeadId(usage: SysmlPartUsage, path: string, id: string): string |
   return head && head !== path ? nestedEndpointId(usage, head, id) : undefined;
 }
 
+/** The drawn feature an end names, or the closest drawn part that contains it. */
+function connectionEnd(usage: SysmlPartUsage, path: string, id: string): string | undefined {
+  const direct = nestedEndpointId(usage, path, id);
+  if (direct) {
+    return direct;
+  }
+  let current = usage;
+  let currentId = id;
+  for (const segment of path.split('.')) {
+    const next = current.children?.find((child) => child.name === segment);
+    if (!next) {
+      break;
+    }
+    current = next;
+    currentId = `${currentId}/${segment}`;
+  }
+  return currentId === id ? undefined : currentId;
+}
+
 function nestedEndpointId(usage: SysmlPartUsage, path: string, id: string): string | undefined {
   const port = nestedPortId(usage, path, id);
   if (port) {
@@ -743,28 +764,22 @@ function usageNode(usage: SysmlPartUsage, parentId: string | undefined, boxes: B
   const children = (usage.children ?? []).map((child) => usageNode(child, id, boxes, edges));
   const owned: LayoutEdge[] = [];
   (usage.connections ?? []).forEach((connection, index) => {
-    const source = nestedEndpointId(usage, connection.source, id);
-    const target = nestedEndpointId(usage, connection.target, id);
-    if (!source || !target) {
-      return;
+    const drawn = connectionGraphics(
+      connection,
+      { edge: `${id}.wire.${index}`, hub: `${id}/connection:${index}` },
+      (path) => connectionEnd(usage, path, id),
+      new Set(boxes.map((candidate) => candidate.id)),
+    );
+    if (drawn.hub) {
+      const hub = { ...drawn.hub, usage: true };
+      if (!boxes.some((candidate) => candidate.id === hub.id)) {
+        boxes.push(hub);
+      }
+      children.push(defNode(hub));
     }
-    const label = connection.interfaceDef
-      ? `: ${connection.interfaceDef}`
-      : connection.typeName
-        ? connection.name
-          ? `${connection.name} : ${connection.typeName}`
-          : `: ${connection.typeName}`
-        : connection.name;
-    const edge: LayoutEdge = {
-      id: `${id}.wire.${index}`,
-      kind: 'connect',
-      onBox: true,
-      sources: [source],
-      targets: [target],
-      ...(label ? { label } : {}),
-    };
-    owned.push(edge);
-    edges.push(edge);
+    const wires = drawn.edges.map((edge) => ({ ...edge, onBox: true }));
+    owned.push(...wires);
+    edges.push(...wires);
   });
   (usage.flows ?? []).forEach((flow, index) => {
     const source = nestedPortId(usage, flow.source, id) ?? nestedHeadId(usage, flow.source, id);
@@ -865,6 +880,114 @@ function dependencyLabel(dependency: SysmlDependency): string | undefined {
   return dependency.shortName ? `<'${dependency.shortName}'> ${dependency.name}` : dependency.name;
 }
 
+function connectionLabel(connection: SysmlConnectionUsage): string | undefined {
+  if (connection.interfaceDef) {
+    return `: ${connection.interfaceDef}`;
+  }
+  if (connection.typeName) {
+    return connection.name ? `${connection.name} : ${connection.typeName}` : `: ${connection.typeName}`;
+  }
+  return connection.name;
+}
+
+/** A binary connection is one plain line. An n-ary connection is a filled dot with a line to each end (8.2.3.13). */
+function connectionGraphics(
+  connection: SysmlConnectionUsage,
+  ids: { edge: string; hub: string },
+  resolve: (path: string) => string | undefined,
+  nodes: Set<string>,
+): { hub?: BoxModel; edges: LayoutEdge[] } {
+  const paths = [connection.source, connection.target, ...(connection.furtherEnds ?? [])];
+  const ends = paths.map(resolve).filter((end): end is string => end !== undefined);
+  const label = connectionLabel(connection);
+  const [source, target] = ends;
+  if (!source || !target) {
+    return { edges: [] };
+  }
+  if (paths.length === 2) {
+    const contained = source.startsWith(`${target}/`) || target.startsWith(`${source}/`);
+    if (contained || (source === target && nodes.has(source))) {
+      return { edges: [] };
+    }
+    return {
+      edges: [{ id: ids.edge, kind: 'connect', sources: [source], targets: [target], ...(label ? { label } : {}) }],
+    };
+  }
+  return {
+    hub: hubBox(ids.hub, label, undefined),
+    edges: ends.map((end, index) => ({
+      id: `${ids.edge}.end.${index}`,
+      kind: 'connect',
+      sources: [ids.hub],
+      targets: [end],
+    })),
+  };
+}
+
+/** Connections declared in a package or a definition. Ends inside a definition are drawn only when they are its ports. */
+function packageConnectionGraphics(
+  connections: SysmlConnection[],
+  boxes: BoxModel[],
+  ports: SysmlPortUsage[],
+): { hubs: BoxModel[]; edges: LayoutEdge[] } {
+  const nodes = new Set(boxes.map((box) => box.id));
+  const hubs: BoxModel[] = [];
+  const edges: LayoutEdge[] = [];
+  connections.forEach((connection, index) => {
+    const drawn = connectionGraphics(
+      connection,
+      { edge: `connect-${index}`, hub: `connection:${index}` },
+      (path) => resolvePort(path, ports) ?? (connection.owner ? undefined : drawnPath(path, boxes, nodes)),
+      nodes,
+    );
+    if (drawn.hub) {
+      hubs.push({ ...drawn.hub, ...(connection.packageName ? { packageName: connection.packageName } : {}) });
+    }
+    edges.push(...drawn.edges);
+  });
+  return { hubs, edges };
+}
+
+/** Box or port at a dotted path from a package member, or the closest drawn box that contains it. */
+function drawnPath(path: string, boxes: BoxModel[], nodes: Set<string>): string | undefined {
+  const [head = '', ...rest] = path.split('.');
+  let current = endpointId(head);
+  if (!nodes.has(current)) {
+    return undefined;
+  }
+  for (const segment of rest) {
+    if (nodes.has(`${current}/${segment}`)) {
+      current = `${current}/${segment}`;
+      continue;
+    }
+    const owner = boxes.find((box) => box.id === current);
+    return owner?.ports.some((port) => port.name === segment) ? portElementId(current, segment) : current;
+  }
+  return current;
+}
+
+function hubBox(id: string, label: string | undefined, packageName: string | undefined): BoxModel {
+  const width = Math.max(16, label ? textWidth(label) : 16);
+  return {
+    id,
+    kind: 'dot',
+    name: label ?? '',
+    ...(label ? { label } : {}),
+    ...(packageName ? { packageName } : {}),
+    width,
+    visualWidth: width,
+    westPad: 0,
+    eastPad: 0,
+    height: label ? 28 : 14,
+    headerHeight: 0,
+    usage: false,
+    compound: false,
+    compartments: [],
+    ports: [],
+    flowDirections: {},
+  };
+}
+
 /** Binary dependencies are dashed arrows. N-ary dependencies meet at a filled dot (8.2.3.3). */
 function dependencyGraphics(
   dependencies: SysmlDependency[],
@@ -897,25 +1020,7 @@ function dependencyGraphics(
       return;
     }
     const id = `dependency:${index}`;
-    const width = Math.max(16, label ? textWidth(label) : 16);
-    hubs.push({
-      id,
-      kind: 'dot',
-      name: label ?? '',
-      ...(label ? { label } : {}),
-      ...(dependency.packageName ? { packageName: dependency.packageName } : {}),
-      width,
-      visualWidth: width,
-      westPad: 0,
-      eastPad: 0,
-      height: label ? 28 : 14,
-      headerHeight: 0,
-      usage: false,
-      compound: false,
-      compartments: [],
-      ports: [],
-      flowDirections: {},
-    });
+    hubs.push(hubBox(id, label, dependency.packageName));
     clients.forEach((client) => {
       edges.push({
         id: `dependency-${index}-from-${client}`,
@@ -1109,6 +1214,11 @@ function referencedNames(db: SysmlDB): { name: string; packageName?: string }[] 
     add(relationship.source, definitionPackages.get(endpointId(relationship.source)));
     add(relationship.target, definitionPackages.get(endpointId(relationship.target)));
   }
+  for (const connection of db.getConnections()) {
+    for (const end of connection.furtherEnds ?? []) {
+      add(end, connection.packageName);
+    }
+  }
   for (const usage of db.getUsages()) {
     if (usage.kind === 'part') {
       add(usage.typeName, usage.packageName);
@@ -1232,7 +1342,6 @@ function missingTypeEdges(usages: SysmlUsage[], boxes: BoxModel[]): LayoutEdge[]
 function layoutEdges(
   relationships: SysmlRelationship[],
   boxes: BoxModel[],
-  ports: SysmlPortUsage[],
   interfaceDefs: SysmlInterfaceDef[],
   connectionDefs: SysmlConnectionDef[],
   resolvePortDef: SysmlDB['resolvePortDef'],
@@ -1240,7 +1349,7 @@ function layoutEdges(
   const nodes = new Set(boxes.map((box) => box.id));
   const edges: LayoutEdge[] = [];
   relationships.forEach((relationship, index) => {
-    if (relationship.kind === 'composition') {
+    if (relationship.kind === 'composition' || relationship.kind === 'connect') {
       return;
     }
     if (relationship.kind === 'specialization') {
@@ -1253,19 +1362,6 @@ function layoutEdges(
           kind: 'specialization',
           sources: [relationship.source],
           targets: [targetId],
-        });
-      }
-      return;
-    }
-    if (relationship.kind === 'connect') {
-      const source = resolvePort(relationship.source, ports);
-      const target = resolvePort(relationship.target, ports);
-      if (source && target) {
-        edges.push({
-          id: `connect-${index}`,
-          kind: 'connect',
-          sources: [source],
-          targets: [target],
         });
       }
       return;
@@ -3554,6 +3650,31 @@ function routeEnd(
     : undefined;
 }
 
+/** True when a node moved after ELK routed to it, so the route no longer ends on its frame. */
+function leftBehind(point: ElkPoint | undefined, node: PlacedNode | undefined): boolean {
+  if (!point || !node) {
+    return false;
+  }
+  const right = node.x + (node.elk.width ?? node.box.width);
+  const bottom = node.y + (node.elk.height ?? node.box.height);
+  const within = point.x >= node.x - 1 && point.x <= right + 1 && point.y >= node.y - 1 && point.y <= bottom + 1;
+  const onFrame = [point.x - node.x, point.x - right, point.y - node.y, point.y - bottom].some((gap) => Math.abs(gap) <= 1);
+  return !within || !onFrame;
+}
+
+function dotCenter(node: PlacedNode): ElkPoint {
+  return {
+    x: node.x + (node.elk.width ?? node.box.width) / 2,
+    y: node.y + (node.elk.height ?? node.box.height) - 6,
+  };
+}
+
+/** Carry a segment from the edge of the dot's label area to the dot itself. */
+function joinDot(points: ElkPoint[], center: ElkPoint): ElkPoint[] {
+  const first = points[0];
+  return first ? dedupePoints([center, { x: first.x, y: center.y }, ...points]) : points;
+}
+
 /** Move an endpoint onto the visual frame without turning the last segment into a diagonal. */
 function snapEndOrthogonal(points: ElkPoint[], atEnd: boolean, snapped: ElkPoint): ElkPoint[] {
   const copy = points.map((point) => ({ x: point.x, y: point.y }));
@@ -4037,21 +4158,21 @@ export const renderer: DiagramRenderer = {
     }
     addUnresolvedPlaceholders(db, boxes);
     const dependency = dependencyGraphics(db.getDependencies(), boxes);
-    boxes.push(...dependency.hubs);
+    const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
+    const connections = packageConnectionGraphics(db.getConnections(), boxes, ports);
+    boxes.push(...dependency.hubs, ...connections.hubs);
     const comments = commentGraphics(db.getComments(), boxes);
     const metadataNotes = metadataGraphics(showMetadata ? db.getMetadataFeatures() : [], boxes);
     const actionEdges: LayoutEdge[] = [];
     const representations = representationGraphics(db.getRepresentations(), boxes);
-    const ports = usages.filter((usage): usage is SysmlPortUsage => usage.kind === 'port');
     let edges = layoutEdges(
       db.getRelationships(),
       boxes,
-      ports,
       db.getInterfaceDefs(),
       db.getConnectionDefs(),
       (reference) => db.resolvePortDef(reference),
     );
-    edges.push(...missingTypeEdges(usages, boxes));
+    edges.push(...connections.edges, ...missingTypeEdges(usages, boxes));
     const portions = occurrenceEdges(db.getConstructDefs(), boxes);
     const allocations = allocationGraphics(db.getAllocations(), boxes);
     const flows = flowGraphics(db.getFlowEdges(), boxes, ports);
@@ -4365,6 +4486,10 @@ export const renderer: DiagramRenderer = {
       const sourceNode = nodeById.get(meta.sources[0] ?? '');
       const targetNode = nodeById.get(meta.targets[0] ?? '');
       let points = sectionPoints(section).map((point) => ({ x: point.x + ox, y: point.y + oy }));
+      if (meta.kind === 'connect' && (leftBehind(points[0], sourceNode) || leftBehind(points[points.length - 1], targetNode))) {
+        unrouted.push(meta);
+        continue;
+      }
       if (sourceNode && points[0]) {
         points = snapEndOrthogonal(points, false, snapToVisual(points[0], sourceNode.elk, sourceNode.box));
       }
@@ -4402,10 +4527,12 @@ export const renderer: DiagramRenderer = {
     for (const placedEdge of placed.edges) {
       const laidEdge = placedEdge.edge;
       const meta = edgeById.get(laidEdge.id);
-      const points = meta ? routes.get(meta.id) : undefined;
-      if (!meta || !points) {
+      const route = meta ? routes.get(meta.id) : undefined;
+      if (!meta || !route) {
         continue;
       }
+      const hub = meta.kind === 'connect' ? nodeById.get(meta.sources[0] ?? '') : undefined;
+      const points = hub?.box.kind === 'dot' ? joinDot(route, dotCenter(hub)) : route;
       const elkLabel = laidEdge.sections?.length ? laidEdge.labels?.[0] : undefined;
       const labelAt =
         elkLabel?.x !== undefined && elkLabel.y !== undefined
@@ -4738,9 +4865,7 @@ export const renderer: DiagramRenderer = {
         continue;
       }
       if (box.kind === 'dot') {
-        const nodeWidth = node.width ?? box.width;
-        const cx = x + nodeWidth / 2;
-        const cy = y + nodeHeight - 6;
+        const { x: cx, y: cy } = dotCenter(placedNode);
         nodeLayer.append('circle').attr('class', 'sysml-dependency-dot').attr('cx', cx).attr('cy', cy).attr('r', 5);
         if (box.label) {
           nodeLayer
