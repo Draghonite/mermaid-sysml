@@ -19,5 +19,15 @@ package ToasterSettings {
         state idle;
         state heating : HeatingState;
         ref state mode : HeatingState;
+        enum defaultLevel : Shade = Shade::dark;
+        exhibit state toasting;
+    }
+
+    part kitchenToaster : Toaster {
+        attribute serial : String;
+        enum chosenShade : Shade = Shade::light;
+        state standby;
+        state cleaning : HeatingState;
+        exhibit state warming;
     }
 }

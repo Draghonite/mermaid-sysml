@@ -175,3 +175,89 @@ describe('package-level attribute and enum usages (8.2.3.7, 8.2.3.8)', () => {
     expect(choiceForElement(previewChoices(db), db, 'mass')?.id).toBe('package:Values');
   });
 });
+
+const block = (blocks: { rows: string[]; radius: number }[], name: string) => blocks.find(({ rows }) => rows[1] === name);
+const exhibitTargets = (source: string) => parse(source).getExhibits().map((exhibit) => `${exhibit.source} > ${exhibit.target}`);
+
+describe('states of a part usage (8.2.3.18)', () => {
+  it('lists each state in a states compartment, in nested parts too', async () => {
+    const blocks = await draw(`package Kit {
+      state def Mode;
+      part oven {
+        attribute size : Real;
+        state idle { state cold; }
+        ref state mode : Mode [1];
+        exhibit state cycle { state off; }
+        part door { state shut; }
+        part shelf;
+      }
+    }`);
+    expect(block(blocks, 'oven')?.rows).toEqual([
+      '«part»', 'oven', 'attributes', 'size : Real', 'states', 'idle', 'ref mode : Mode [1]',
+    ]);
+    expect(block(blocks, 'door')?.rows).toEqual(['«part»', 'door', 'states', 'shut']);
+    expect(block(blocks, 'shelf')?.rows).toEqual(['«part»', 'shelf']);
+  });
+});
+
+describe('enum usages of a part def and a part (8.2.3.8)', () => {
+  const body = `
+    enum shade : Shade [1] = Shade::light;
+    attribute size : Real;
+    enum :>> finish = Shade::dark;
+    enum trim : Missing;`;
+  const source = `package Kit {
+    enum def Shade { enum light; enum dark; }
+    part def Oven { ${body} }
+    part oven { ${body} }
+    view tree { expose Oven; expose oven; render asTree; }
+  }`;
+  const enums = ['enums', 'shade : Shade = Shade::light [1]', ':>> finish = Shade::dark', 'trim : Missing'];
+
+  it.each(['Oven', 'oven'])('lists them in their own compartment of %s', async (name) => {
+    const blocks = await draw(source);
+    expect(block(blocks, name)?.rows.slice(2)).toEqual(['attributes', 'size : Real', ...enums]);
+    expect(blocks.some(({ rows }) => rows[0] === '«unresolved»')).toBe(false);
+  });
+
+  it('labels them «enum» in the Browser view', async () => {
+    setPreviewScope({ kind: 'standard', view: 'bv' });
+    const text = (await draw(source)).flatMap(({ rows }) => rows);
+    expect(text.filter((row) => row === '«enum» shade : Shade')).toHaveLength(2);
+    expect(text).toContain('«attribute» size : Real');
+  });
+});
+
+describe('exhibit state without a type or a body (7.18.4, 8.2.3.18)', () => {
+  it.each(['part def Oven', 'part Oven'])('draws the state exhibited by a %s', async (owner) => {
+    const source = `package Kit { ${owner} { exhibit state cycle; } }`;
+    const blocks = await draw(source);
+    expect(exhibitTargets(source)).toEqual(['Oven > cycle']);
+    expect(block(blocks, 'cycle')?.rows).toEqual(['«exhibit-state»', 'cycle']);
+    expect(block(blocks, 'cycle')?.radius).toBeGreaterThan(0);
+    expect(blocks).toHaveLength(2);
+  });
+
+  it('keeps the documentation of a body that holds nothing else', async () => {
+    const source = 'package Kit { part def Oven { exhibit state cycle { doc /* Runs once. */ } } }';
+    expect(parse(source).getStateUsages()).toMatchObject([{ name: 'cycle', doc: 'Runs once.', packageName: 'Kit' }]);
+    expect(block(await draw(source), 'cycle')?.rows[0]).toBe('«exhibit-state»');
+  });
+
+  it('shares one box between owners', async () => {
+    const source = 'package Kit { part def Oven { exhibit state cycle; } part def Kiln { exhibit state cycle; } }';
+    expect((await draw(source)).filter(({ rows }) => rows[1] === 'cycle')).toHaveLength(1);
+    expect(exhibitTargets(source)).toEqual(['Oven > cycle', 'Kiln > cycle']);
+  });
+
+  it('uses the box of an element that already has the name', async () => {
+    const blocks = await draw('package Kit { state def cycle; part def Oven { exhibit state cycle; } }');
+    expect(blocks.filter(({ rows }) => rows[1] === 'cycle').map(({ rows }) => rows[0])).toEqual(['«state def»']);
+  });
+
+  it('still points a typed one at its type', async () => {
+    const source = 'package Kit { state def Cycle; part def Oven { exhibit state cycle : Cycle; } }';
+    expect(exhibitTargets(source)).toEqual(['Oven > Cycle']);
+    expect(block(await draw(source), 'cycle')).toBeUndefined();
+  });
+});

@@ -79,6 +79,11 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
   - A connector that ends on a frame can attach right at one of that frame's ports, because `EdgeRouter` does not reserve port positions on the frame.
   - `include` inside a use-case flow is not drawn as a step, so a `then` to or from it draws no arrow.
   - A `connect` that ends on the enclosing part's or definition's own port, or one from a part to its own content, draws no line. Parts of a `part def` are boxes only when a `connect` joins them to another of its parts (`getPartDefInteriors`).
+  - `exhibit state e references V::operating;` draws `e` as its own box and does not show the reference.
+  - The shorthand `exhibit s;` draws nothing.
+  - An `exhibit state` in a nested part, or in a part shown only as a row, draws its box but no `«exhibit»` arrow.
+  - Two parts that exhibit states with bodies and the same name produce two boxes with mixed contents.
+  - `exhibit state` uses the `«exhibit»` arrow in every form; the specification's example (page 148) joins it to its part with a hollow diamond.
   - `dev/models/rover-system.sysml` is invalid SysML (its `if` must directly follow the `decide`, and `state analysis` uses a reserved word) and is excluded from `tests/layoutQuality.test.ts`.
   - Part compounds still use 18–20px padding, not the 16/14/16 in `AGENTS.md`.
 - **Do not repeat:**

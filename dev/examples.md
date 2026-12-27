@@ -563,7 +563,7 @@ title Toaster exhibit state
 
 ## Package members
 
-Reference model `dev/models/package-members.sysml`. An `attribute` or `enum` usage declared in a package is a rounded node (8.2.3.7, 8.2.3.8). A `state` in a `part def` is a row in its `states` compartment (8.2.3.18).
+Reference model `dev/models/package-members.sysml`. An `attribute` or `enum` usage declared in a package is a rounded node (8.2.3.7, 8.2.3.8). In a `part def` or `part`, an `enum` is a row in the `enums` compartment and a `state` is a row in the `states` compartment (8.2.3.8, 8.2.3.18). An `exhibit state` without a type or body is its own `«exhibit-state»` node.
 
 ```mermaid
 sysml-beta

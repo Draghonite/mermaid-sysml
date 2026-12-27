@@ -32,7 +32,7 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`attributeDefinition`, `attributeUsage`, `enumerationDefinition`).
   - Model Builder: `src/parser/modelBuilder.ts` (`collectEnumerationDefinition`, `collectSimpleDefinition`, `buildAttribute`, `buildRootAttribute`).
-  - Database: `src/sysmlDb.ts` (`getEnumDefs`; `getConstructDefs` for `attribute def`; `getUsages` for attribute and package-level enum usages).
+  - Database: `src/sysmlDb.ts` (`getEnumDefs`; `getConstructDefs` for `attribute def`; `getUsages` for attribute and enum usages).
   - Renderer: `src/sysmlRenderer.ts` (Attribute and enums compartments; `«attribute»` and `«enum»` nodes for package-level usages).
   - Tests: `tests/enum.test.ts`, `tests/constructs.test.ts`, `tests/specGaps.test.ts`.
 
@@ -83,7 +83,7 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`stateDefinition`, `transitionUsage`, `exhibitStateUsage`).
   - Model Builder: `src/parser/modelBuilder.ts` (`collectStateDefinition`, `collectStateContents`, `collectExhibit`, `stateLines`).
   - Database: `src/sysmlDb.ts` (`getStateDefs`, `getStateUsages`, `getExhibits`).
-  - Renderer: `src/sysmlRenderer.ts` (State transition view, state compartments, `states` rows of a `part def`, transition arrows).
+  - Renderer: `src/sysmlRenderer.ts` (State transition view, state compartments, `states` rows of a `part def` or `part`, transition arrows).
   - Tests: `tests/models.test.ts`, `tests/specGaps.test.ts`.
 
 ## 9. Calculations & Constraints

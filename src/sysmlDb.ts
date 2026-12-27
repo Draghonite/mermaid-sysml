@@ -505,6 +505,8 @@ export interface SysmlPartUsage extends SysmlFeature, SysmlPrefixed {
   shortName?: string;
   /** `variant` members of a variation, drawn in a `variants` compartment (8.2.3.6). */
   variants?: string[];
+  /** `state` members, drawn in a `states` compartment (8.2.3.18). */
+  states?: string[];
   packageName?: string;
   children?: SysmlPartUsage[];
   attributes?: SysmlAttributeUsage[];
@@ -1581,6 +1583,7 @@ function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
     redefines: usage.redefines,
     shortName: usage.shortName,
     variants: present(usage.variants),
+    states: present(usage.states),
     owner: usage.owner,
     multiplicity: usage.multiplicity,
     packageName: usage.packageName,

@@ -1896,7 +1896,7 @@ function collectExhibit(
       ...(packageName ? { packageName } : {}),
     });
   }
-  if (!owned || !feature.name) {
+  if (!feature.name || (!owned && feature.typeName)) {
     return;
   }
   const doc = joinDocs(contents?.docs ?? []);
@@ -2280,9 +2280,10 @@ function dispatchUsage(
       sink.addAttribute(owner === undefined ? buildRootAttribute(parser, ctx) : buildAttribute(parser, ctx));
       return;
     case 'enumerationUsage':
-      if (owner === undefined) {
-        sink.addAttribute({ ...buildRootAttribute(parser, ctx), keyword: 'enum' });
-      }
+      sink.addAttribute({
+        ...(owner === undefined ? buildRootAttribute(parser, ctx) : buildAttribute(parser, ctx)),
+        keyword: 'enum',
+      });
       return;
     case 'connectionUsage': {
       const connection = connectionFrom(parser, ctx, 'connectorPart', 'connectorEndMember');
@@ -2390,6 +2391,10 @@ function buildPartUsage(
     const variants = variantLines(parser, body);
     if (variants.length > 0) {
       usage.variants = variants;
+    }
+    const states = stateLines(parser, body);
+    if (states.length > 0) {
+      usage.states = states;
     }
   }
   return usage;

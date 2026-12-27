@@ -502,10 +502,7 @@ function buildBoxes(
               .filter((part) => !boxed.has(part.name))
               .map((part) => withPrefixes(part, featureText(part.name, part.typeName, part.multiplicity, part.subsets))),
           },
-          {
-            caption: 'attributes',
-            lines: owned(attributeUsages).map((attribute) => attributeLine(attribute)),
-          },
+          ...attributeCompartments(owned(attributeUsages)),
           ...(definition.states ? [{ caption: 'states', lines: definition.states }] : []),
           ...(definition.variants && definition.variants.length > 0
             ? [{ caption: 'variants', lines: definition.variants }]
@@ -642,6 +639,14 @@ function attributeLine(attribute: SysmlAttributeUsage): string {
   return withPrefixes(attribute, `${attribute.name}${type}${redefines}${value}${unit}${multiplicity}`);
 }
 
+/** Attributes and enumeration usages have separate compartments (8.2.3.7, 8.2.3.8). */
+function attributeCompartments(usages: SysmlAttributeUsage[]): { caption: string; lines: string[] }[] {
+  return [
+    { caption: 'attributes', lines: usages.filter((usage) => usage.keyword !== 'enum').map(attributeLine) },
+    { caption: 'enums', lines: usages.filter((usage) => usage.keyword === 'enum').map(attributeLine) },
+  ].filter((compartment) => compartment.lines.length > 0);
+}
+
 /** An attribute or enumeration usage without an owner is a rounded node (8.2.3.7, 8.2.3.8). */
 function rootAttributeBoxes(usages: SysmlAttributeUsage[]): BoxModel[] {
   return usages
@@ -670,9 +675,9 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
     multiplicity: usage.multiplicity,
     shortName: usage.shortName,
   });
-  const attributeLines = (usage.attributes ?? []).map(attributeLine);
   const compartments = clampCompartments([
-    ...(attributeLines.length > 0 ? [{ caption: 'attributes', lines: attributeLines }] : []),
+    ...attributeCompartments(usage.attributes ?? []),
+    ...(usage.states && usage.states.length > 0 ? [{ caption: 'states', lines: usage.states }] : []),
     ...(usage.variants && usage.variants.length > 0 ? [{ caption: 'variants', lines: usage.variants }] : []),
   ]);
   const ports = usage.ports ?? [];
@@ -2098,7 +2103,7 @@ function browserLabel(member: BrowserMember): string {
   if (member.kind === 'port') {
     return `«port» ${typedName(member.usage.name, member.usage.typeName)}`;
   }
-  return `«attribute» ${typedName(member.usage.name, member.usage.typeName)}`;
+  return `${guillemet(member.usage.keyword ?? 'attribute')} ${typedName(member.usage.name, member.usage.typeName)}`;
 }
 
 function usageMember(usage: SysmlUsage): BrowserMember {
@@ -2595,6 +2600,16 @@ function buildConstructUsageBoxes(
     }
     return flow;
   });
+}
+
+/** `exhibit state e;` exhibits itself and shares the box of any element that already has its name (7.18.4). */
+function isBareExhibit(usage: SysmlStateDef): boolean {
+  return (
+    Boolean(usage.exhibit) &&
+    usage.states.length === 0 &&
+    usage.transitions.length === 0 &&
+    !(usage.typeName || usage.entry || usage.do || usage.exit)
+  );
 }
 
 function buildStateBoxes(definitions: SysmlStateDef[]): BoxModel[] {
@@ -4197,6 +4212,7 @@ export const renderer: DiagramRenderer = {
     const actions = [...db.getActionDefs(), ...db.getActionUsages()];
     const nestedSteps = nestedActions(actions);
     const interiors = db.getPartDefInteriors();
+    const stateUsages = db.getStateUsages();
     const definitionParts = new Set(
       usages.flatMap((usage) => (usage.kind === 'part' && usage.owner ? [`${usage.owner}/${usage.name}`] : [])),
     );
@@ -4220,7 +4236,7 @@ export const renderer: DiagramRenderer = {
       ),
       ...rootAttributeBoxes(usages.filter((usage): usage is SysmlAttributeUsage => usage.kind === 'attribute')),
       ...buildActionBoxes(actions, nestedSteps, db.getPerforms()),
-      ...buildStateBoxes([...db.getStateDefs(), ...db.getStateUsages()]),
+      ...buildStateBoxes([...db.getStateDefs(), ...stateUsages.filter((usage) => !isBareExhibit(usage))]),
       ...buildConstructBoxes(shownConstructDefs(db, showConstraints), nestedSteps),
       ...buildConstructUsageBoxes(
         db.getConstructUsages().filter((usage) => !(geometryShown() && db.getSpatialItems().some((item) => item.name === usage.name))),
@@ -4228,6 +4244,11 @@ export const renderer: DiagramRenderer = {
         sequenceShown() ? db.getSequences() : [],
       ),
     ];
+    for (const usage of stateUsages.filter(isBareExhibit)) {
+      if (!boxes.some((box) => box.id === usage.name)) {
+        boxes.push(...buildStateBoxes([usage]));
+      }
+    }
     if (geometryShown()) {
       boxes.push(...geometryBoxes(db.getSpatialItems()));
     }
