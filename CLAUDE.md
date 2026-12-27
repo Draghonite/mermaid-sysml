@@ -74,7 +74,7 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 - **Active focus:** `chore/node-placement-and-routing`: ELK-first routing, `EdgeRouter`, 2D package packing, and the preview's Top package checkbox (off by default).
 - **Open:**
   - An `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
-  - All view crossings on the primary layout model (top package hidden) swing with package placement: 275, then 433 with the `«perform»`/`«frame»`/`«assume»`/`«require»` edges, then 199 once connected parts of a `part def` became boxes. `settlePackages` packs by height and ignores connectors, so slightly taller packages reshuffle the rest; a real fix must keep connected packages close together.
+  - `bestPacking` weighs connector length against area (`LINK_WEIGHT`), which cut All view crossings on the primary layout model from 203 to 103 (top package hidden) and 214 to 176 (shown). It shortens connectors and does not count crossings, so a small size change can still raise them in one view; compare several views before blaming a change.
   - A `perform` inside a nested part draws no edge when another nested part has the same name, because the model records only the part's name, not its path.
   - A connector that ends on a frame can attach right at one of that frame's ports, because `EdgeRouter` does not reserve port positions on the frame.
   - `include` inside a use-case flow is not drawn as a step, so a `then` to or from it draws no arrow.

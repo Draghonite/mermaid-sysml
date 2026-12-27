@@ -6,6 +6,10 @@ const MAX_ROW = 1680;
 const TARGET_ASPECT = 1.4;
 /** A connected group wider than this is folded, at the cost of ELK's routes inside it. */
 const MAX_GROUP = 3000;
+/** How strongly the average connector length counts against a compact packing. */
+const LINK_WEIGHT = 0.5;
+/** Upper bound on block placements tried while looking for a better order. */
+const SEARCH_BUDGET = 400_000;
 
 interface Block {
   members: ElkNode[];
@@ -14,6 +18,12 @@ interface Block {
   y: number;
   width: number;
   height: number;
+}
+
+/** A connector between two blocks. Its ends are offsets inside each block. */
+export interface Link {
+  from: { block: number; x: number; y: number };
+  to: { block: number; x: number; y: number };
 }
 
 function isPackage(node: ElkNode): boolean {
@@ -33,6 +43,16 @@ function shiftEdge(edge: ElkExtendedEdge, dx: number, dy: number): void {
   }
 }
 
+/** The entry for a connector end, or for the closest element that contains it. */
+function nearest<T>(endpoint: string, entries: Map<string, T>): T | undefined {
+  for (let id = endpoint; id; id = id.slice(0, Math.max(id.lastIndexOf('/'), id.lastIndexOf('.'), 0))) {
+    if (entries.has(id)) {
+      return entries.get(id);
+    }
+  }
+  return undefined;
+}
+
 /** Members joined by connectors form one block. A nested package is always its own block. */
 function connectedBlocks(node: ElkNode): Block[] {
   const children = node.children ?? [];
@@ -44,18 +64,11 @@ function connectedBlocks(node: ElkNode): Block[] {
     }
     return root;
   };
-  const memberOf = (endpoint: string): string | undefined => {
-    for (let id = endpoint; id; id = id.slice(0, Math.max(id.lastIndexOf('/'), id.lastIndexOf('.'), 0))) {
-      if (parent.has(id)) {
-        return id;
-      }
-    }
-    return undefined;
-  };
+  const members = new Map(children.map((child) => [child.id, child.id]));
   const placed: { edge: ElkExtendedEdge; member: string }[] = [];
   for (const edge of node.edges ?? []) {
-    const source = memberOf(edge.sources[0] ?? '');
-    const target = memberOf(edge.targets[0] ?? '');
+    const source = nearest(edge.sources[0] ?? '', members);
+    const target = nearest(edge.targets[0] ?? '', members);
     if (!source || !target || source.startsWith('pkg:') || target.startsWith('pkg:')) {
       delete edge.sections;
       continue;
@@ -203,22 +216,114 @@ export function packBlocks(sizes: { width: number; height: number }[], limit: nu
   return { spots, width, height };
 }
 
-/** Try several row limits and keep the densest packing near the target proportions. */
-function bestPacking(blocks: Block[], gap: number): Packing {
+/** Connectors that join different blocks. Everything nested in a block is already in its final place. */
+function linksBetween(edges: ElkExtendedEdge[], blocks: Block[]): Link[] {
+  const centers = new Map<string, Link['from']>();
+  const collect = (node: ElkNode, block: number, left: number, top: number): void => {
+    const x = left + (node.x ?? 0);
+    const y = top + (node.y ?? 0);
+    centers.set(node.id, { block, x: x + (node.width ?? 0) / 2, y: y + (node.height ?? 0) / 2 });
+    for (const child of node.children ?? []) {
+      collect(child, block, x, y);
+    }
+  };
+  blocks.forEach((block, index) => {
+    for (const member of block.members) {
+      collect(member, index, -block.x, -block.y);
+    }
+  });
+  return edges.flatMap((edge) => {
+    const from = nearest(edge.sources[0] ?? '', centers);
+    const to = nearest(edge.targets[0] ?? '', centers);
+    return from && to && from.block !== to.block ? [{ from, to }] : [];
+  });
+}
+
+/** Orders that start at one linked block and keep adding the block with the most connectors to those before it. */
+function linkedOrders(count: number, links: Link[]): number[][] {
+  const linked = [...new Set(links.flatMap(({ from, to }) => [from.block, to.block]))].sort((a, b) => a - b);
+  return linked.map((start) => {
+    const pull = new Array<number>(count).fill(0);
+    const waiting = new Set(Array.from({ length: count }, (_, index) => index));
+    const order: number[] = [];
+    for (let next = start; order.length < count; ) {
+      order.push(next);
+      waiting.delete(next);
+      for (const { from, to } of links) {
+        if (from.block === next) {
+          pull[to.block]! += 1;
+        } else if (to.block === next) {
+          pull[from.block]! += 1;
+        }
+      }
+      next = [...waiting].reduce((best, index) => (pull[index]! > pull[best]! ? index : best), [...waiting][0] ?? 0);
+    }
+    return order;
+  });
+}
+
+/**
+ * Try several row limits and keep the densest packing near the target proportions. Connectors between
+ * blocks add their average length to the score, and other block orders are tried to shorten them.
+ */
+export function bestPacking(
+  blocks: { width: number; height: number }[],
+  gap: number,
+  links: Link[] = [],
+  budget = SEARCH_BUDGET,
+): Packing {
   const widest = Math.max(...blocks.map((block) => block.width));
   const area = blocks.reduce((total, block) => total + (block.width + gap) * (block.height + gap), 0);
   const ideal = Math.sqrt(area * TARGET_ASPECT);
   const limits = [widest, ...[0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5].map((scale) => Math.max(widest, ideal * scale))];
-  let best: { packing: Packing; score: number } | undefined;
-  for (const limit of limits) {
-    const packing = packBlocks(blocks, limit, gap);
-    const aspect = packing.width / Math.max(1, packing.height);
-    const score = packing.width * packing.height * (1 + 0.5 * Math.abs(Math.log(aspect / TARGET_ASPECT)));
-    if (!best || score < best.score) {
-      best = { packing, score };
+  let placements = 0;
+  const attempt = (order: number[], limit: number) => {
+    placements += order.length;
+    const packed = packBlocks(order.map((index) => blocks[index]!), limit, gap);
+    const spots: Packing['spots'] = [];
+    order.forEach((index, position) => {
+      spots[index] = packed.spots[position]!;
+    });
+    const aspect = packed.width / Math.max(1, packed.height);
+    let score = packed.width * packed.height * (1 + 0.5 * Math.abs(Math.log(aspect / TARGET_ASPECT)));
+    if (links.length > 0) {
+      const length = links.reduce((total, { from, to }) => {
+        const start = spots[from.block]!;
+        const end = spots[to.block]!;
+        return total + Math.abs(start.x + from.x - end.x - to.x) + Math.abs(start.y + from.y - end.y - to.y);
+      }, 0);
+      score *= 1 + (LINK_WEIGHT * length) / links.length / Math.sqrt(area);
+    }
+    return { packing: { ...packed, spots }, score, order, limit };
+  };
+  const byHeight = blocks.map((_, index) => index);
+  let best = attempt(byHeight, widest);
+  const consider = (order: number[], limit: number): void => {
+    const candidate = attempt(order, limit);
+    if (candidate.score < best.score) {
+      best = candidate;
+    }
+  };
+  limits.slice(1).forEach((limit) => consider(byHeight, limit));
+  const orders = linkedOrders(blocks.length, links);
+  for (const order of orders) {
+    if (placements >= budget) {
+      break;
+    }
+    limits.forEach((limit) => consider(order, limit));
+  }
+  const linked = orders.map((order) => order[0]!);
+  for (let previous; previous !== best && placements < budget; ) {
+    previous = best;
+    const { order, limit } = best;
+    for (const block of linked) {
+      const others = order.filter((index) => index !== block);
+      for (let position = 0; position < blocks.length && placements < budget; position++) {
+        consider([...others.slice(0, position), block, ...others.slice(position)], limit);
+      }
     }
   }
-  return best!.packing;
+  return best.packing;
 }
 
 /**
@@ -252,7 +357,11 @@ export function settlePackages(node: ElkNode, grown: Set<string>, minimumWidth: 
     }
   }
   blocks.sort((a, b) => b.height - a.height || b.width - a.width);
-  const packing = bestPacking(blocks, children.some(isPackage) ? PACKAGE_GAP : MEMBER_GAP);
+  const packing = bestPacking(
+    blocks,
+    children.some(isPackage) ? PACKAGE_GAP : MEMBER_GAP,
+    linksBetween(node.edges ?? [], blocks),
+  );
   blocks.forEach((block, index) => {
     const spot = packing.spots[index] ?? { x: 0, y: 0 };
     const dx = left + spot.x - block.x;

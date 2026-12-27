@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EdgeRouter, type Bounds, type Point } from '../src/edgeRouter.js';
 import { setPreviewTopPackage } from '../src/detailOptions.js';
-import { packBlocks } from '../src/packageLayout.js';
+import { bestPacking, packBlocks, type Link } from '../src/packageLayout.js';
 import { parseSysml } from '../src/parser/sysmlParser.js';
 import { SysmlDB } from '../src/sysmlDb.js';
 import { renderer } from '../src/sysmlRenderer.js';
@@ -309,5 +309,50 @@ describe('block packing', () => {
     const { spots } = packBlocks(sizes, 300, 20);
     const rects = spots.map((spot, index) => ({ ...spot, ...sizes[index]! }));
     expect(overlaps(rects.map((rect) => ({ ...rect, width: rect.width + 18, height: rect.height + 18 })), (rect) => `${rect.x}`)).toEqual([]);
+  });
+});
+
+describe('connector-aware packing', () => {
+  const GAP = 20;
+  const blocks = Array.from({ length: 12 }, (_, index) => ({ width: 200, height: 210 - index * 10 }));
+  const link = (from: number, to: number): Link => ({
+    from: { block: from, x: 100, y: 50 },
+    to: { block: to, x: 100, y: 50 },
+  });
+  const links = [link(0, 11), link(1, 10), link(0, 9)];
+  const lengthOf = (spots: Point[]): number =>
+    links.reduce((total, { from, to }) => {
+      const start = spots[from.block]!;
+      const end = spots[to.block]!;
+      return total + Math.abs(start.x - end.x) + Math.abs(start.y - end.y);
+    }, 0);
+
+  it('places connected blocks closer together than the height order does', () => {
+    const apart = lengthOf(bestPacking(blocks, GAP).spots);
+    const together = lengthOf(bestPacking(blocks, GAP, links).spots);
+    expect(together).toBeLessThan(apart * 0.75);
+  });
+
+  it('keeps the height order when no connector joins two blocks', () => {
+    const packing = bestPacking(blocks, GAP);
+    expect(bestPacking(blocks, GAP, [])).toEqual(packing);
+    expect(packBlocks(blocks, packing.width, GAP).spots).toEqual(packing.spots);
+  });
+
+  it('leaves the gap between blocks in every order it picks', () => {
+    const { spots } = bestPacking(blocks, GAP, links);
+    const rects = spots.map((spot, index) => ({
+      ...spot,
+      width: blocks[index]!.width + GAP - 2,
+      height: blocks[index]!.height + GAP - 2,
+    }));
+    expect(spots).toHaveLength(blocks.length);
+    expect(overlaps(rects, (rect) => `${rect.x},${rect.y}`)).toEqual([]);
+  });
+
+  it('stops looking for a better order when the search limit is used up', () => {
+    const limited = bestPacking(blocks, GAP, links, 0);
+    expect(packBlocks(blocks, limited.width, GAP).spots).toEqual(limited.spots);
+    expect(limited.spots).not.toEqual(bestPacking(blocks, GAP, links).spots);
   });
 });
