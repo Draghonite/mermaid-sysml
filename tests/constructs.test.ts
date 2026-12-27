@@ -410,7 +410,7 @@ describe('additional definition nodes', () => {
       expect(host.querySelectorAll('.sysml-edge-verify').length).toBe(1);
       expect(text).toContain('«use case def»');
       expect(text).toContain('browned');
-      expect(text).toContain('«include use case»');
+      expect(text).toContain('«include»');
       expect(text).not.toContain('The user browns a slice.');
       expect(host.querySelectorAll('.sysml-edge-include').length).toBe(2);
       expect(text).toContain('«view def»');

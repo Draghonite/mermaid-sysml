@@ -8,7 +8,7 @@ For a complete construct-by-construct mapping from the specification PDF to the 
 
 ## Which clause to use
 
-Clause 7 (page 47) is the informative language description. It explains how the constructs are used. It is not the graphical notation.
+Clause 7 (page 47) is the informative language description. It explains how the constructs are used. Its Tables 1 to 26 (pages 51 to 189) show example notation for each construct. When an example and a figure in 8.2.3 differ, 8.2.3 is normative.
 
 Clause 8 (page 195) is the normative metamodel. A model conforms when it meets the syntactic requirements in this clause. Concrete syntax, including both notations, is 8.2.
 
@@ -18,18 +18,23 @@ Clause 8 (page 195) is the normative metamodel. A model conforms when it meets t
 | Graphical notation | 8.2.3 | 225 |
 | Graphical BNF overview | 8.2.3.1 | 225 |
 | Elements and relationships | 8.2.3.2 | 226 |
+| Dependencies | 8.2.3.3 | 227 |
+| Annotations (comment, doc, rep) | 8.2.3.4 | 227 |
 | Packages | 8.2.3.5 | 229 |
 | Definition and usage | 8.2.3.6 | 231 |
-| Occurrences | 8.2.3.9 | 236 |
+| Attributes | 8.2.3.7 | 233 |
+| Enumerations | 8.2.3.8 | 234 |
+| Occurrences | 8.2.3.9 | 235 |
+| Items | 8.2.3.10 | 239 |
 | Parts | 8.2.3.11 | 240 |
 | Ports | 8.2.3.12 | 242 |
 | Connections | 8.2.3.13 | 246 |
 | Interfaces | 8.2.3.14 | 249 |
-| Allocations | 8.2.3.15 | 251 |
-| Flows | 8.2.3.16 | 252 |
-| Actions | 8.2.3.17 | 255 |
-| States | 8.2.3.18 | 265 |
-| Calculations | 8.2.3.19 | 269 |
+| Allocations | 8.2.3.15 | 250 |
+| Flows | 8.2.3.16 | 251 |
+| Actions | 8.2.3.17 | 254 |
+| States | 8.2.3.18 | 264 |
+| Calculations | 8.2.3.19 | 268 |
 | Constraints | 8.2.3.20 | 270 |
 | Requirements | 8.2.3.21 | 272 |
 | Cases | 8.2.3.22 | 278 |
@@ -40,35 +45,56 @@ Clause 8 (page 195) is the normative metamodel. A model conforms when it meets t
 | Metadata | 8.2.3.27 | 287 |
 | Standard views a graphical tool must support | 9.2.20, Table 34 | 545 |
 
+Pages are PDF pages, which are the printed page plus 32. 8.2.3.27 is the last graphical notation subclause.
+
 Table 34 names eight standard views. The preview offers General View (`gv`, 8.2.3.5), Interconnection View (`iv`, 8.2.3.11), Action Flow View (`afv`, 8.2.3.17), State Transition View (`stv`, 8.2.3.18), Sequence View (`sv`, 8.2.3.9), Geometry View (`gev`, 9.2.20.2.4), Grid View (`grv`, 9.2.20.2.5), and Browser View (`bv`, 9.2.20.2.2). User-defined views may go beyond that set (8.2.3.26).
 
 ## Drawing rules in force
 
+A rule marked **Project choice** is a decision of this repository, not a requirement of the specification.
+
+- Relationship lines follow the figures in 8.2.3. `tests/notation.test.ts` checks them.
+
+| Relationship | Line | Head | Clause | PDF page |
+| :--- | :--- | :--- | :--- | ---: |
+| `satisfy`, `verify`, `include`, `assert` | solid | open arrow | 8.2.3.21, .24, .25, .20 | 277, 281, 283, 272 |
+| `allocate`, `exhibit`, `event` | solid | open arrow | 8.2.3.15, .18, .9 | 251, 268, 237 |
+| Dependency, import | dashed | open arrow | 8.2.3.3, 8.2.3.5 | 227, 230 |
+| `expose`, from the view to the element | dashed | open arrow | 8.2.3.26 | 286 |
+| Action succession, and succession in a sequence | dashed | open arrow | 8.2.3.17, 8.2.3.9 | 263, 239 |
+| State transition | solid | open arrow | 8.2.3.18 | 268 |
+| `flow` | solid | filled triangle | 8.2.3.16 | 253 |
+| `succession flow` | dashed | filled triangle | 8.2.3.16 | 253 |
+| `message` | solid | notched outline | 8.2.3.16 | 253 |
+| Subclassification, subsetting | solid | hollow triangle | 8.2.3.6 | 232 |
+| Redefinition | solid | hollow triangle with a bar behind it | 8.2.3.6 | 232 |
+
 - Draw one diagram for a `sysml` / `sysml-beta` fence. The standalone preview can show the standard views from 9.2.20, Table 34: General View (`gv`), Interconnection View (`iv`), Action Flow View (`afv`), State Transition View (`stv`), Sequence View (`sv`), Geometry View (`gev`), Grid View (`grv`), and Browser View (`bv`).
 - Definition nodes are square and labeled `«… def»`. Usage nodes are rounded and labeled with the usage keyword, such as `«part»` or `«requirement»` (8.2.3.6, 8.2.3.11, 8.2.3.21).
-- A nested part listed in a `parts` compartment stays in that compartment. A composition diamond is drawn from the owner to the part type only when that type is an unresolved placeholder (8.2.3.6, 8.2.3.11).
+- A nested part listed in a `parts` compartment stays in that compartment. **Project choice:** a composition diamond is drawn from the owner to the part type only when that type is an unresolved placeholder. The specification allows it for any composite feature (8.2.3.6).
 - The standalone `.sysml` preview has a view switcher. A fence still draws one combined diagram. Do not add a view switch to the Mermaid fence unless a later request asks for a fence view selector.
-- A referenced name that is not in the model is a dashed placeholder.
+- **Project choice:** a referenced name that is not in the model is a dashed placeholder. In the specification a dashed outline marks a reference usage, such as `ref part` (8.2.3.11).
 - Keep the fixed light palette in `src/styles.ts`: white fills, dark slate text, dark slate borders (`#1e293b`), and standard neutral gray connectors (`#64748b`). Do not follow Mermaid's dark, forest, or neutral themes.
 - Parse with the grammars in `src/grammars` and `src/parser`. Layout and symbols live in `src/sysmlRenderer.ts`, package packing in `src/packageLayout.ts`, and connector routing in `src/edgeRouter.ts`.
 - Documentation is a `doc` compartment (8.2.3.4, 8.2.3.5). It stays off unless a fence has a top-level `docs` directive or the preview Docs checkbox is on.
-- The standalone preview omits the frame of a top-level package that wraps other packages or is the only one in the file, along with its `doc` and any import drawn to or from it. The Top package checkbox draws it. A fence always draws every package (8.2.3.5).
+- **Project choice:** the standalone preview omits the frame of a top-level package that wraps other packages or is the only one in the file, along with its `doc` and any import drawn to or from it. The Top package checkbox draws it. A fence always draws every package.
 - A part that performs actions of an action flow is a dashed swimlane. Lanes sit side by side and share the top and bottom edges. Steps descend in flow order across the lanes (8.2.3.17).
+- `start` is a filled dot. `done` is a filled dot inside a ring. `terminate` is a circle with a cross (8.2.3.17, page 259).
 - An `action` usage is a rounded action flow labeled `«action»` (8.2.3.17).
 - `exhibit state` owns its nested states and transitions and is labeled `«exhibit-state»` (8.2.3.18).
-- An analysis, verification, or use-case usage keeps subject, actors, objective, and nested actions. `verify` and `include use case` are dashed arrows (8.2.3.23, 8.2.3.24, 8.2.3.25).
-- A concern usage and a viewpoint usage keep subject, stakeholders, and frames compartments. `satisfy` from a view usage to a viewpoint is a dashed `«satisfy»` arrow (8.2.3.21, 8.2.3.26).
+- An analysis, verification, or use-case usage keeps subject, actors, objective, and nested actions. `verify` is labeled `«verify»` and `include use case` is labeled `«include»` (8.2.3.23, 8.2.3.24, 8.2.3.25).
+- A concern usage and a viewpoint usage keep subject, stakeholders, and frames compartments. `satisfy` from a view usage to a viewpoint is a `«satisfy»` arrow (8.2.3.21, 8.2.3.26).
 - `flow of Item from part.port to part.port` attaches to those nested ports (8.2.3.16).
 - `bind a = b` is a solid edge labeled `=` between the two usages (8.2.3.13).
-- `assert constraint` is a dashed `«assert»` arrow from the asserting usage or definition to the constraint. The asserted constraint is a rounded `«assert constraint»` usage (8.2.3.20).
+- `assert constraint` is an `«assert»` arrow from the asserting usage or definition to the constraint. The asserted constraint is a rounded `«assert constraint»` usage (8.2.3.20).
 - An import is a dashed arrow between packages labeled `«import»`, `«import»*`, or `«import»**`. A private import keeps that word inside the guillemets. A namespace that is imported and not declared is a dashed package (8.2.3.5).
-- An alias is `«alias»` under the name. Subsetting between usages is an open arrow, and redefinition is that arrow with a bar. A variation lists `variant` members in a `variants` compartment (8.2.3.6).
-- `#Name` before `part def` or `part` is drawn with that element, with metadata prefixes rendered as separate stereotype lines (e.g., `«anglerFacing»` above `«part def»`). A short name such as `<'id'>` is part of the identification (8.2.3.2, 8.2.3.6, 8.2.3.27).
+- An alias is `«alias»` under the name. A variation lists `variant` members in a `variants` compartment (8.2.3.6).
+- `#Name` before `part def` or `part` is drawn with that element. The specification puts the prefix inside the same guillemets as the kind. The renderer still draws it as a separate stereotype line (e.g., `«anglerFacing»` above `«part def»`). A short name such as `<'id'>` is part of the identification (8.2.3.2, 8.2.3.6, 8.2.3.27).
 - An interface end typed `~Port` keeps the conjugate mark, as `base : ~Port` (8.2.3.12, 8.2.3.14).
-- Sequence View (`sv`) is the `sequence` compartment of an occurrence. Part heads sit across the top, lifelines run downward, and a message is a filled arrow between event occurrences (8.2.3.9, Table 34).
+- Sequence View (`sv`) is the `sequence` compartment of an occurrence. Part heads sit across the top, lifelines run downward, and a message is an arrow with a notched outline head between event occurrences (8.2.3.9, Table 34).
 - Geometry View (`gev`) draws exposed spatial items as wireframe shapes on a coordinate frame. A quantity such as temperature is written on the item (9.2.20.2.4, Table 34).
-- Grid View (`grv`) draws a view rendered `asElementTable` as a table of exposed elements and a relationship matrix. A `×` marks `satisfy` (9.2.20.2.5, Table 34).
-- Browser View (`bv`) draws a view rendered `asTreeDiagram` as an indented list of the exposed root and its members. A branch row collapses and expands (9.2.20.2.2, Table 34).
+- Grid View (`grv`) draws a view rendered `asElementTable` as a table of exposed elements and a relationship matrix. **Project choice:** a `×` marks `satisfy` (9.2.20.2.5, Table 34).
+- Browser View (`bv`) draws an indented list of the exposed root and its members. A branch row collapses and expands (9.2.20.2.2, Table 34). **Project choice:** a view rendered `asTreeDiagram` selects it. The specification defines that rendering as a graphical tree diagram (9.2.19.2.4).
 - An unrestricted name is drawn in the single quotes that mark it. The editor grammar highlights the quoted name. The quotes are not part of the name.
 
 ## Diagram Layout & Routing Engineering Plan

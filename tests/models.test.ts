@@ -332,7 +332,7 @@ describe('reference models', () => {
       expect(text).toContain('user : User');
       expect(text).toContain('browned');
       expect(text).toContain('InsertBread');
-      expect(text).toContain('«include use case»');
+      expect(text).toContain('«include»');
       expect(text).not.toContain('The user browns a slice.');
       expect(host.querySelectorAll('.sysml-edge-include').length).toBe(1);
     } finally {
@@ -1019,7 +1019,7 @@ describe('reference models', () => {
       expect(text).toContain('lowerBread');
       expect(text).toContain('power : PowerConsumption');
       expect(text).toContain('withinLimit');
-      expect(text).toContain('«include use case»');
+      expect(text).toContain('«include»');
       expect(text).toContain('«verify»');
       expect(text).not.toContain('The user browns a slice.');
       expect(text).not.toContain('«unresolved»');
@@ -1227,8 +1227,8 @@ describe('reference models', () => {
       expect(text).not.toContain('«unresolved»');
       expect(host.querySelectorAll('.sysml-edge-subset').length).toBe(1);
       expect(host.querySelectorAll('.sysml-edge-redefine').length).toBe(1);
-      expect(host.querySelector('.sysml-edge-subset')?.getAttribute('marker-end')).toContain('url(#');
-      expect(host.querySelector('.sysml-edge-redefine')?.getAttribute('marker-end')).toContain('url(#');
+      expect(host.querySelectorAll('.sysml-subset-triangle')).toHaveLength(1);
+      expect(host.querySelectorAll('.sysml-redefine-triangle')).toHaveLength(1);
       expect(host.querySelector('.sysml-redefine-bar')).not.toBeNull();
     } finally {
       host.remove();
@@ -1303,7 +1303,7 @@ describe('reference models', () => {
       expect(text).toContain('start');
       expect(text).toContain('«succession»');
       expect(host.querySelectorAll('.sysml-lifeline')).toHaveLength(2);
-      expect(host.querySelector('.sysml-edge-message')?.getAttribute('marker-end')).toContain('-filled');
+      expect(host.querySelector('.sysml-edge-message')?.getAttribute('marker-end')).toContain('-message');
       expect(text).not.toContain('«unresolved»');
     } finally {
       host.remove();

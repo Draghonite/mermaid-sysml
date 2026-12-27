@@ -98,7 +98,7 @@ interface BoxModel {
   /** Compound usage whose frame size comes from the ELK layout. */
   compound: boolean;
   /** Control-node silhouette drawn instead of a compartment frame (8.2.3.17). */
-  shape?: 'bar' | 'diamond' | 'terminate';
+  shape?: 'bar' | 'diamond' | 'terminate' | 'done';
   /** State region drawn with `«parallel»` under the name (8.2.3.18). */
   parallel?: boolean;
   /** Typed state usage, drawn with a dashed frame (8.2.3.18). */
@@ -1262,7 +1262,7 @@ function layoutEdges(
         edges.push({
           id: `${relationship.kind}-${index}`,
           kind: relationship.kind,
-          label: guillemet(relationship.kind === 'include' ? 'include use case' : 'verify'),
+          label: guillemet(relationship.kind),
           sources: [relationship.source],
           targets: [targetId],
         });
@@ -1616,7 +1616,7 @@ function attachAliases(boxes: BoxModel[], aliases: { name: string; target: strin
   }
 }
 
-/** Subsetting is an open arrow. Redefinition is that arrow with a bar (8.2.3.6). */
+/** Subsetting is a hollow triangle at the general end. Redefinition adds a bar behind the triangle (8.2.3.6). */
 function featureEdges(usages: SysmlPartUsage[], boxes: BoxModel[]): LayoutEdge[] {
   const nodes = new Set(boxes.map((box) => box.id));
   const edges: LayoutEdge[] = [];
@@ -2358,7 +2358,7 @@ function drawSequence(body: Selection<SVGGElement, unknown, null, undefined>, gr
       .append('path')
       .attr('class', 'sysml-edge sysml-edge-message')
       .attr('d', `M${message.x1},${message.y} L${message.x2},${message.y}`)
-      .attr('marker-end', `url(#${markerId}-filled)`);
+      .attr('marker-end', `url(#${markerId}-message)`);
     if (message.label) {
       layer
         .append('text')
@@ -2519,7 +2519,7 @@ function importedNamespace(path: string, packages: Set<string>): string {
   return ownerName || tail;
 }
 
-/** `assert constraint` is a dashed `«assert»` arrow (8.2.3.20). */
+/** `assert constraint` is a solid `«assert»` arrow (8.2.3.20). */
 function assertGraphics(assertions: SysmlAssertion[], boxes: BoxModel[]): LayoutEdge[] {
   const nodes = new Set(boxes.map((box) => box.id));
   const edges: LayoutEdge[] = [];
@@ -2589,8 +2589,8 @@ function exposeGraphics(
   const packageIds = new Set(packages.map((pkg) => pkg.name));
   exposes.forEach((expose, index) => {
     const simple = expose.target.includes('::') ? expose.target.slice(expose.target.lastIndexOf('::') + 2) : expose.target;
-    const source = ids.has(expose.target) ? expose.target : ids.has(simple) ? simple : packageIds.has(simple) ? `pkg:${simple}` : undefined;
-    if (!source || !ids.has(expose.view)) {
+    const exposed = ids.has(expose.target) ? expose.target : ids.has(simple) ? simple : packageIds.has(simple) ? `pkg:${simple}` : undefined;
+    if (!exposed || !ids.has(expose.view)) {
       return;
     }
     const mark = expose.kind === 'recursive' ? '**' : expose.kind === 'toplevel' ? '*' : '';
@@ -2598,8 +2598,8 @@ function exposeGraphics(
       id: `expose-${index}`,
       kind: 'expose',
       label: `${guillemet('expose')}${mark}`,
-      sources: [source],
-      targets: [expose.view],
+      sources: [expose.view],
+      targets: [exposed],
     });
   });
   return { nodes, edges };
@@ -2682,7 +2682,7 @@ function flowEndpointBox(owner: string, name: string): BoxModel | undefined {
     };
   }
   if (name === 'done') {
-    return controlBox(owner, { kind: 'terminate', name: 'done' });
+    return { ...controlBox(owner, { kind: 'terminate', name: 'done' }), shape: 'done', keyword: 'done' };
   }
   return undefined;
 }
@@ -4185,6 +4185,20 @@ export const renderer: DiagramRenderer = {
     svg
       .select('defs')
       .append('marker')
+      .attr('id', `${markerId}-message`)
+      .attr('viewBox', '-1 -1 12 12')
+      .attr('refX', 10)
+      .attr('refY', 5)
+      .attr('markerWidth', 11)
+      .attr('markerHeight', 11)
+      .attr('orient', 'auto')
+      .attr('markerUnits', 'userSpaceOnUse')
+      .append('path')
+      .attr('class', 'sysml-arrowhead-message')
+      .attr('d', 'M0,0 L10,5 L0,10 L2.5,5 Z');
+    svg
+      .select('defs')
+      .append('marker')
       .attr('id', markerId)
       .attr('viewBox', '0 0 10 10')
       .attr('refX', 10)
@@ -4367,7 +4381,7 @@ export const renderer: DiagramRenderer = {
         const start = moveToward(origin, next, radius);
         drawn = [start, ...points.slice(1)];
         markerLayer.append('path').attr('class', 'sysml-portion-mark').attr('d', portionMark(origin, next, radius));
-      } else if (meta.kind === 'specialization' && points.length > 1) {
+      } else if ((meta.kind === 'specialization' || meta.kind === 'subset' || meta.kind === 'redefine') && points.length > 1) {
         const tip = points[points.length - 1];
         const away = points[points.length - 2];
         if (tip && away) {
@@ -4376,8 +4390,19 @@ export const renderer: DiagramRenderer = {
           drawn = points;
           markerLayer
             .append('polygon')
-            .attr('class', 'sysml-specialization-triangle')
+            .attr('class', `sysml-${meta.kind}-triangle`)
             .attr('points', generalizationTriangle(tip, away, MARKER_SIZE));
+          if (meta.kind === 'redefine') {
+            const { ux, uy, vx, vy } = axis(tip, away);
+            const barAt = { x: tip.x + ux * (MARKER_SIZE + 4), y: tip.y + uy * (MARKER_SIZE + 4) };
+            markerLayer
+              .append('line')
+              .attr('class', 'sysml-redefine-bar')
+              .attr('x1', barAt.x + vx * 7)
+              .attr('y1', barAt.y + vy * 7)
+              .attr('x2', barAt.x - vx * 7)
+              .attr('y2', barAt.y - vy * 7);
+          }
         }
       } else if (meta.kind === 'end' && points.length > 1) {
         const tip = points[points.length - 1];
@@ -4412,28 +4437,13 @@ export const renderer: DiagramRenderer = {
         meta.kind === 'exhibit' ||
         meta.kind === 'expose' ||
         meta.kind === 'assert' ||
-        meta.kind === 'import' ||
-        meta.kind === 'subset' ||
-        meta.kind === 'redefine'
+        meta.kind === 'import'
       ) {
         edgePath.attr('marker-end', `url(#${markerId})`);
-        if (meta.kind === 'redefine' && points.length > 1) {
-          const tip = points[points.length - 1];
-          const prev = points[points.length - 2];
-          if (tip && prev) {
-            const barAt = moveToward(tip, prev, MARKER_SIZE + 3);
-            const { vx, vy } = axis(prev, tip);
-            markerLayer
-              .append('line')
-              .attr('class', 'sysml-redefine-bar')
-              .attr('x1', barAt.x + vx * 6)
-              .attr('y1', barAt.y + vy * 6)
-              .attr('x2', barAt.x - vx * 6)
-              .attr('y2', barAt.y - vy * 6);
-          }
-        }
-      } else if (meta.kind === 'flow' || meta.kind === 'message' || meta.kind === 'succession-flow') {
+      } else if (meta.kind === 'flow' || meta.kind === 'succession-flow') {
         edgePath.attr('marker-end', `url(#${markerId}-filled)`);
+      } else if (meta.kind === 'message') {
+        edgePath.attr('marker-end', `url(#${markerId}-message)`);
       }
       const host = meta.onBox
         ? placed.nodes
@@ -4558,6 +4568,9 @@ export const renderer: DiagramRenderer = {
           if (box.name !== box.keyword) {
             mark.append('text').attr('class', 'sysml-item').attr('x', mid).attr('y', 68).attr('text-anchor', 'middle').text(box.name);
           }
+        } else if (box.shape === 'done') {
+          mark.append('circle').attr('class', 'sysml-done-ring').attr('cx', nodeWidth / 2).attr('cy', 16).attr('r', 12);
+          mark.append('circle').attr('class', 'sysml-done-dot').attr('cx', nodeWidth / 2).attr('cy', 16).attr('r', 8);
         } else {
           const mid = nodeWidth / 2;
           mark.append('circle').attr('cx', mid).attr('cy', 16).attr('r', 12);
