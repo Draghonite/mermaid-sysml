@@ -97,7 +97,7 @@ describe('reference models', () => {
             entry: 'heatOn',
             do: 'toast',
             exit: 'heatOff',
-            states: [{ name: 'warming' }, { name: 'hot', ref: true }, { name: 'browning', exhibit: true }],
+            states: [{ name: 'warming' }, { name: 'hot' }, { name: 'browning', exhibit: true }],
             transitions: [{ source: 'warming', target: 'hot', trigger: 'Done', guard: 'crumb <= 1', effect: 'finish' }],
           },
         ],
@@ -112,7 +112,7 @@ describe('reference models', () => {
       expect(text).toContain('«exhibit»');
       expect(text).toContain('heatOn');
       expect(text).toContain('Done [crumb <= 1] / finish');
-      expect(host.querySelectorAll('.sysml-state-ref').length).toBe(1);
+      expect(host.querySelector('.sysml-ref')).toBeNull();
       expect(host.querySelectorAll('.sysml-edge-exhibit').length).toBe(1);
       expect(host.querySelectorAll('.sysml-edge-transition').length).toBe(2);
     } finally {
@@ -648,16 +648,16 @@ describe('reference models', () => {
     expect(db.getConstructDefs().map((definition) => definition.name)).toEqual(['Hazard', 'Overheat']);
     expect(db.getConstructDefs()[0]).toMatchObject({
       kind: 'extended',
-      keyword: 'Safety',
+      keyword: '#Safety',
       packageName: 'ToasterViews',
       attributes: [{ name: 'severity', typeName: 'String' }],
       doc: 'A hazard of the heating element.',
     });
-    expect(db.getConstructDefs()[1]).toMatchObject({ kind: 'extended', keyword: 'Safety', specializes: ['Hazard'] });
+    expect(db.getConstructDefs()[1]).toMatchObject({ kind: 'extended', keyword: '#Safety', specializes: ['Hazard'] });
     const host = await render(source, 'model-extended');
     try {
       const text = host.textContent ?? '';
-      expect(text).toContain('«Safety def»');
+      expect(text).toContain('«#Safety def»');
       expect(text).toContain('severity : String');
       expect(text).not.toContain('A hazard of the heating element.');
       expect(host.querySelectorAll('.sysml-specialization-triangle').length).toBe(1);
@@ -682,7 +682,7 @@ describe('reference models', () => {
     try {
       const text = host.textContent ?? '';
       expect(text).toContain('«part def»');
-      expect(text).toContain('«Safety def»');
+      expect(text).toContain('«#Safety def»');
       expect(text).toContain('Heating');
       expect(text).not.toContain('A hazard of the heating element.');
       expect(host.querySelectorAll('.sysml-edge-dependency').length).toBe(1);
@@ -1243,7 +1243,7 @@ describe('reference models', () => {
     expect(db.getPartDefs()).toEqual([
       {
         name: 'HeatingElement',
-        metadataKeyword: 'Safety',
+        metadataKeyword: '#Safety',
         shortName: 'H1',
         packageName: 'ToasterLimits',
       },
@@ -1253,7 +1253,7 @@ describe('reference models', () => {
         kind: 'part',
         name: 'element',
         typeName: 'HeatingElement',
-        metadataKeyword: 'Safety',
+        metadataKeyword: '#Safety',
         shortName: 'coil',
         packageName: 'ToasterLimits',
       },
@@ -1261,11 +1261,9 @@ describe('reference models', () => {
     const host = await render(source, 'model-metadata-prefix');
     try {
       const text = host.textContent ?? '';
-      expect(text).toContain('«Safety»');
-      expect(text).toContain('«part def»');
+      expect(text).toContain('«#Safety part def»');
       expect(text).toContain("<'H1'> HeatingElement");
-      expect(text).toContain('«Safety»');
-      expect(text).toContain('«part»');
+      expect(text).toContain('«#Safety part»');
       expect(text).toContain("<'coil'> element : HeatingElement");
       expect(text).toContain('«metadata def»');
       expect(text).not.toContain('«unresolved»');

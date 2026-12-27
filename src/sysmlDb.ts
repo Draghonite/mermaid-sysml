@@ -7,6 +7,14 @@ export interface SysmlDefinition {
   packageName?: string;
 }
 
+/** Prefixes drawn inside the guillemets, before the kind (8.2.3.6). */
+export interface SysmlPrefixed {
+  /** `abstract` or `variation`, then `ref`. */
+  prefixes?: string[];
+  /** Metadata prefixes as written, such as `#Safety` or `#Safety #Critical`. */
+  metadataKeyword?: string;
+}
+
 export interface SysmlPackage {
   name: string;
   doc?: string;
@@ -21,15 +29,11 @@ export interface SysmlImport {
   packageName?: string;
 }
 
-export interface SysmlPartDef {
+export interface SysmlPartDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
   packageName?: string;
-  /** Metadata prefix before `part def`, such as `Safety` for `#Safety part def` (8.2.3.6). */
-  keyword?: string;
-  /** Metadata prefix tag such as `anglerFacing`. */
-  metadataKeyword?: string;
   /** Short name inside `<'…'>`, part of the identification (8.2.3.2). */
   shortName?: string;
   /** `variant` members of a variation, drawn in a `variants` compartment (8.2.3.6). */
@@ -50,7 +54,7 @@ export interface SysmlFlowFeature {
   subsets?: string;
 }
 
-export interface SysmlPortDef {
+export interface SysmlPortDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
@@ -58,7 +62,7 @@ export interface SysmlPortDef {
   flows: SysmlFlowFeature[];
 }
 
-export interface SysmlEnumDef {
+export interface SysmlEnumDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
@@ -79,7 +83,7 @@ export interface SysmlConnectionEnd {
 }
 
 /** A `connection def`, including its `end part` features. */
-export interface SysmlConnectionDef {
+export interface SysmlConnectionDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
@@ -93,7 +97,7 @@ export interface SysmlRequirementConstraint {
 }
 
 /** A `requirement` usage, including its short name, subject, frame, and constraints. */
-export interface SysmlRequirement {
+export interface SysmlRequirement extends SysmlPrefixed {
   name: string;
   shortName?: string;
   doc?: string;
@@ -148,7 +152,7 @@ export interface SysmlFlowEdge {
 }
 
 /** An `allocation` usage and the optional `allocate A to B` relationship (8.2.3.15). */
-export interface SysmlAllocation {
+export interface SysmlAllocation extends SysmlPrefixed {
   name?: string;
   source?: string;
   target?: string;
@@ -230,7 +234,7 @@ export interface SysmlOccurrenceMember {
  * A usage whose definition is already drawn as `«… def»`.
  * Clause 8.2.3 draws the usage rounded, with the usage keyword.
  */
-export interface SysmlConstructUsage {
+export interface SysmlConstructUsage extends SysmlPrefixed {
   kind:
     | 'item'
     | 'occurrence'
@@ -248,8 +252,6 @@ export interface SysmlConstructUsage {
   name: string;
   /** Usage keyword when it is not the kind word, such as `assert constraint` (8.2.3.20). */
   keyword?: string;
-  /** Metadata prefix tag such as `anglerFacing`. */
-  metadataKeyword?: string;
   typeName?: string;
   packageName?: string;
   doc?: string;
@@ -270,13 +272,15 @@ export interface SysmlConstructUsage {
   successions?: SysmlSuccession[];
   controls?: SysmlActionControl[];
   performs?: string[];
+  /** Prefixes of nested action steps, by step name. */
+  stepPrefixes?: Record<string, SysmlPrefixed>;
 }
 
 /** A definition node beyond parts, ports, and actions. Drawn as a square `«… def»`. */
-export interface SysmlConstructDef {
+export interface SysmlConstructDef extends SysmlPrefixed {
   kind: 'item' | 'allocation' | 'metadata' | 'calc' | 'analysis' | 'requirement' | 'constraint' | 'case' | 'verification' | 'use case' | 'view' | 'viewpoint' | 'rendering' | 'concern' | 'occurrence' | 'flow' | 'individual' | 'attribute' | 'extended';
   name: string;
-  /** Metadata keyword of an extended definition, such as `Safety` for `#Safety def`. */
+  /** Metadata keyword of an extended definition, such as `#Safety` for `#Safety def`. */
   keyword?: string;
   specializes?: string[];
   doc?: string;
@@ -307,6 +311,8 @@ export interface SysmlConstructDef {
   successions?: SysmlSuccession[];
   controls?: SysmlActionControl[];
   performs?: string[];
+  /** Prefixes of nested action steps, by step name. */
+  stepPrefixes?: Record<string, SysmlPrefixed>;
 }
 
 /** One step of `first a; then b;`. Names are action usages owned by the same definition. */
@@ -333,12 +339,10 @@ export interface SysmlStateTransition {
 }
 
 /** A state or exhibit-state usage, which may itself contain a transition view (8.2.3.18). */
-export interface SysmlStateMember {
+export interface SysmlStateMember extends SysmlPrefixed {
   name: string;
   exhibit?: boolean;
   parallel?: boolean;
-  /** Typed state usage, drawn with a dashed frame. */
-  ref?: boolean;
   entry?: string;
   do?: string;
   exit?: string;
@@ -361,7 +365,7 @@ export interface SysmlAssertion {
 }
 
 /** A `view` usage. `render` targets decide whether the preview draws a table (9.2.19). */
-export interface SysmlViewUsage {
+export interface SysmlViewUsage extends SysmlPrefixed {
   name: string;
   typeName?: string;
   renderings: string[];
@@ -372,7 +376,7 @@ export interface SysmlViewUsage {
  * `expose` from an element into a view usage (8.2.3.26).
  * `member` is `«expose»`, `toplevel` is `«expose»*`, and `recursive` is `«expose»**`.
  */
-export interface SysmlExpose {
+export interface SysmlExpose extends SysmlPrefixed {
   view: string;
   viewType?: string;
   /** Element or package named by the expose, without the `::*` or `::**` suffix. */
@@ -387,7 +391,7 @@ export interface SysmlExpose {
  * A `state def`. Nested `state` usages and `transition` edges are the state transition
  * view drawn inside the definition (8.2.3.18).
  */
-export interface SysmlStateDef {
+export interface SysmlStateDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
@@ -411,7 +415,7 @@ export interface SysmlActionControl {
   text?: string;
 }
 
-export interface SysmlActionDef {
+export interface SysmlActionDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
@@ -422,6 +426,8 @@ export interface SysmlActionDef {
   controls?: SysmlActionControl[];
   /** Nested `perform` usages drawn as `«perform action»`. */
   performs?: string[];
+  /** Prefixes of nested action steps, by step name. */
+  stepPrefixes?: Record<string, SysmlPrefixed>;
   /** Action usage, drawn rounded with `«action»` (8.2.3.17). */
   usage?: boolean;
   typeName?: string;
@@ -442,7 +448,7 @@ export interface SysmlInterfaceFlow {
   target: string;
 }
 
-export interface SysmlInterfaceDef {
+export interface SysmlInterfaceDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
@@ -474,17 +480,13 @@ export interface SysmlConnectionUsage {
  * A `part` usage. A body makes it a compound container; a semicolon leaves it a leaf.
  * Composition is inferred when `typeName` names a `part def`.
  */
-export interface SysmlPartUsage extends SysmlFeature {
+export interface SysmlPartUsage extends SysmlFeature, SysmlPrefixed {
   kind: 'part';
   typeName: string;
   /** Feature this usage subsets, written `:> sensors`. */
   subsets?: string;
   /** Feature this usage redefines, written `:>> element`. */
   redefines?: string;
-  /** Metadata prefix before `part`, such as `Safety` for `#Safety part` (8.2.3.6). */
-  keyword?: string;
-  /** Metadata prefix tag such as `anglerFacing`. */
-  metadataKeyword?: string;
   /** Short name inside `<'…'>`, part of the identification (8.2.3.2). */
   shortName?: string;
   /** `variant` members of a variation, drawn in a `variants` compartment (8.2.3.6). */
@@ -516,7 +518,7 @@ export interface SysmlPortUsage extends SysmlFeature {
 }
 
 /** An `attribute` usage. `subsets` is set by `:>`, `typeName` by `:`, `redefines` by `redefines`. */
-export interface SysmlAttributeUsage extends SysmlFeature {
+export interface SysmlAttributeUsage extends SysmlFeature, SysmlPrefixed {
   kind: 'attribute';
   typeName?: string;
   subsets?: string;
@@ -1161,6 +1163,10 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter((entry) => entry[1] !== undefined)) as T;
 }
 
+function copyPrefixes(element: SysmlPrefixed): SysmlPrefixed {
+  return { prefixes: element.prefixes ? [...element.prefixes] : undefined, metadataKeyword: element.metadataKeyword };
+}
+
 function copyBinding(binding: SysmlBinding): SysmlBinding {
   return defined({
     source: binding.source,
@@ -1200,6 +1206,7 @@ function copyFlowEdge(edge: SysmlFlowEdge): SysmlFlowEdge {
 
 function copyAllocation(allocation: SysmlAllocation): SysmlAllocation {
   return defined({
+    ...copyPrefixes(allocation),
     name: allocation.name,
     source: allocation.source,
     target: allocation.target,
@@ -1256,12 +1263,11 @@ function copyImport(statement: SysmlImport): SysmlImport {
 
 function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
   return defined({
+    ...copyPrefixes(definition),
     name: definition.name,
     specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
     packageName: definition.packageName,
-    keyword: definition.keyword,
-    metadataKeyword: definition.metadataKeyword,
     shortName: definition.shortName,
     variants: present(definition.variants),
   });
@@ -1278,6 +1284,7 @@ function copyFlow(flow: SysmlFlowFeature): SysmlFlowFeature {
 
 function copyPortDef(definition: SysmlPortDef): SysmlPortDef {
   return defined({
+    ...copyPrefixes(definition),
     name: definition.name,
     specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
@@ -1288,6 +1295,7 @@ function copyPortDef(definition: SysmlPortDef): SysmlPortDef {
 
 function copyConnectionDef(definition: SysmlConnectionDef): SysmlConnectionDef {
   return defined({
+    ...copyPrefixes(definition),
     name: definition.name,
     specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
@@ -1298,6 +1306,7 @@ function copyConnectionDef(definition: SysmlConnectionDef): SysmlConnectionDef {
 
 function copyRequirement(requirement: SysmlRequirement): SysmlRequirement {
   return defined({
+    ...copyPrefixes(requirement),
     name: requirement.name,
     shortName: requirement.shortName,
     doc: requirement.doc,
@@ -1310,6 +1319,7 @@ function copyRequirement(requirement: SysmlRequirement): SysmlRequirement {
 
 function copyInterfaceDef(definition: SysmlInterfaceDef): SysmlInterfaceDef {
   return defined({
+    ...copyPrefixes(definition),
     name: definition.name,
     specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
@@ -1321,6 +1331,7 @@ function copyInterfaceDef(definition: SysmlInterfaceDef): SysmlInterfaceDef {
 
 function copyEnumDef(definition: SysmlEnumDef): SysmlEnumDef {
   return defined({
+    ...copyPrefixes(definition),
     name: definition.name,
     specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
@@ -1331,6 +1342,7 @@ function copyEnumDef(definition: SysmlEnumDef): SysmlEnumDef {
 
 function copyConstructDef(definition: SysmlConstructDef): SysmlConstructDef {
   return defined({
+    ...copyPrefixes(definition),
     kind: definition.kind,
     name: definition.name,
     keyword: definition.keyword,
@@ -1356,6 +1368,7 @@ function copyConstructDef(definition: SysmlConstructDef): SysmlConstructDef {
     successions: definition.successions?.map((step) => ({ ...step })),
     controls: definition.controls?.map((control) => ({ ...control })),
     performs: definition.performs ? [...definition.performs] : undefined,
+    stepPrefixes: definition.stepPrefixes,
   });
 }
 
@@ -1370,10 +1383,10 @@ function copyOccurrenceMember(member: SysmlOccurrenceMember): SysmlOccurrenceMem
 
 function copyStateMember(member: SysmlStateMember): SysmlStateMember {
   return defined({
+    ...copyPrefixes(member),
     name: member.name,
     exhibit: member.exhibit,
     parallel: member.parallel,
-    ref: member.ref,
     entry: member.entry,
     do: member.do,
     exit: member.exit,
@@ -1384,6 +1397,7 @@ function copyStateMember(member: SysmlStateMember): SysmlStateMember {
 
 function copyStateDef(definition: SysmlStateDef): SysmlStateDef {
   return defined({
+    ...copyPrefixes(definition),
     name: definition.name,
     specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
@@ -1402,6 +1416,7 @@ function copyStateDef(definition: SysmlStateDef): SysmlStateDef {
 
 function copyActionDef(definition: SysmlActionDef): SysmlActionDef {
   return defined({
+    ...copyPrefixes(definition),
     name: definition.name,
     specializes: copySpecializes(definition.specializes),
     doc: definition.doc,
@@ -1411,6 +1426,7 @@ function copyActionDef(definition: SysmlActionDef): SysmlActionDef {
     successions: definition.successions.map((step) => ({ ...step })),
     controls: definition.controls && definition.controls.length > 0 ? definition.controls.map((control) => ({ ...control })) : undefined,
     performs: definition.performs && definition.performs.length > 0 ? [...definition.performs] : undefined,
+    stepPrefixes: definition.stepPrefixes,
     usage: definition.usage,
     typeName: definition.typeName,
     owner: definition.owner,
@@ -1447,6 +1463,7 @@ function copyPort(usage: SysmlPortUsage): SysmlPortUsage {
 
 function copyAttribute(usage: SysmlAttributeUsage): SysmlAttributeUsage {
   return defined({
+    ...copyPrefixes(usage),
     kind: 'attribute',
     name: usage.name,
     owner: usage.owner,
@@ -1465,13 +1482,12 @@ function present<T>(items: T[] | undefined): T[] | undefined {
 
 function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
   return defined({
+    ...copyPrefixes(usage),
     kind: 'part',
     name: usage.name,
     typeName: usage.typeName,
     subsets: usage.subsets,
     redefines: usage.redefines,
-    keyword: usage.keyword,
-    metadataKeyword: usage.metadataKeyword,
     shortName: usage.shortName,
     variants: present(usage.variants),
     owner: usage.owner,

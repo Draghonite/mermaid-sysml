@@ -187,10 +187,14 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke: #1e293b;
       stroke-width: 1.5;
     }
-    .sysml-state-ref,
-    .sysml-unresolved,
+    .sysml-ref,
     .sysml-swimlane {
       stroke-dasharray: 6 4;
+    }
+    .sysml-unresolved {
+      stroke: #64748b;
+      stroke-dasharray: 1 4;
+      stroke-linecap: round;
     }
     .sysml-note {
       fill: #ffffff;

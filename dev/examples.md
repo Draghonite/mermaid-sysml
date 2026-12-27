@@ -342,7 +342,7 @@ title Element temperature
 
 ## Extended definitions
 
-Reference model `dev/models/extended.sysml`. A metadata prefix before `def` is a square definition (8.2.3.6). `#Safety def` is drawn as `«Safety def»`.
+Reference model `dev/models/extended.sysml`. A metadata prefix before `def` is a square definition (8.2.3.6). `#Safety def` is drawn as `«#Safety def»`.
 
 ```mermaid
 sysml-beta
@@ -441,7 +441,7 @@ title Toast decisions
 
 ## Nested states
 
-Reference model `dev/models/state-nested.sysml`. A state usage can contain its own transition view (8.2.3.18). `parallel` adds `«parallel»`. A typed state is dashed. `exhibit state` is `«exhibit-state»`. A part `exhibit` draws `«exhibit»` to the state definition. A transition effect follows `/`.
+Reference model `dev/models/state-nested.sysml`. A state usage can contain its own transition view (8.2.3.18). `parallel` adds `«parallel»`. A `ref state` is dashed. `exhibit state` is `«exhibit-state»`. A part `exhibit` draws `«exhibit»` to the state definition. A transition effect follows `/`.
 
 ```mermaid
 sysml-beta
@@ -508,7 +508,7 @@ title Toaster standard views
 
 ## Views and unresolved references
 
-Reference model `dev/models/element-table.sysml`. A `view def` and a `view` usage stay in the graphical notation (8.2.3.26), including a `render asElementTable` compartment. `MissingTray` is drawn as a dashed placeholder.
+Reference model `dev/models/element-table.sysml`. A `view def` and a `view` usage stay in the graphical notation (8.2.3.26), including a `render asElementTable` compartment. `MissingTray` is drawn as a dotted placeholder.
 
 ```mermaid
 sysml-beta
@@ -638,9 +638,19 @@ title Toaster options
 %% include: ./models/alias-variant.sysml
 ```
 
+## Declaration prefixes and references
+
+Reference model `dev/models/prefixes.sysml`. `abstract`, `variation`, `ref`, and `#Name` share the guillemets with the kind (8.2.3.6). A `ref` usage is dashed (8.2.3.11). `MissingWheel` is not in the model, so it is a light dotted placeholder.
+
+```mermaid
+sysml-beta
+
+%% include: ./models/prefixes.sysml
+```
+
 ## Metadata prefixes and short names
 
-Reference model `dev/models/metadata-prefix.sysml`. `#Safety` before `part def` or `part` is drawn with that element, as `«Safety part def»` or `«Safety part»` (8.2.3.6, 8.2.3.27). A short name such as `<'H1'>` is part of the identification (8.2.3.2).
+Reference model `dev/models/metadata-prefix.sysml`. `#Safety` before `part def` or `part` is drawn with that element, as `«#Safety part def»` or `«#Safety part»` (8.2.3.6, 8.2.3.27). A short name such as `<'H1'>` is part of the identification (8.2.3.2).
 
 ```mermaid
 sysml-beta

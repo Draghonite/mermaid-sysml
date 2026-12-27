@@ -18,6 +18,7 @@ import {
   type SysmlPartUsage,
   type SysmlPortDef,
   type SysmlPortUsage,
+  type SysmlPrefixed,
   type SysmlUsage,
   type SysmlRelationship,
   type SysmlEnumDef,
@@ -64,14 +65,12 @@ interface BoxCompartment {
   lines: string[];
 }
 
-interface BoxModel {
+interface BoxModel extends SysmlPrefixed {
   id: string;
   kind: 'part' | 'port' | 'interface' | 'enum' | 'connection' | 'requirement' | 'action' | 'item' | 'allocation' | 'metadata' | 'calc' | 'analysis' | 'constraint' | 'case' | 'verification' | 'use case' | 'view' | 'viewpoint' | 'rendering' | 'concern' | 'occurrence' | 'flow' | 'individual' | 'attribute' | 'extended' | 'state' | 'dot' | 'note' | 'timeslice' | 'snapshot' | 'event occurrence' | 'geometry' | 'grid' | 'browser';
   name: string;
-  /** Stereotype word when it is not the kind, such as `Safety` for `#Safety def`. */
+  /** Stereotype word when it is not the kind, such as `#Safety` for `#Safety def`. */
   keyword?: string;
-  /** Metadata prefix tag such as `anglerFacing`. */
-  metadataKeyword?: string;
   /** `locale` of a comment note (8.2.3.4). */
   locale?: string;
   /** Header text when it differs from `name`, such as `<'R01'> reportedStatus`. */
@@ -101,9 +100,9 @@ interface BoxModel {
   shape?: 'bar' | 'diamond' | 'terminate' | 'done';
   /** State region drawn with `«parallel»` under the name (8.2.3.18). */
   parallel?: boolean;
-  /** Typed state usage, drawn with a dashed frame (8.2.3.18). */
+  /** Reference usage, drawn with a dashed frame (8.2.3.11, 8.2.3.18). */
   ref?: boolean;
-  /** Named reference with no element in the model. Drawn with a dashed frame. */
+  /** Named reference with no element in the model. Drawn with a light dotted frame. */
   unresolved?: boolean;
   /** Perform-action swimlane (8.2.3.17). */
   swimlane?: boolean;
@@ -275,9 +274,22 @@ function labelWidth(text: string): number {
   return Math.ceil(text.length * 7.4) + 16;
 }
 
-function keywordOf(kind: BoxModel['kind'], usage: boolean, keyword?: string): string {
-  const word = keyword ?? (kind === 'part' ? 'part' : kind);
-  return usage ? word : `${word} def`;
+/** Prefixes, then the kind: `abstract #Safety part def` (8.2.3.6). */
+function keywordOf(kind: BoxModel['kind'], usage: boolean, keyword?: string, element?: SysmlPrefixed): string {
+  const word = keyword ?? kind;
+  return withPrefixes(element, usage ? word : `${word} def`);
+}
+
+function withPrefixes(element: SysmlPrefixed | undefined, text: string): string {
+  return [...(element?.prefixes ?? []), ...(element?.metadataKeyword ? [element.metadataKeyword] : []), text].join(' ');
+}
+
+function prefixFields(element: SysmlPrefixed | undefined): Pick<BoxModel, 'prefixes' | 'metadataKeyword' | 'ref'> {
+  return {
+    ...(element?.prefixes ? { prefixes: element.prefixes } : {}),
+    ...(element?.metadataKeyword ? { metadataKeyword: element.metadataKeyword } : {}),
+    ...(element?.prefixes?.includes('ref') ? { ref: true } : {}),
+  };
 }
 
 function guillemet(keyword: string): string {
@@ -403,15 +415,12 @@ function boxFrom(
   label?: string,
   rounded = kind === 'requirement',
   keyword?: string,
-  metadataKeyword?: string,
+  element?: SysmlPrefixed,
 ): BoxModel {
   const compartments = clampCompartments(rawCompartments);
   const nameLine = label ?? (specializes && specializes.length > 0 ? `${name} :> ${specializes.join(', ')}` : name);
-  const hasMetadata = Boolean(metadataKeyword);
-  const headerHt = hasMetadata ? HEADER_PAD + 2 * (STEREOTYPE_SIZE + 4) + NAME_SIZE + HEADER_PAD : HEADER_HEIGHT;
   const lines = [
-    ...(metadataKeyword ? [guillemet(metadataKeyword)] : []),
-    guillemet(keywordOf(kind, rounded, keyword)),
+    guillemet(keywordOf(kind, rounded, keyword, element)),
     nameLine,
     ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines]),
   ];
@@ -427,22 +436,22 @@ function boxFrom(
   });
   const visualWidth = Math.max(kind === 'interface' || kind === 'connection' || kind === 'requirement' ? 280 : 168, ...lines.map(textWidth));
   const body = compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0);
-  const portHeight = ports.length <= 2 ? headerHt : 16 + ports.length * (PORT_SIZE + 10);
+  const portHeight = ports.length <= 2 ? HEADER_HEIGHT : 16 + ports.length * (PORT_SIZE + 10);
   return {
     id: name,
     kind,
     name,
     ...(label ? { label } : {}),
     ...(keyword ? { keyword } : {}),
-    ...(metadataKeyword ? { metadataKeyword } : {}),
+    ...prefixFields(element),
     ...(specializes && specializes.length > 0 ? { specializes } : {}),
     ...(packageName ? { packageName } : {}),
     width: visualWidth + westPad + eastPad,
     visualWidth,
     westPad,
     eastPad,
-    height: Math.max(headerHt + body, portHeight),
-    headerHeight: headerHt,
+    height: Math.max(HEADER_HEIGHT + body, portHeight),
+    headerHeight: HEADER_HEIGHT,
     usage: false,
     ...(rounded ? { rounded } : {}),
     compound: false,
@@ -482,7 +491,7 @@ function buildBoxes(
         [
           {
             caption: 'parts',
-            lines: owned(partUsages).map((part) => featureText(part.name, part.typeName, part.multiplicity, part.subsets)),
+            lines: owned(partUsages).map((part) => withPrefixes(part, featureText(part.name, part.typeName, part.multiplicity, part.subsets))),
           },
           {
             caption: 'attributes',
@@ -495,8 +504,8 @@ function buildBoxes(
         owned(portUsages),
         label,
         false,
-        definition.keyword,
-        definition.metadataKeyword,
+        undefined,
+        definition,
       ),
     );
   }
@@ -509,6 +518,10 @@ function buildBoxes(
         definition.packageName,
         [{ caption: 'directed features', lines: definition.flows.map(flowLine) }],
         [],
+        undefined,
+        false,
+        undefined,
+        definition,
       ),
     );
   }
@@ -527,6 +540,10 @@ function buildBoxes(
           },
         ],
         [],
+        undefined,
+        false,
+        undefined,
+        definition,
       ),
     );
   }
@@ -539,6 +556,10 @@ function buildBoxes(
         definition.packageName,
         [{ caption: 'enums', lines: definition.literals }],
         [],
+        undefined,
+        false,
+        undefined,
+        definition,
       ),
     );
   }
@@ -551,6 +572,10 @@ function buildBoxes(
         definition.packageName,
         [{ caption: 'ends', lines: definition.ends.map((end) => `${end.name} : ${end.typeName}`) }],
         [],
+        undefined,
+        false,
+        undefined,
+        definition,
       ),
     );
   }
@@ -584,6 +609,9 @@ function buildBoxes(
         ],
         [],
         requirement.shortName ? `<'${requirement.shortName}'> ${requirement.name}` : undefined,
+        true,
+        undefined,
+        requirement,
       ),
     );
   }
@@ -597,15 +625,14 @@ function attributeLine(attribute: SysmlAttributeUsage): string {
   const unit = attribute.unit ? ` [${attribute.unit}]` : '';
   const multiplicity = attribute.multiplicity ? ` [${attribute.multiplicity}]` : '';
   if (!attribute.name && attribute.redefines) {
-    return `:>> ${attribute.redefines}${value}${unit}`;
+    return withPrefixes(attribute, `:>> ${attribute.redefines}${value}${unit}`);
   }
   const type = attribute.subsets ? ` :> ${attribute.subsets}` : attribute.typeName ? ` : ${attribute.typeName}` : '';
   const redefines = attribute.redefines ? ` redefines ${attribute.redefines}` : '';
-  return `${attribute.name}${type}${redefines}${value}${unit}${multiplicity}`;
+  return withPrefixes(attribute, `${attribute.name}${type}${redefines}${value}${unit}${multiplicity}`);
 }
 
 function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
-  const keyword = usage.keyword ? `${usage.keyword} part` : undefined;
   const title = usageHeading({
     name: usage.name,
     typeName: usage.typeName,
@@ -629,7 +656,7 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
       westPad = Math.max(westPad, span);
     }
   });
-  const lines = [guillemet(keywordOf('part', true, keyword)), title, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
+  const lines = [guillemet(keywordOf('part', true, undefined, usage)), title, ...compartments.flatMap((compartment) => [compartment.caption, ...compartment.lines])];
   const visualWidth = Math.max(168, ...lines.map(textWidth));
   const body = compartments.reduce((total, compartment) => total + compartmentHeight(compartment.lines), 0);
   const compound = (usage.children?.length ?? 0) > 0;
@@ -641,7 +668,7 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
     typeName: usage.typeName,
     ...(usage.subsets ? { subsets: usage.subsets } : {}),
     ...(usage.shortName ? { shortName: usage.shortName } : {}),
-    ...(keyword ? { keyword } : {}),
+    ...prefixFields(usage),
     ...(usage.multiplicity ? { multiplicity: usage.multiplicity } : {}),
     ...(usage.packageName ? { packageName: usage.packageName } : {}),
     usage: true,
@@ -1147,7 +1174,7 @@ function referencedNames(db: SysmlDB): { name: string; packageName?: string }[] 
   return found;
 }
 
-/** Dashed placeholder for each referenced name that has no node (unresolved reference). */
+/** Dotted placeholder for each referenced name that has no node (unresolved reference). */
 function addUnresolvedPlaceholders(db: SysmlDB, boxes: BoxModel[]): void {
   const known = new Set(boxes.map((box) => box.id));
   for (const pkg of db.getPackages()) {
@@ -1457,7 +1484,7 @@ function allocationGraphics(
   allocations.forEach((allocation, index) => {
     if (allocation.name) {
       nodes.push(
-        boxFrom('allocation', allocation.name, undefined, allocation.packageName, [], [], undefined, true),
+        boxFrom('allocation', allocation.name, undefined, allocation.packageName, [], [], undefined, true, undefined, allocation),
       );
     }
     if (!allocation.source || !allocation.target) {
@@ -1575,6 +1602,7 @@ function buildConstructBoxes(definitions: SysmlConstructDef[], nested: Map<strin
       undefined,
       false,
       definition.keyword,
+      definition,
     );
     return [...caseFlowBoxes(box, definition, nested), ...occurrenceMemberBoxes(definition)];
   });
@@ -1681,6 +1709,7 @@ function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageN
       undefined,
       true,
       member.exhibit ? 'exhibit-state' : undefined,
+      member,
     );
     box.id = id;
     box.usage = true;
@@ -1688,9 +1717,6 @@ function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageN
     if (member.parallel) {
       box.parallel = true;
       markParallel(box);
-    }
-    if (member.ref) {
-      box.ref = true;
     }
     const children = stateMemberBoxes(id, member.states ?? [], packageName);
     const entry = entryBox(id, member.transitions ?? [], packageName);
@@ -2425,6 +2451,7 @@ function buildConstructUsageBoxes(
       usage.typeName ? `${usage.name} : ${usage.typeName}` : undefined,
       true,
       usage.keyword,
+      usage,
     );
     const flow = caseFlowBoxes(parent, usage, nested);
     const sequence = byName.get(usage.name);
@@ -2452,6 +2479,7 @@ function buildStateBoxes(definitions: SysmlStateDef[]): BoxModel[] {
       definition.typeName ? `${definition.name} : ${definition.typeName}` : undefined,
       Boolean(definition.usage),
       definition.exhibit ? 'exhibit-state' : undefined,
+      definition,
     );
     if (definition.parallel) {
       parent.parallel = true;
@@ -2599,6 +2627,8 @@ function exposeGraphics(
       [],
       first.viewType ? `${view} : ${first.viewType}` : undefined,
       true,
+      undefined,
+      first,
     );
     nodes.push(box);
   }
@@ -2704,7 +2734,7 @@ function flowEndpointBox(owner: string, name: string): BoxModel | undefined {
   return undefined;
 }
 
-type ActionFlow = Pick<SysmlActionDef, 'name' | 'packageName' | 'actions' | 'successions' | 'controls' | 'performs'>;
+type ActionFlow = Pick<SysmlActionDef, 'name' | 'packageName' | 'actions' | 'successions' | 'controls' | 'performs' | 'stepPrefixes'>;
 
 function nestedActions(definitions: SysmlActionDef[]): Map<string, SysmlActionDef> {
   const nested = new Map<string, SysmlActionDef>();
@@ -2755,6 +2785,8 @@ function actionBoxesFor(
     [],
     definition.typeName ? `${definition.name} : ${definition.typeName}` : undefined,
     Boolean(definition.usage) || asStep,
+    undefined,
+    definition,
   );
   parent.id = ownerId;
   if (asStep) {
@@ -2828,6 +2860,7 @@ function actionFlowBoxes(
         undefined,
         true,
         definition.performs?.includes(name) ? 'perform action' : undefined,
+        definition.stepPrefixes?.[name],
       );
       step.id = stepId;
       step.usage = true;
@@ -3886,30 +3919,14 @@ function appendClassifierHeader(
   title: string,
   usage: boolean,
   alias?: string,
-  metadataStereotype?: string,
 ): void {
-  const lineCount = (metadataStereotype ? 1 : 0) + (stereotype ? 1 : 0);
-  const nameY = lineCount === 2
-    ? HEADER_PAD + STEREOTYPE_SIZE + 4 + STEREOTYPE_SIZE + 4 + NAME_SIZE
-    : lineCount === 1
-      ? HEADER_PAD + STEREOTYPE_SIZE + 4 + NAME_SIZE
-      : HEADER_PAD + NAME_SIZE;
-  if (metadataStereotype) {
+  const nameY = HEADER_PAD + (stereotype ? STEREOTYPE_SIZE + 4 : 0) + NAME_SIZE;
+  if (stereotype) {
     body
       .append('text')
       .attr('class', 'sysml-block-stereotype')
       .attr('x', centerX)
       .attr('y', HEADER_PAD + STEREOTYPE_SIZE)
-      .attr('text-anchor', 'middle')
-      .text(metadataStereotype);
-  }
-  if (stereotype) {
-    const stereoY = metadataStereotype ? HEADER_PAD + STEREOTYPE_SIZE + 4 + STEREOTYPE_SIZE : HEADER_PAD + STEREOTYPE_SIZE;
-    body
-      .append('text')
-      .attr('class', 'sysml-block-stereotype')
-      .attr('x', centerX)
-      .attr('y', stereoY)
       .attr('text-anchor', 'middle')
       .text(stereotype);
   }
@@ -4009,6 +4026,8 @@ export const renderer: DiagramRenderer = {
           [],
           usage.typeName ? `${usage.name} : ${usage.typeName}` : undefined,
           true,
+          undefined,
+          usage,
         ),
       );
     }
@@ -4740,7 +4759,7 @@ export const renderer: DiagramRenderer = {
       const visualWidth = box.compound ? (node.width ?? box.visualWidth) : box.visualWidth;
       body
         .append('rect')
-        .attr('class', `sysml-block-frame${box.ref ? ' sysml-state-ref' : ''}${box.unresolved ? ' sysml-unresolved' : ''}${box.swimlane ? ' sysml-swimlane' : ''}`)
+        .attr('class', `sysml-block-frame${box.ref ? ' sysml-ref' : ''}${box.unresolved ? ' sysml-unresolved' : ''}${box.swimlane ? ' sysml-swimlane' : ''}`)
         .attr('x', visualX)
         .attr('width', visualWidth)
         .attr('height', nodeHeight)
@@ -4758,11 +4777,10 @@ export const renderer: DiagramRenderer = {
       appendClassifierHeader(
         body,
         centerX,
-        guillemet(keywordOf(box.kind, box.usage || Boolean(box.rounded), box.keyword)),
+        guillemet(keywordOf(box.kind, box.usage || Boolean(box.rounded), box.keyword, box)),
         blockTitle,
         box.usage,
         box.aliases && box.aliases.length > 0 ? `${guillemet('alias')} ${box.aliases.join(', ')}` : undefined,
-        box.metadataKeyword ? guillemet(box.metadataKeyword) : undefined,
       );
       if (box.parallel) {
         body

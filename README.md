@@ -20,7 +20,8 @@ The notation conforms to [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Pa
 
 ### SysML v2 Graphical Notation
 - **OMG Stereotype Keywords:** Definitions use standardized rectangular headers with OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«connection def»`, `«enum def»`, `«item def»`, `«requirement def»`, `«action def»`, `«constraint def»`, `«case def»`, `«verification def»`, `«use case def»`, `«view def»`, `«viewpoint def»`, `«rendering def»`, `«concern def»`, `«occurrence def»`, `«flow def»`, `«individual def»`, `«attribute def»`).
-- **Metadata Prefixes:** Custom metadata prefixes such as `#Safety def` render as `«Safety def»`.
+- **Metadata Prefixes:** Custom metadata prefixes render inside the guillemets, so `#Safety part def` is `«#Safety part def»` and `#Safety def` is `«#Safety def»`.
+- **Declaration Prefixes:** `abstract`, `variation`, and `ref` render before the kind, as in `«abstract part def»`. A `ref` usage has a dashed outline, and a name missing from the model has a light dotted outline.
 - **Usage Elements:** Usages (such as `«requirement»`, `«action»`, `«item»`, `«calc»`, `«constraint»`, `«case»`, `«analysis»`, `«verification»`, `«use case»`, `«viewpoint»`, `«rendering»`, `«concern»`, `«occurrence»`, `«flow»`, `«individual»`) are rendered with rounded corners.
 - **Clean Layout:** Diagrams render cleanly without an outer diagram frame. Diagram titles defined with `title <Text>` render as top-level headings.
 

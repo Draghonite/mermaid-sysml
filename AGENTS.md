@@ -73,7 +73,8 @@ A rule marked **Project choice** is a decision of this repository, not a require
 - Definition nodes are square and labeled `«… def»`. Usage nodes are rounded and labeled with the usage keyword, such as `«part»` or `«requirement»` (8.2.3.6, 8.2.3.11, 8.2.3.21).
 - A nested part listed in a `parts` compartment stays in that compartment. **Project choice:** a composition diamond is drawn from the owner to the part type only when that type is an unresolved placeholder. The specification allows it for any composite feature (8.2.3.6).
 - The standalone `.sysml` preview has a view switcher. A fence still draws one combined diagram. Do not add a view switch to the Mermaid fence unless a later request asks for a fence view selector.
-- **Project choice:** a referenced name that is not in the model is a dashed placeholder. In the specification a dashed outline marks a reference usage, such as `ref part` (8.2.3.11).
+- A usage declared with `ref`, such as `ref part` or `ref state`, has a dashed outline (8.2.3.11, 8.2.3.18). A type alone does not make a usage a reference.
+- **Project choice:** a referenced name that is not in the model is an `«unresolved»` placeholder with a light dotted outline (`#64748b`), so it never looks like a reference.
 - Keep the fixed light palette in `src/styles.ts`: white fills, dark slate text, dark slate borders (`#1e293b`), and standard neutral gray connectors (`#64748b`). Do not follow Mermaid's dark, forest, or neutral themes.
 - Parse with the grammars in `src/grammars` and `src/parser`. Layout and symbols live in `src/sysmlRenderer.ts`, package packing in `src/packageLayout.ts`, and connector routing in `src/edgeRouter.ts`.
 - Documentation is a `doc` compartment (8.2.3.4, 8.2.3.5). It stays off unless a fence has a top-level `docs` directive or the preview Docs checkbox is on.
@@ -91,7 +92,7 @@ A rule marked **Project choice** is a decision of this repository, not a require
 - `assert constraint` is an `«assert»` arrow from the asserting usage or definition to the constraint. The asserted constraint is a rounded `«assert constraint»` usage (8.2.3.20).
 - An import is a dashed arrow between packages labeled `«import»`, `«import»*`, or `«import»**`. A private import keeps that word inside the guillemets. A namespace that is imported and not declared is a dashed package (8.2.3.5).
 - An alias is `«alias»` under the name. A variation lists `variant` members in a `variants` compartment (8.2.3.6).
-- `#Name` before `part def` or `part` is drawn with that element. The specification puts the prefix inside the same guillemets as the kind. The renderer still draws it as a separate stereotype line (e.g., `«anglerFacing»` above `«part def»`). A short name such as `<'id'>` is part of the identification (8.2.3.2, 8.2.3.6, 8.2.3.27).
+- Prefixes share one pair of guillemets with the kind, in this order: `abstract` or `variation`, `ref`, `#Name`, kind, `def`. Examples are `«abstract part def»`, `«ref part»`, and `«#Safety part def»`. `#Name def` is `«#Name def»`. Part and attribute rows start with the same prefixes, as `ref driver : Person`. `variant` is not repeated in a `variants` compartment. A short name such as `<'id'>` is part of the identification (8.2.3.2, 8.2.3.6, 8.2.3.27).
 - An interface end typed `~Port` keeps the conjugate mark, as `base : ~Port` (8.2.3.12, 8.2.3.14).
 - Sequence View (`sv`) is the `sequence` compartment of an occurrence. Part heads sit across the top, lifelines run downward, and a message is an arrow with a notched outline head between event occurrences (8.2.3.9, Table 34).
 - Geometry View (`gev`) draws exposed spatial items as wireframe shapes on a coordinate frame. A quantity such as temperature is written on the item (9.2.20.2.4, Table 34).
@@ -116,7 +117,7 @@ To achieve professional-grade, publication-quality ELK layout placement and orth
 
 3. **Compound Container Density & Bounding Control**
    - Minimize internal padding (`padding: [top=..., left=16, bottom=14, right=16]`) on compound parts, states, and action containers to eliminate dead space.
-   - Ensure dynamic header height calculations accurately account for multi-line stereotypes (metadata tags + metamodel kinds) and compartments without triggering overflow or clipping.
+   - Ensure dynamic header height calculations accurately account for the keyword line (prefixes + kind), aliases, and compartments without triggering overflow or clipping.
 
 4. **Rigorous Visual Verification**
    - Every complex model (including system interconnection and state models) must be tested against automated layout checks and visual rendering verification to guarantee zero overlapping nodes, zero edge-through-node intersections, and optimal packing density. `tests/layoutQuality.test.ts` checks the first two.
