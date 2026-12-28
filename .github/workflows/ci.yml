@@ -6,20 +6,27 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
     strategy:
       matrix:
-        node-version: [22.x, 24]
+        node-version: [22, 24]
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
       - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -38,6 +45,9 @@ jobs:
 
       - name: Build package
         run: npm run build
+
+      - name: Build VS Code extension
+        run: npm run build:vscode
 
       - name: Run tests
         run: npm run test:coverage

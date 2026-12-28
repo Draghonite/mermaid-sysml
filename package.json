@@ -46,7 +46,8 @@
     "lint": "eslint src tests",
     "prepublishOnly": "npm run lint && npm run typecheck && npm run test:coverage && npm run build",
     "package:vsix": "npm run build:vscode && cp LICENSE extensions/vscode-sysml/LICENSE && (cd extensions/vscode-sysml && npx --yes @vscode/vsce@latest package --no-dependencies -o ../../dist/mermaid-sysml-preview.vsix)",
-    "zip:bundle": "mkdir -p temp && rm -f temp/project-bundle.zip && zip -r temp/project-bundle.zip src dev extensions tests package.json AGENTS.md README.md -x '*/node_modules/*' 'node_modules/*' '*.DS_Store' '*.vsix' 'extensions/vscode-sysml/media/*'"
+    "zip:bundle": "mkdir -p temp && rm -f temp/project-bundle.zip && zip -r temp/project-bundle.zip src dev extensions tests package.json AGENTS.md README.md -x '*/node_modules/*' 'node_modules/*' '*.DS_Store' '*.vsix' 'extensions/vscode-sysml/media/*'",
+    "version": "node -e \"const fs=require('fs'),v=require('./package.json').version,p='extensions/vscode-sysml/package.json',j=JSON.parse(fs.readFileSync(p,'utf8')); j.version=v; fs.writeFileSync(p,JSON.stringify(j,null,2)+'\\n');\" && git add extensions/vscode-sysml/package.json"
   },
   "peerDependencies": {
     "mermaid": "^11.0.0 || ^12.0.0"
