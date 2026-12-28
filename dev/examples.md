@@ -232,7 +232,7 @@ title Toast a slice
 
 ## Verification
 
-Reference model `dev/models/verification.sysml`. A `verification def` is a square definition (8.2.3.24). The subject, actors, and objective are compartments, and `verify` draws a dashed arrow to the requirement.
+Reference model `dev/models/verification.sysml`. A `verification def` is a square definition (8.2.3.24). The subject, actors, and objective are compartments, and `verify` draws a solid `«verify»` arrow to the requirement.
 
 ```mermaid
 sysml-beta
@@ -243,7 +243,7 @@ title Toaster heat test
 
 ## Use cases
 
-Reference model `dev/models/use-case.sysml`. A `use case def` is a square definition (8.2.3.25). The subject, actors, and objective are compartments, and `include use case` draws a dashed arrow to the included use case.
+Reference model `dev/models/use-case.sysml`. A `use case def` is a square definition (8.2.3.25). The subject, actors, and objective are compartments, and `include use case` draws a solid `«include»` arrow to the included use case.
 
 ```mermaid
 sysml-beta
@@ -342,7 +342,7 @@ title Element temperature
 
 ## Extended definitions
 
-Reference model `dev/models/extended.sysml`. A metadata prefix before `def` is a square definition (8.2.3.6). `#Safety def` is drawn as `«Safety def»`.
+Reference model `dev/models/extended.sysml`. A metadata prefix before `def` is a square definition (8.2.3.6). `#Safety def` is drawn as `«#Safety def»`.
 
 ```mermaid
 sysml-beta
@@ -408,7 +408,7 @@ title Power allocation
 
 ## Flows between parts
 
-Reference model `dev/models/flow-edge.sysml`. A `flow` and a `message` are solid arrows with a filled head (8.2.3.16). A `succession flow` is the same arrow drawn dashed. The keyword and the payload label the line.
+Reference model `dev/models/flow-edge.sysml`. A `flow` is a solid arrow with a filled head (8.2.3.16). A `succession flow` is the same arrow drawn dashed. A `message` is a solid arrow with a notched outline head. The keyword and the payload label the line.
 
 ```mermaid
 sysml-beta
@@ -419,7 +419,7 @@ title Crumb flow
 
 ## Action control
 
-Reference model `dev/models/action-control.sysml`. Control nodes sit inside the action (8.2.3.17). Decide and merge are hollow diamonds. Fork and join are filled bars. Terminate is a circled cross. Send, accept, assign, if, and loops are rounded nodes.
+Reference model `dev/models/action-control.sysml`. Control nodes sit inside the action (8.2.3.17). Decide and merge are hollow diamonds. Fork and join are filled bars. Terminate is a circled cross. Successions are dashed arrows. Send, accept, assign, if, and loops are rounded nodes.
 
 ```mermaid
 sysml-beta
@@ -428,9 +428,20 @@ title Toast control
 %% include: ./models/action-control.sysml
 ```
 
+## Decisions and use-case flows
+
+Reference model `dev/models/decision-flow.sysml`. A guarded branch is labeled `[guard]` and the other branch `else` (8.2.3.17). A use case draws the same action flow as an action, including control nodes, start, done, and item flows (8.2.3.25).
+
+```mermaid
+sysml-beta
+title Toast decisions
+
+%% include: ./models/decision-flow.sysml
+```
+
 ## Nested states
 
-Reference model `dev/models/state-nested.sysml`. A state usage can contain its own transition view (8.2.3.18). `parallel` adds `«parallel»`. A typed state is dashed. `exhibit state` is `«exhibit-state»`. A part `exhibit` draws `«exhibit»` to the state definition. A transition effect follows `/`.
+Reference model `dev/models/state-nested.sysml`. A state usage can contain its own transition view (8.2.3.18). `parallel` adds `«parallel»`. A `ref state` is dashed. `exhibit state` is `«exhibit-state»`. A part `exhibit` draws `«exhibit»` to the state definition. A transition effect follows `/`.
 
 ```mermaid
 sysml-beta
@@ -441,7 +452,7 @@ title Nested toaster states
 
 ## Expose
 
-Reference model `dev/models/expose.sysml`. `expose` is an arrow from an element into a view usage (8.2.3.26). A membership expose is `«expose»`, a namespace expose is `«expose»*`, and a recursive expose is `«expose»**`. The `view def` stays one square node.
+Reference model `dev/models/expose.sysml`. `expose` is a dashed arrow from a view usage to the exposed element (8.2.3.26). A membership expose is `«expose»`, a namespace expose is `«expose»*`, and a recursive expose is `«expose»**`. The `view def` stays one square node.
 
 ```mermaid
 sysml-beta
@@ -497,7 +508,7 @@ title Toaster standard views
 
 ## Views and unresolved references
 
-Reference model `dev/models/element-table.sysml`. A `view def` and a `view` usage stay in the graphical notation (8.2.3.26), including a `render asElementTable` compartment. `MissingTray` is drawn as a dashed placeholder.
+Reference model `dev/models/element-table.sysml`. A `view def` and a `view` usage stay in the graphical notation (8.2.3.26), including a `render asElementTable` compartment. `MissingTray` is drawn as a dotted placeholder.
 
 ```mermaid
 sysml-beta
@@ -550,9 +561,20 @@ title Toaster exhibit state
 %% include: ./models/exhibit-state.sysml
 ```
 
+## Package members
+
+Reference model `dev/models/package-members.sysml`. An `attribute` or `enum` usage declared in a package is a rounded node (8.2.3.7, 8.2.3.8). In a `part def` or `part`, an `enum` is a row in the `enums` compartment and a `state` is a row in the `states` compartment (8.2.3.8, 8.2.3.18). An `exhibit state` without a type or body is its own `«exhibit-state»` node.
+
+```mermaid
+sysml-beta
+title Toaster settings
+
+%% include: ./models/package-members.sysml
+```
+
 ## Case usage bodies
 
-Reference model `dev/models/case-usage.sysml`. An analysis, verification, or use-case usage is a rounded node with subject, actors, and objective compartments. Nested actions are the action flow inside it. `verify` and `include use case` are dashed arrows (8.2.3.23, 8.2.3.24, 8.2.3.25).
+Reference model `dev/models/case-usage.sysml`. An analysis, verification, or use-case usage is a rounded node with subject, actors, and objective compartments. Nested actions are the action flow inside it. `verify` and `include use case` are solid arrows labeled `«verify»` and `«include»` (8.2.3.23, 8.2.3.24, 8.2.3.25).
 
 ```mermaid
 sysml-beta
@@ -563,7 +585,7 @@ title Toaster case usages
 
 ## Concern and viewpoint usages
 
-Reference model `dev/models/concern-usage.sysml`. A concern usage and a viewpoint usage are rounded nodes with subject, stakeholders, and frames compartments. `satisfy` from a view usage to a viewpoint is a dashed `«satisfy»` arrow (8.2.3.21, 8.2.3.26).
+Reference model `dev/models/concern-usage.sysml`. A concern usage and a viewpoint usage are rounded nodes with subject, stakeholders, and frames compartments. `satisfy` from a view usage to a viewpoint is a solid `«satisfy»` arrow (8.2.3.21, 8.2.3.26).
 
 ```mermaid
 sysml-beta
@@ -583,6 +605,28 @@ title Crumb feature flow
 %% include: ./models/feature-flow.sysml
 ```
 
+## Connections
+
+Reference model `dev/models/connection.sysml`. `connect a to b` is a plain line between two parts or ports, labeled with the connection's name and type. `connect (a, b, c)` meets at a filled dot (8.2.3.13). Connected parts of a `part def` are boxes inside its frame; the others stay in its `parts` compartment (8.2.3.11).
+
+```mermaid
+sysml-beta
+title Bracket connections
+
+%% include: ./models/connection.sysml
+```
+
+## Perform, frame, assume, and require
+
+Reference model `dev/models/usage-references.sysml`. `perform`, `frame`, `assume`, and `require` of an element declared elsewhere are solid arrows to that element, labeled with the keyword (8.2.3.17, 8.2.3.20, 8.2.3.21).
+
+```mermaid
+sysml-beta
+title Toasting requirements
+
+%% include: ./models/usage-references.sysml
+```
+
 ## Binding connections
 
 Reference model `dev/models/binding.sysml`. `bind a = b` is a solid edge labeled `=` between the two usages (8.2.3.13).
@@ -596,7 +640,7 @@ title Lever binding
 
 ## Assert constraints
 
-Reference model `dev/models/assert-constraint.sysml`. `assert constraint` is a dashed `«assert»` arrow from the asserting definition to the constraint (8.2.3.20). The asserted constraint is a rounded `«assert constraint»` usage.
+Reference model `dev/models/assert-constraint.sysml`. `assert constraint` is a solid `«assert»` arrow from the asserting definition to the constraint (8.2.3.20). The asserted constraint is a rounded `«assert constraint»` usage.
 
 ```mermaid
 sysml-beta
@@ -618,7 +662,7 @@ title Toaster catalog imports
 
 ## Aliases, subsetting, and variants
 
-Reference model `dev/models/alias-variant.sysml`. An alias is `«alias»` under the name. Subsetting is an open arrow between usages, and redefinition is that arrow with a bar (8.2.3.6). A variation lists its `variant` members in a `variants` compartment.
+Reference model `dev/models/alias-variant.sysml`. An alias is `«alias»` under the name. Subsetting is a line with a hollow triangle between usages, and redefinition adds a bar behind the triangle (8.2.3.6). A variation lists its `variant` members in a `variants` compartment.
 
 ```mermaid
 sysml-beta
@@ -627,9 +671,19 @@ title Toaster options
 %% include: ./models/alias-variant.sysml
 ```
 
+## Declaration prefixes and references
+
+Reference model `dev/models/prefixes.sysml`. `abstract`, `variation`, `ref`, and `#Name` share the guillemets with the kind (8.2.3.6). A `ref` usage is dashed (8.2.3.11). `MissingWheel` is not in the model, so it is a light dotted placeholder.
+
+```mermaid
+sysml-beta
+
+%% include: ./models/prefixes.sysml
+```
+
 ## Metadata prefixes and short names
 
-Reference model `dev/models/metadata-prefix.sysml`. `#Safety` before `part def` or `part` is drawn with that element, as `«Safety part def»` or `«Safety part»` (8.2.3.6, 8.2.3.27). A short name such as `<'H1'>` is part of the identification (8.2.3.2).
+Reference model `dev/models/metadata-prefix.sysml`. `#Safety` before `part def` or `part` is drawn with that element, as `«#Safety part def»` or `«#Safety part»` (8.2.3.6, 8.2.3.27). A short name such as `<'H1'>` is part of the identification (8.2.3.2).
 
 ```mermaid
 sysml-beta

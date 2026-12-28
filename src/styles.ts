@@ -124,10 +124,8 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke: #64748b;
       stroke-width: 1.5;
     }
-    .sysml-edge-satisfy,
-    .sysml-edge-verify,
-    .sysml-edge-include,
-    .sysml-edge-assert,
+    .sysml-edge-expose,
+    .sysml-edge-succession,
     .sysml-edge-import,
     .sysml-edge-dependency,
     .sysml-edge-annotation {
@@ -151,6 +149,12 @@ export function styles(theme: SysmlThemeVariables = {}): string {
     .sysml-arrowhead-filled {
       fill: #64748b;
       stroke: none;
+    }
+    .sysml-arrowhead-message {
+      fill: #ffffff;
+      stroke: #64748b;
+      stroke-width: 1.25;
+      stroke-linejoin: round;
     }
     .sysml-edge-succession-flow {
       stroke-dasharray: 6 4;
@@ -183,10 +187,14 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke: #1e293b;
       stroke-width: 1.5;
     }
-    .sysml-state-ref,
-    .sysml-unresolved,
+    .sysml-ref,
     .sysml-swimlane {
       stroke-dasharray: 6 4;
+    }
+    .sysml-unresolved {
+      stroke: #64748b;
+      stroke-dasharray: 1 4;
+      stroke-linecap: round;
     }
     .sysml-note {
       fill: #ffffff;
@@ -211,6 +219,12 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       stroke: #64748b;
       stroke-width: 1.5;
     }
+    .sysml-done-ring {
+      fill: #ffffff;
+      stroke: #64748b;
+      stroke-width: 1.5;
+    }
+    .sysml-done-dot,
     .sysml-dependency-dot,
     .sysml-portion-mark {
       fill: #64748b;
@@ -226,7 +240,9 @@ export function styles(theme: SysmlThemeVariables = {}): string {
       fill: #64748b;
       stroke: none;
     }
-    .sysml-specialization-triangle {
+    .sysml-specialization-triangle,
+    .sysml-subset-triangle,
+    .sysml-redefine-triangle {
       fill: #ffffff;
       stroke: #64748b;
       stroke-width: 1.5;

@@ -4,9 +4,8 @@ package ToasterBehavior {
         action heatElements;
         action raiseToast;
 
-        first lowerBread;
-        then heatElements;
-        then raiseToast;
+        first lowerBread then heatElements;
+        first heatElements then raiseToast;
     }
 
     part def Lever {

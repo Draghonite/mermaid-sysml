@@ -336,12 +336,12 @@ describe('additional definition nodes', () => {
     expect(db.getConstructDefs()[40]).toMatchObject({ specializes: ['Temperature'] });
     expect(db.getConstructDefs()[41]).toMatchObject({ name: 'BareAttribute', attributes: [] });
     expect(db.getConstructDefs()[42]).toMatchObject({
-      keyword: 'Safety',
+      keyword: '#Safety',
       attributes: [{ name: 'severity', typeName: 'String' }],
       doc: 'A hazard of the heating element.',
     });
-    expect(db.getConstructDefs()[43]).toMatchObject({ keyword: 'Safety', specializes: ['Hazard'] });
-    expect(db.getConstructDefs()[44]).toMatchObject({ name: 'BareExtended', keyword: 'Safety', attributes: [] });
+    expect(db.getConstructDefs()[43]).toMatchObject({ keyword: '#Safety', specializes: ['Hazard'] });
+    expect(db.getConstructDefs()[44]).toMatchObject({ name: 'BareExtended', keyword: '#Safety', attributes: [] });
     expect(db.getConstructDefs()[45]).toMatchObject({
       name: 'PortionCycle',
       members: [
@@ -410,7 +410,7 @@ describe('additional definition nodes', () => {
       expect(host.querySelectorAll('.sysml-edge-verify').length).toBe(1);
       expect(text).toContain('«use case def»');
       expect(text).toContain('browned');
-      expect(text).toContain('«include use case»');
+      expect(text).toContain('«include»');
       expect(text).not.toContain('The user browns a slice.');
       expect(host.querySelectorAll('.sysml-edge-include').length).toBe(2);
       expect(text).toContain('«view def»');
@@ -439,7 +439,7 @@ describe('additional definition nodes', () => {
       expect(text).toContain('«attribute def»');
       expect(text).toContain('value : Real');
       expect(text).not.toContain('A temperature of the heating element.');
-      expect(text).toContain('«Safety def»');
+      expect(text).toContain('«#Safety def»');
       expect(text).toContain('severity : String');
       expect(text).not.toContain('A hazard of the heating element.');
       expect(host.querySelectorAll('.sysml-specialization-triangle').length).toBe(10);

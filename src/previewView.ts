@@ -169,7 +169,7 @@ function packageMembers(db: SysmlDB, packageName: string): string[] {
     }
   }
   for (const usage of db.getUsages()) {
-    if (usage.kind === 'part' && !usage.owner && owned(usage.packageName)) {
+    if (usage.kind !== 'port' && usage.owner === undefined && owned(usage.packageName)) {
       names.push(usage.name);
     }
   }
@@ -316,7 +316,7 @@ function boxInScope(box: ScopeBox, scope: PreviewScope, members: Set<string>, pa
     }
     return standardKeeps(box, scope.view);
   }
-  if (box.kind === 'note' || box.kind === 'dot' || box.unresolved) {
+  if (box.kind === 'note' || (box.kind === 'dot' && !box.id.includes('/')) || box.unresolved) {
     return false;
   }
   if (box.id.includes('/')) {
@@ -400,6 +400,17 @@ export function applyPreviewScope<B extends ScopeBox, E extends ScopeEdge, P ext
   };
 }
 
+/**
+ * Top-level packages whose frame adds no information: the only one in the model, or one that wraps
+ * other packages. A top-level package beside others that holds its members directly is kept.
+ */
+export function redundantTopPackages(packages: { name: string; parent?: string }[]): Set<string> {
+  const top = packages.filter((pkg) => !pkg.parent);
+  return new Set(
+    top.filter((pkg) => top.length === 1 || packages.some((child) => child.parent === pkg.name)).map((pkg) => pkg.name),
+  );
+}
+
 function packageNames(packages: { name: string; parent?: string }[], name: string): Set<string> {
   const names = new Set<string>([name]);
   let grew = true;
@@ -435,7 +446,7 @@ function ownerPackage(db: SysmlDB, name: string): string | undefined {
     ...db.getPortDefs(),
     ...db.getViewUsages(),
     ...db.getConstructUsages(),
-    ...db.getUsages().filter((usage) => usage.kind === 'part'),
+    ...db.getUsages().flatMap((usage) => (usage.kind === 'part' || (usage.kind === 'attribute' && usage.owner === undefined) ? [usage] : [])),
   ].find((item) => item.name === simple);
   if (named?.packageName) {
     return named.packageName;

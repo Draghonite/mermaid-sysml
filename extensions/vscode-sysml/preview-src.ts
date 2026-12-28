@@ -1,7 +1,7 @@
 import type { MermaidConfig } from 'mermaid';
 import { sysmlDiagram } from '../../src/index.ts';
 import { setPreviewDocumentation } from '../../src/documentationOption.ts';
-import { setPreviewConstraints, setPreviewMetadata } from '../../src/detailOptions.ts';
+import { setPreviewConstraints, setPreviewMetadata, setPreviewTopPackage } from '../../src/detailOptions.ts';
 import { parseSysml } from '../../src/parser/sysmlParser.ts';
 import {
   choiceForElement,
@@ -80,6 +80,7 @@ interface PreviewState {
   showDocs?: boolean;
   showConstraints?: boolean;
   showMetadata?: boolean;
+  showTopPackage?: boolean;
 }
 
 declare function acquireVsCodeApi(): {
@@ -119,6 +120,7 @@ let followCursor = false;
 let showDocs = false;
 let showConstraints = false;
 let showMetadata = false;
+let showTopPackage = false;
 let exportFormat: ExportFormat = 'svg';
 let cursorLine = 0;
 let cursorName = '';
@@ -263,7 +265,7 @@ function measureSvg(svg: SVGSVGElement): void {
 function applyZoom(): void {
   const viewport = document.getElementById('sysml-viewport');
   const root = document.getElementById('sysml-preview-root');
-  const label = document.getElementById('sysml-zoom-label');
+  const label = document.getElementById('sysml-zoom-reset');
   const svg = root?.querySelector('svg');
   if (!viewport || !svg || !naturalWidth || !naturalHeight) {
     return;
@@ -282,9 +284,60 @@ function applyZoom(): void {
   svg.style.maxWidth = 'none';
 
   if (label) {
-    label.textContent =
-      zoomMode === 'fit' ? 'Fit' : `${Math.round(scale * 100)}%`;
+    label.textContent = `${Math.round(scale * 100)}%`;
   }
+  document
+    .getElementById('sysml-zoom-fit')
+    ?.setAttribute('aria-pressed', String(zoomMode === 'fit'));
+}
+
+const TOOLBAR_MENUS = [
+  { button: 'sysml-layers-menu', menu: 'sysml-layers-options', alignRight: false },
+  { button: 'sysml-export-menu', menu: 'sysml-export-options', alignRight: true },
+];
+
+function openToolbarMenu(menuId?: string): void {
+  for (const entry of TOOLBAR_MENUS) {
+    const menu = document.getElementById(entry.menu);
+    if (!menu) {
+      continue;
+    }
+    const open = entry.menu === menuId;
+    menu.hidden = !open;
+    document.getElementById(entry.button)?.setAttribute('aria-expanded', String(open));
+    if (open && !entry.alignRight) {
+      menu.classList.remove('align-right');
+      const edge = document.getElementById('sysml-toolbar')?.getBoundingClientRect().right ?? 0;
+      menu.classList.toggle('align-right', menu.getBoundingClientRect().right > edge);
+    }
+  }
+}
+
+function setupToolbarMenus(): void {
+  for (const entry of TOOLBAR_MENUS) {
+    document.getElementById(entry.button)?.addEventListener('click', () => {
+      openToolbarMenu(document.getElementById(entry.menu)?.hidden ? entry.menu : undefined);
+    });
+  }
+  document.addEventListener('pointerdown', (event) => {
+    const target = event.target;
+    const inside = TOOLBAR_MENUS.some((entry) =>
+      [entry.button, entry.menu].some(
+        (id) => target instanceof Node && document.getElementById(id)?.contains(target)
+      )
+    );
+    if (!inside) {
+      openToolbarMenu();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    const open = TOOLBAR_MENUS.find((entry) => document.getElementById(entry.menu)?.hidden === false);
+    if (event.key === 'Escape' && open) {
+      openToolbarMenu();
+      document.getElementById(open.button)?.focus();
+    }
+  });
+  window.addEventListener('resize', () => openToolbarMenu());
 }
 
 function exportChoices(): { format: ExportFormat; label: string }[] {
@@ -326,11 +379,8 @@ function setExportEnabled(enabled: boolean): void {
       button.disabled = !enabled;
     }
   }
-  if (!enabled) {
-    const menu = document.getElementById('sysml-export-options');
-    if (menu) {
-      menu.hidden = true;
-    }
+  if (!enabled && document.getElementById('sysml-export-options')?.hidden === false) {
+    openToolbarMenu();
   }
 }
 
@@ -473,25 +523,25 @@ function setupStandaloneControls(): void {
       void renderStandalone(lastCode);
     }
   });
+  document.getElementById('sysml-top-package')?.addEventListener('change', (event) => {
+    const input = event.currentTarget;
+    showTopPackage = input instanceof HTMLInputElement && input.checked;
+    vscodeApi?.setState({ ...(vscodeApi.getState() ?? {}), showTopPackage });
+    if (lastCode) {
+      void renderStandalone(lastCode);
+    }
+  });
   document.getElementById('sysml-export-run')?.addEventListener('click', () => {
     void exportDiagram(activeExportFormat());
   });
-  document.getElementById('sysml-export-menu')?.addEventListener('click', () => {
-    const menu = document.getElementById('sysml-export-options');
-    if (menu) {
-      menu.hidden = !menu.hidden;
-    }
-  });
+  setupToolbarMenus();
   document.getElementById('sysml-export-options')?.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLButtonElement) || !target.dataset.format) {
       return;
     }
     const format = target.dataset.format;
-    const menu = document.getElementById('sysml-export-options');
-    if (menu) {
-      menu.hidden = true;
-    }
+    openToolbarMenu();
     if (format === 'svg' || format === 'png' || format === 'jpg') {
       void exportDiagram(format);
     }
@@ -582,6 +632,7 @@ async function renderBlock(block: HTMLElement): Promise<void> {
     setPreviewDocumentation(false);
     setPreviewConstraints(false);
     setPreviewMetadata(false);
+    setPreviewTopPackage(true);
     const id = `sysml-md-${Math.random().toString(36).slice(2, 10)}`;
     const { svg } = await mermaid.render(id, source);
     mountSvg(block, svg);
@@ -772,6 +823,7 @@ async function renderStandaloneNow(rawCode: string): Promise<void> {
     setPreviewDocumentation(showDocs);
     setPreviewConstraints(showConstraints);
     setPreviewMetadata(showMetadata);
+    setPreviewTopPackage(showTopPackage);
     const svgEl = await drawModel(root, db);
     failedRenders = 0;
     setStandaloneError(null);
@@ -869,10 +921,12 @@ if (document.getElementById('sysml-preview-root')) {
     showDocs = vscodeApi.getState()?.showDocs === true;
     showConstraints = vscodeApi.getState()?.showConstraints === true;
     showMetadata = vscodeApi.getState()?.showMetadata === true;
+    showTopPackage = vscodeApi.getState()?.showTopPackage === true;
     for (const [elementId, checked] of [
       ['sysml-docs', showDocs],
       ['sysml-constraints', showConstraints],
-      ['sysml-metadata', showMetadata]
+      ['sysml-metadata', showMetadata],
+      ['sysml-top-package', showTopPackage]
     ] as const) {
       const toggle = document.getElementById(elementId);
       if (toggle instanceof HTMLInputElement) {

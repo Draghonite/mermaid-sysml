@@ -10,9 +10,8 @@ package ToasterBehavior {
         }
         action raiseToast;
 
-        first lowerBread;
-        then heatElements;
-        then raiseToast;
+        first lowerBread then heatElements;
+        first heatElements then raiseToast;
 
         succession flow of Crumb from lowerBread.crumb to heatElements.crumb;
     }

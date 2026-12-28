@@ -2,14 +2,23 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   getPreviewConstraints,
   getPreviewMetadata,
+  getPreviewTopPackage,
   setPreviewConstraints,
   setPreviewMetadata,
+  setPreviewTopPackage,
 } from '../src/detailOptions.js';
 
 describe('detailOptions', () => {
   afterEach(() => {
     setPreviewConstraints(false);
     setPreviewMetadata(false);
+    setPreviewTopPackage(true);
+  });
+
+  it('draws the top package unless the preview turns it off', () => {
+    expect(getPreviewTopPackage()).toBe(true);
+    setPreviewTopPackage(false);
+    expect(getPreviewTopPackage()).toBe(false);
   });
 
   it('gets and sets preview constraints state', () => {

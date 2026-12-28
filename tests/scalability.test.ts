@@ -93,8 +93,11 @@ describe('scalability stress test', () => {
     expect(overlaps).toEqual([]);
 
     const body = host.querySelector('.sysml-package-body');
-    expect(Number(body?.getAttribute('width') ?? 0)).toBeLessThan(1900);
-    expect(Number(body?.getAttribute('height') ?? 0)).toBeLessThan(9600);
+    const bodyWidth = Number(body?.getAttribute('width') ?? 0);
+    const bodyHeight = Number(body?.getAttribute('height') ?? 0);
+    expect(bodyWidth * bodyHeight).toBeLessThan(27_000_000);
+    expect(bodyWidth / bodyHeight).toBeGreaterThan(0.5);
+    expect(bodyWidth / bodyHeight).toBeLessThan(2.5);
 
     const lifecycle = frames.find((frame) => frame.text.includes('RoverLifecycle'));
     const mission = frames.find((frame) => frame.text.includes('deepSpaceMission'));

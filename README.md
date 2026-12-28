@@ -20,15 +20,17 @@ The notation conforms to [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Pa
 
 ### SysML v2 Graphical Notation
 - **OMG Stereotype Keywords:** Definitions use standardized rectangular headers with OMG keywords (`«part def»`, `«port def»`, `«interface def»`, `«connection def»`, `«enum def»`, `«item def»`, `«requirement def»`, `«action def»`, `«constraint def»`, `«case def»`, `«verification def»`, `«use case def»`, `«view def»`, `«viewpoint def»`, `«rendering def»`, `«concern def»`, `«occurrence def»`, `«flow def»`, `«individual def»`, `«attribute def»`).
-- **Metadata Prefixes:** Custom metadata prefixes such as `#Safety def` render as `«Safety def»`.
+- **Metadata Prefixes:** Custom metadata prefixes render inside the guillemets, so `#Safety part def` is `«#Safety part def»` and `#Safety def` is `«#Safety def»`.
+- **Declaration Prefixes:** `abstract`, `variation`, and `ref` render before the kind, as in `«abstract part def»`. A `ref` usage has a dashed outline, and a name missing from the model has a light dotted outline.
 - **Usage Elements:** Usages (such as `«requirement»`, `«action»`, `«item»`, `«calc»`, `«constraint»`, `«case»`, `«analysis»`, `«verification»`, `«use case»`, `«viewpoint»`, `«rendering»`, `«concern»`, `«occurrence»`, `«flow»`, `«individual»`) are rendered with rounded corners.
 - **Clean Layout:** Diagrams render cleanly without an outer diagram frame. Diagram titles defined with `title <Text>` render as top-level headings.
 
 ### Layout, Connectors & Relationships
 - **Unified Diagrams (`sysml` / `sysml-beta`):** Definitions, internal compartments, specialization hierarchies, and package boundaries render harmoniously within one view.
-- **Composition & Subsetting:** Nested parts stay within their owner's `parts` compartment. Composition diamonds appear for unresolved placeholder types. Subsetting (`:>`) renders with an open arrow, and redefinition (`:>>`) renders with a barred arrow.
-- **Orthogonal Connector Routing:** `connect`, `connection ... connect`, and `interface ... connect` edges route orthogonally between ports and parts without overlapping obstacles.
+- **Composition & Subsetting:** Nested parts of a `part def` stay within its `parts` compartment, except parts joined by a `connect` in that definition, which are boxes inside its frame. Composition diamonds appear for unresolved placeholder types. Subsetting (`:>`) renders with a hollow triangle, and redefinition (`:>>`) adds a bar behind the triangle.
+- **Orthogonal Connector Routing:** `connect`, `connection ... connect`, and `interface ... connect` edges route orthogonally between ports and parts without overlapping obstacles. `connect (a, b, c)` joins its ends at a filled dot.
 - **Dependencies & Allocations:** `dependency` renders as a dashed arrow from client to supplier (multiple clients/suppliers join at a filled dot). `allocate Source to Target` renders as a solid arrow labeled `«allocate»`.
+- **Performed Actions & Requirements:** `perform`, `frame`, `assume`, and `require` of an element declared elsewhere render as solid arrows labeled `«perform»`, `«frame»`, `«assume»`, and `«require»`.
 - **Flows & Messages:** Items and succession flows render as solid or dashed directed arrows attaching to nested boundary ports.
 - **Annotations & Comments:** `comment ... about` and `rep` notes display as folded-corner notes linked by dashed lines to their annotated elements.
 - **Standard Views (Clause 9.2.20, Table 34):**
@@ -46,6 +48,7 @@ The project includes a companion utility for VS Code (`extensions/vscode-sysml`)
 - **Basic Syntax Highlighting:** TextMate grammar providing keyword, definition, usage, and string highlighting for `.sysml` files.
 - **Standalone Preview:** Dedicated preview command (`SysML: Open Preview to the Side`) allowing you to inspect `.sysml` files directly beside your code.
 - **Interactive View Switcher:** Toggles between the complete model, individual packages, custom views, or standard views (`gv`, `iv`, `afv`, `stv`, `sv`, `gev`, `grv`, `bv`).
+- **Top Package Toggle:** Shows the frame of a top-level package that wraps the whole model. Off by default, so its contents use the full canvas.
 - **Documentation Toggle:** Interactive toggle to show or hide `doc /* ... */` compartments.
 - **Markdown Preview Integration:** Seamlessly renders ````mermaid sysml-beta ... ```` code blocks inside VS Code's built-in Markdown preview.
 
@@ -62,8 +65,8 @@ The project includes a companion utility for VS Code (`extensions/vscode-sysml`)
 | **Dependencies & Allocations** | `dependency Name from Client to Supplier`, multi-endpoint junction dots, and `allocate Source to Target` |
 | **Comments & Representations** | Folded notes with `comment Name about Element /* ... */` and `rep Name language "..." /* ... */` |
 | **Attributes & Multiplicities** | Typing (`:`), subsetting (`:>`), redefinition (`:>>`), defaults (`= 1750`), units (`[kg]`), and multiplicities (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) |
-| **Requirements** | `requirement <'id'> name` with `subject`, `frame`, `require`/`assume` constraints, and `satisfy ... by` edges |
-| **Connectors & Ports** | Hierarchical part usages, conjugated ports (`~PortIF`), boundary port synthesis, `connect`, and `bind a = b` |
+| **Requirements** | `requirement <'id'> name` with `subject`, `frame`, `require`/`assume` constraints, `frame`/`assume`/`require` references to other elements, and `satisfy ... by` edges |
+| **Connectors & Ports** | Hierarchical part usages, conjugated ports (`~PortIF`), boundary port synthesis, `connect a to b`, `connect (a, b, c)`, and `bind a = b` |
 
 ---
 

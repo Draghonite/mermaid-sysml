@@ -97,7 +97,7 @@ describe('reference models', () => {
             entry: 'heatOn',
             do: 'toast',
             exit: 'heatOff',
-            states: [{ name: 'warming' }, { name: 'hot', ref: true }, { name: 'browning', exhibit: true }],
+            states: [{ name: 'warming' }, { name: 'hot' }, { name: 'browning', exhibit: true }],
             transitions: [{ source: 'warming', target: 'hot', trigger: 'Done', guard: 'crumb <= 1', effect: 'finish' }],
           },
         ],
@@ -112,7 +112,7 @@ describe('reference models', () => {
       expect(text).toContain('«exhibit»');
       expect(text).toContain('heatOn');
       expect(text).toContain('Done [crumb <= 1] / finish');
-      expect(host.querySelectorAll('.sysml-state-ref').length).toBe(1);
+      expect(host.querySelector('.sysml-ref')).toBeNull();
       expect(host.querySelectorAll('.sysml-edge-exhibit').length).toBe(1);
       expect(host.querySelectorAll('.sysml-edge-transition').length).toBe(2);
     } finally {
@@ -332,7 +332,7 @@ describe('reference models', () => {
       expect(text).toContain('user : User');
       expect(text).toContain('browned');
       expect(text).toContain('InsertBread');
-      expect(text).toContain('«include use case»');
+      expect(text).toContain('«include»');
       expect(text).not.toContain('The user browns a slice.');
       expect(host.querySelectorAll('.sysml-edge-include').length).toBe(1);
     } finally {
@@ -648,16 +648,16 @@ describe('reference models', () => {
     expect(db.getConstructDefs().map((definition) => definition.name)).toEqual(['Hazard', 'Overheat']);
     expect(db.getConstructDefs()[0]).toMatchObject({
       kind: 'extended',
-      keyword: 'Safety',
+      keyword: '#Safety',
       packageName: 'ToasterViews',
       attributes: [{ name: 'severity', typeName: 'String' }],
       doc: 'A hazard of the heating element.',
     });
-    expect(db.getConstructDefs()[1]).toMatchObject({ kind: 'extended', keyword: 'Safety', specializes: ['Hazard'] });
+    expect(db.getConstructDefs()[1]).toMatchObject({ kind: 'extended', keyword: '#Safety', specializes: ['Hazard'] });
     const host = await render(source, 'model-extended');
     try {
       const text = host.textContent ?? '';
-      expect(text).toContain('«Safety def»');
+      expect(text).toContain('«#Safety def»');
       expect(text).toContain('severity : String');
       expect(text).not.toContain('A hazard of the heating element.');
       expect(host.querySelectorAll('.sysml-specialization-triangle').length).toBe(1);
@@ -682,7 +682,7 @@ describe('reference models', () => {
     try {
       const text = host.textContent ?? '';
       expect(text).toContain('«part def»');
-      expect(text).toContain('«Safety def»');
+      expect(text).toContain('«#Safety def»');
       expect(text).toContain('Heating');
       expect(text).not.toContain('A hazard of the heating element.');
       expect(host.querySelectorAll('.sysml-edge-dependency').length).toBe(1);
@@ -817,7 +817,10 @@ describe('reference models', () => {
     parseSysml(source, db);
     const toast = db.getActionDefs().find((definition) => definition.name === 'ToastBread');
     expect(toast?.actions).toEqual(['lower']);
-    expect(toast?.successions).toEqual([{ source: 'lower', target: 'split' }]);
+    expect(toast?.successions).toEqual([
+      { source: 'lower', target: 'split' },
+      { source: 'lower', target: 'watch' },
+    ]);
     expect(toast?.controls).toEqual([
       { kind: 'fork', name: 'split' },
       { kind: 'decide', name: 'hot' },
@@ -827,9 +830,39 @@ describe('reference models', () => {
       { kind: 'accept', name: 'accept', text: 'StartSignal' },
       { kind: 'assign', name: 'assign', text: 'temp := 0' },
       { kind: 'terminate', name: 'terminate' },
-      { kind: 'if', name: 'if', text: 'temp <= 250.0\nthen hold\nelse pop' },
-      { kind: 'while', name: 'while', text: 'temp <= 250.0\nhold' },
-      { kind: 'for', name: 'for', text: 'crumb in tray\nclear' },
+      {
+        kind: 'if',
+        name: 'if',
+        sections: [
+          { caption: 'if condition', lines: ['temp <= 250.0'] },
+          { caption: 'then body', lines: ['action hold'] },
+          { caption: 'else body', lines: ['action pop'] },
+        ],
+      },
+      {
+        kind: 'while',
+        name: 'while',
+        sections: [
+          { caption: 'while condition', lines: ['temp <= 250.0'] },
+          { caption: 'loop body', lines: ['action hold'] },
+        ],
+      },
+      {
+        kind: 'for',
+        name: 'for',
+        sections: [
+          { caption: 'for iterator', lines: ['crumb in tray'] },
+          { caption: 'loop body', lines: ['action clear'] },
+        ],
+      },
+      {
+        kind: 'while',
+        name: 'watch',
+        sections: [
+          { caption: 'loop body', lines: ['assign level := level + 1'] },
+          { caption: 'until condition', lines: ['level >= 3'] },
+        ],
+      },
     ]);
     const host = await render(source, 'model-action-control');
     try {
@@ -842,8 +875,8 @@ describe('reference models', () => {
       expect(text).toContain('temp := 0');
       expect(text).toContain('«if»');
       expect(text).toContain('temp <= 250.0');
-      expect(text).toContain('then hold');
-      expect(text).toContain('else pop');
+      expect(text).toContain('then body');
+      expect(text).toContain('else body');
       expect(text).toContain('«loop»');
       expect(text).toContain('crumb in tray');
       expect(host.querySelectorAll('.sysml-control-fork').length).toBe(1);
@@ -903,6 +936,7 @@ describe('reference models', () => {
         source: 'lowerBread.crumb',
         target: 'heatElements.crumb',
         packageName: 'ToasterBehavior',
+        owner: 'toastCycle',
       },
     ]);
     const host = await render(source, 'model-action-usage');
@@ -1019,7 +1053,7 @@ describe('reference models', () => {
       expect(text).toContain('lowerBread');
       expect(text).toContain('power : PowerConsumption');
       expect(text).toContain('withinLimit');
-      expect(text).toContain('«include use case»');
+      expect(text).toContain('«include»');
       expect(text).toContain('«verify»');
       expect(text).not.toContain('The user browns a slice.');
       expect(text).not.toContain('«unresolved»');
@@ -1227,8 +1261,8 @@ describe('reference models', () => {
       expect(text).not.toContain('«unresolved»');
       expect(host.querySelectorAll('.sysml-edge-subset').length).toBe(1);
       expect(host.querySelectorAll('.sysml-edge-redefine').length).toBe(1);
-      expect(host.querySelector('.sysml-edge-subset')?.getAttribute('marker-end')).toContain('url(#');
-      expect(host.querySelector('.sysml-edge-redefine')?.getAttribute('marker-end')).toContain('url(#');
+      expect(host.querySelectorAll('.sysml-subset-triangle')).toHaveLength(1);
+      expect(host.querySelectorAll('.sysml-redefine-triangle')).toHaveLength(1);
       expect(host.querySelector('.sysml-redefine-bar')).not.toBeNull();
     } finally {
       host.remove();
@@ -1242,7 +1276,7 @@ describe('reference models', () => {
     expect(db.getPartDefs()).toEqual([
       {
         name: 'HeatingElement',
-        metadataKeyword: 'Safety',
+        metadataKeyword: '#Safety',
         shortName: 'H1',
         packageName: 'ToasterLimits',
       },
@@ -1252,7 +1286,7 @@ describe('reference models', () => {
         kind: 'part',
         name: 'element',
         typeName: 'HeatingElement',
-        metadataKeyword: 'Safety',
+        metadataKeyword: '#Safety',
         shortName: 'coil',
         packageName: 'ToasterLimits',
       },
@@ -1260,11 +1294,9 @@ describe('reference models', () => {
     const host = await render(source, 'model-metadata-prefix');
     try {
       const text = host.textContent ?? '';
-      expect(text).toContain('«Safety»');
-      expect(text).toContain('«part def»');
+      expect(text).toContain('«#Safety part def»');
       expect(text).toContain("<'H1'> HeatingElement");
-      expect(text).toContain('«Safety»');
-      expect(text).toContain('«part»');
+      expect(text).toContain('«#Safety part»');
       expect(text).toContain("<'coil'> element : HeatingElement");
       expect(text).toContain('«metadata def»');
       expect(text).not.toContain('«unresolved»');
@@ -1303,7 +1335,7 @@ describe('reference models', () => {
       expect(text).toContain('start');
       expect(text).toContain('«succession»');
       expect(host.querySelectorAll('.sysml-lifeline')).toHaveLength(2);
-      expect(host.querySelector('.sysml-edge-message')?.getAttribute('marker-end')).toContain('-filled');
+      expect(host.querySelector('.sysml-edge-message')?.getAttribute('marker-end')).toContain('-message');
       expect(text).not.toContain('«unresolved»');
     } finally {
       host.remove();

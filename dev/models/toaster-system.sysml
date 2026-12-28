@@ -64,10 +64,9 @@ package ToasterSystem {
         action raiseToast;
 
         // Sequential flow
-        first lowerBread;
-        then heatElements;
-        then monitorTime;
-        then raiseToast;
+        first lowerBread then heatElements;
+        first heatElements then monitorTime;
+        first monitorTime then raiseToast;
     }
 
     action def CleanToaster {
@@ -76,9 +75,8 @@ package ToasterSystem {
         action emptyTray;
         action replaceTray;
 
-        first removeTray;
-        then emptyTray;
-        then replaceTray;
+        first removeTray then emptyTray;
+        first emptyTray then replaceTray;
     }
 
     part def Bread {

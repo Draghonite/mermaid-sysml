@@ -169,8 +169,8 @@ describe('SysML grammar forms outside the original diagram subset', () => {
       ends: [{ name: 'hub', typeName: 'Signal' }],
     });
     expect(db.getConnections()).toEqual([
-      { source: 'left', target: 'right', name: 'named' },
-      { source: 'left', target: 'right' },
+      { source: 'left', target: 'right', name: 'named', packageName: 'Outer' },
+      { source: 'left', target: 'right', furtherEnds: ['extra'], packageName: 'Outer' },
     ]);
     expect(db.getUsages()).toContainEqual({
       kind: 'attribute',
