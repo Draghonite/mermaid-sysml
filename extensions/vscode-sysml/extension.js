@@ -66,43 +66,88 @@ function buildWebviewHtml(webview, extensionUri) {
       flex: 0 0 auto;
       display: flex;
       align-items: center;
-      justify-content: flex-end;
       flex-wrap: wrap;
-      gap: 4px;
-      margin: 8px 14px 0;
-      padding: 4px 6px;
+      gap: 4px 17px;
+      margin: 6px 10px 0;
+      padding: 3px 6px;
+      overflow-x: clip;
       background: #ffffff;
       border: 1px solid #d0d7de;
       border-radius: 6px;
+      font-size: 12px;
       user-select: none;
     }
-    #sysml-view-controls {
+    .sysml-group {
+      position: relative;
       display: flex;
+      flex: 0 0 auto;
       align-items: center;
-      gap: 8px;
-      margin-right: auto;
-      font-size: 12px;
+      gap: 4px;
+      max-width: 100%;
+      white-space: nowrap;
     }
-    #sysml-view-controls[hidden] {
+    .sysml-group[hidden] {
       display: none;
     }
-    #sysml-detail-controls {
-      display: flex;
-      align-items: center;
-      margin-right: auto;
-      gap: 10px;
-      font-size: 12px;
+    .sysml-group::before {
+      content: '';
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: -9px;
+      width: 1px;
+      background: #d0d7de;
     }
-    #sysml-view-controls:not([hidden]) ~ #sysml-detail-controls {
-      margin-right: 0;
+    #sysml-view-controls {
+      gap: 8px;
     }
     #sysml-view {
+      flex: 0 1 auto;
+      min-width: 60px;
       max-width: 240px;
       font-size: 12px;
     }
-    #sysml-export {
-      position: relative;
+    .sysml-check {
       display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sysml-check input {
+      margin: 0;
+    }
+    .sysml-menu {
+      position: absolute;
+      z-index: 1;
+      top: calc(100% + 4px);
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      min-width: 120px;
+      padding: 4px;
+      background: #ffffff;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+    .sysml-menu[hidden] {
+      display: none;
+    }
+    .sysml-menu.align-right {
+      right: 0;
+      left: auto;
+    }
+    .sysml-menu .sysml-check {
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .sysml-menu .sysml-check:hover {
+      background: #eaeef2;
+    }
+    #sysml-export {
+      flex-grow: 1;
+      justify-content: flex-end;
+      gap: 0;
     }
     #sysml-export-run {
       border-top-right-radius: 0;
@@ -113,22 +158,6 @@ function buildWebviewHtml(webview, extensionUri) {
       border-bottom-left-radius: 0;
       margin-left: -1px;
       padding: 2px 6px;
-    }
-    #sysml-export-options {
-      position: absolute;
-      top: calc(100% + 4px);
-      right: 0;
-      display: flex;
-      flex-direction: column;
-      min-width: 120px;
-      padding: 4px;
-      background: #ffffff;
-      border: 1px solid #d0d7de;
-      border-radius: 6px;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-    }
-    #sysml-export-options[hidden] {
-      display: none;
     }
     #sysml-export-options button {
       text-align: left;
@@ -170,22 +199,19 @@ function buildWebviewHtml(webview, extensionUri) {
     #sysml-toolbar button:hover {
       background: #eaeef2;
     }
+    #sysml-toolbar button[aria-pressed='true'],
+    #sysml-toolbar button[aria-expanded='true'] {
+      background: #ddf4ff;
+      border-color: #54aeff;
+    }
     #sysml-toolbar button:disabled {
       opacity: 0.45;
       cursor: default;
     }
-    #sysml-toolbar-sep {
-      width: 1px;
-      align-self: stretch;
-      margin: 2px 4px;
-      background: #d0d7de;
-    }
-    #sysml-zoom-label {
-      min-width: 44px;
+    #sysml-toolbar #sysml-zoom-reset {
+      min-width: 48px;
       text-align: center;
-      font-size: 12px;
       font-variant-numeric: tabular-nums;
-      color: #57606a;
     }
     #sysml-viewport {
       flex: 1 1 auto;
@@ -215,27 +241,30 @@ function buildWebviewHtml(webview, extensionUri) {
 </head>
 <body>
   <div id="sysml-toolbar" role="toolbar" aria-label="Diagram controls">
-    <div id="sysml-view-controls">
+    <div id="sysml-view-controls" class="sysml-group" role="group" aria-label="View">
       <label for="sysml-view">View</label>
       <select id="sysml-view" title="View"></select>
-      <label><input id="sysml-follow" type="checkbox" /> Follow cursor</label>
+      <label class="sysml-check"><input id="sysml-follow" type="checkbox" /> Follow cursor</label>
     </div>
-    <div id="sysml-detail-controls">
-      <label><input id="sysml-docs" type="checkbox" /> Docs</label>
-      <label title="Draw constraint definitions"><input id="sysml-constraints" type="checkbox" /> Constraints</label>
-      <label title="Draw metadata annotation notes"><input id="sysml-metadata" type="checkbox" /> Metadata</label>
-      <label title="Draw the frame of a top-level package that wraps the model"><input id="sysml-top-package" type="checkbox" /> Top package</label>
+    <div id="sysml-layers" class="sysml-group" role="group" aria-label="Layers">
+      <button id="sysml-layers-menu" type="button" title="Choose what the diagram shows" aria-expanded="false" aria-controls="sysml-layers-options">Layers ▾</button>
+      <div id="sysml-layers-options" class="sysml-menu" hidden>
+        <label class="sysml-check"><input id="sysml-docs" type="checkbox" /> Docs</label>
+        <label class="sysml-check" title="Draw constraint definitions"><input id="sysml-constraints" type="checkbox" /> Constraints</label>
+        <label class="sysml-check" title="Draw metadata annotation notes"><input id="sysml-metadata" type="checkbox" /> Metadata</label>
+        <label class="sysml-check" title="Draw the frame of a top-level package that wraps the model"><input id="sysml-top-package" type="checkbox" /> Top package</label>
+      </div>
     </div>
-    <button id="sysml-zoom-out" title="Zoom Out (-)">−</button>
-    <span id="sysml-zoom-label">Fit</span>
-    <button id="sysml-zoom-in" title="Zoom In (+)">+</button>
-    <button id="sysml-zoom-reset" title="Actual Size (100%)">100%</button>
-    <button id="sysml-zoom-fit" title="Fit to Window">Fit</button>
-    <span id="sysml-toolbar-sep" aria-hidden="true"></span>
-    <div id="sysml-export">
+    <div id="sysml-zoom" class="sysml-group" role="group" aria-label="Zoom">
+      <button id="sysml-zoom-out" type="button" title="Zoom Out" aria-label="Zoom out">−</button>
+      <button id="sysml-zoom-reset" type="button" title="Reset to 100%">100%</button>
+      <button id="sysml-zoom-in" type="button" title="Zoom In" aria-label="Zoom in">+</button>
+      <button id="sysml-zoom-fit" type="button" title="Fit to Window" aria-pressed="true">Fit</button>
+    </div>
+    <div id="sysml-export" class="sysml-group" role="group" aria-label="Export">
       <button id="sysml-export-run" type="button" title="Export" disabled>Export SVG</button>
-      <button id="sysml-export-menu" type="button" title="Export format" aria-haspopup="true" disabled>▾</button>
-      <div id="sysml-export-options" hidden></div>
+      <button id="sysml-export-menu" type="button" title="Export format" aria-label="Export format" aria-expanded="false" aria-controls="sysml-export-options" disabled>▾</button>
+      <div id="sysml-export-options" class="sysml-menu align-right" hidden></div>
     </div>
   </div>
   <div id="sysml-error-banner" role="status" aria-live="polite"></div>
