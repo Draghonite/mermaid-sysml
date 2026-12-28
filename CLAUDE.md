@@ -61,7 +61,16 @@ Must be changed together:
 - Fence detection: `src/index.ts` & `extensions/vscode-sysml/fence.js`
 - Keywords: `src/grammars/SysMLv2Lexer.g4` & `syntaxes/sysml.tmLanguage.json` (checked by `tests/syntaxHighlight.test.ts`)
 - `%% include: ./models/x.sysml`: `dev/main.ts`, `extension.js`, & `tests/examples.test.ts` (core parser treats it as a comment)
-- Version: both `package.json` files & extension `install:local` script (`v*.*.*` tag triggers release workflow)
+- Version: both `package.json` files (synced by `npm version`; see Releasing)
+
+## Releasing
+
+Bump versions only on `main`, never in a feature branch:
+
+```bash
+npm version <x.y.z>                  # updates both package.json files, commits, and tags v<x.y.z>
+git push origin main --follow-tags   # the v*.*.* tag triggers the release workflow
+```
 
 ## Adding a Construct & Testing
 
