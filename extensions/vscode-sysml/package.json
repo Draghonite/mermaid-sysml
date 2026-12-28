@@ -2,7 +2,7 @@
   "name": "mermaid-sysml-preview",
   "displayName": "SysML Mermaid Preview",
   "description": "Renders sysml and sysml-beta fences in the VS Code Markdown preview and previews standalone .sysml files with mermaid-sysml.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "draghonite",
   "repository": {
     "type": "git",
@@ -12,7 +12,10 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Programming Languages", "Visualization"],
+  "categories": [
+    "Programming Languages",
+    "Visualization"
+  ],
   "main": "./extension.js",
   "type": "module",
   "scripts": {
@@ -25,8 +28,13 @@
     "languages": [
       {
         "id": "sysml",
-        "aliases": ["SysML v2", "sysml"],
-        "extensions": [".sysml"],
+        "aliases": [
+          "SysML v2",
+          "sysml"
+        ],
+        "extensions": [
+          ".sysml"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
@@ -64,7 +72,9 @@
         "type": "module"
       }
     ],
-    "markdown.previewStyles": ["./preview.css"]
+    "markdown.previewStyles": [
+      "./preview.css"
+    ]
   },
   "configurationDefaults": {
     "[sysml]": {
