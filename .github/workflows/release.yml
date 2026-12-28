@@ -33,12 +33,21 @@ jobs:
       - name: Package VS Code extension (.vsix)
         run: npm run package:vsix
 
+      - name: Package textified archives
+        run: |
+          chmod +x scripts/textify-archive.sh
+          mkdir -p dist/textified
+          TGZ=$(ls mermaid-sysml-*.tgz | head -n 1)
+          ./scripts/textify-archive.sh "$TGZ" "dist/textified/${TGZ%.tgz}-textified.zip"
+          ./scripts/textify-archive.sh "dist/mermaid-sysml-preview.vsix" "dist/textified/mermaid-sysml-preview-vsix-textified.zip"
+
       - name: Generate build provenance attestations
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             mermaid-sysml-*.tgz
             dist/mermaid-sysml-preview.vsix
+            dist/textified/*.zip
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
@@ -47,3 +56,4 @@ jobs:
           files: |
             mermaid-sysml-*.tgz
             dist/mermaid-sysml-preview.vsix
+            dist/textified/*.zip
