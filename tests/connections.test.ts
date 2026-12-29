@@ -232,3 +232,66 @@ describe('connections between parts', () => {
     expect(drawn.dots).toHaveLength(2);
   });
 });
+
+describe('connections that declare their ends', () => {
+  afterEach(() => setPreviewScope({ kind: 'all' }));
+
+  it.each([
+    ['a kind keyword', 'end part x ::> a; end part y ::> b;'],
+    ['the references keyword', 'end part x references a; end part y references b;'],
+    ['no kind keyword', 'end x ::> a; end y ::> b;'],
+    ['no name', 'end ::> a; end ::> b;'],
+    ['ref', 'end ref x ::> a; end ref y ::> b;'],
+    ['a redefinition', 'end part :>> x ::> a; end part :>> y ::> b;'],
+    ['multiplicities', 'end [1] part x ::> a[1]; end [0..4] ordered part y ::> b[1];'],
+  ])('joins the referenced parts of ends with %s', async (_form, ends) => {
+    const source = `part a; part b; connection def L; connection c : L { ${ends} }`;
+    expect(parse(source).getConnections()).toEqual([{ source: 'a', target: 'b', name: 'c', typeName: 'L' }]);
+    const drawn = await draw(source);
+    expect(drawn.lines).toHaveLength(1);
+    expect(drawn.labels).toContain('c : L');
+  });
+
+  it('joins three ends at a dot, and boxes the connected parts of a definition', async () => {
+    const ternary = await draw('part a; part b; part c; connection t { end x ::> a; end y ::> b; end z ::> c; }');
+    expect(ternary.dots).toHaveLength(1);
+    expect(ternary.lines).toHaveLength(3);
+    const interior = await draw('part def P { part a; part b; connection c { end x ::> a; end y ::> b; } }');
+    expect(interior.lines).toHaveLength(1);
+    expect(interior.frames.map((frame) => frame.name)).toEqual(expect.arrayContaining(['a', 'b']));
+  });
+
+  it('draws a node for a connection that joins nothing', async () => {
+    const source = 'part def A; part a : A; connection def L; connection c : L { doc /* Loose. */ end x : A; end y ::> a; attribute w : Real; } connection : L;';
+    expect(parse(source).getConnections()).toEqual([]);
+    expect(parse(source).getConstructUsages()).toMatchObject([
+      { kind: 'connection', name: 'c', typeName: 'L', doc: 'Loose.', attributes: [{ name: 'w' }] },
+    ]);
+    const drawn = await draw(source);
+    expect(drawn.lines).toHaveLength(0);
+    expect(drawn.rows).toEqual(expect.arrayContaining(['x : A', 'y ::> a', 'w : Real']));
+  });
+
+  it('reads every form of end and the attributes of a definition', () => {
+    const [definition] = parse(`connection def L {
+      end x : A;
+      end near [0..1] ordered nonunique part y : B;
+      end [1..*] nonunique ordered part z : C;
+      attribute w : Real;
+    }`).getConnectionDefs();
+    expect(definition?.ends).toEqual([
+      { name: 'x', typeName: 'A' },
+      { name: 'y', typeName: 'B' },
+      { name: 'z', typeName: 'C' },
+    ]);
+    expect(definition?.attributes).toMatchObject([{ name: 'w', typeName: 'Real' }]);
+  });
+});
+
+describe('assertions of a nested part', () => {
+  it('starts the arrow at the nested part', async () => {
+    const drawn = await draw('part p { part q { assert constraint c { x < 1 } } }');
+    expect(drawn.kinds.filter((kind) => kind.includes('sysml-edge-assert'))).toHaveLength(1);
+    expect(drawn.rows).toContain('x < 1');
+  });
+});

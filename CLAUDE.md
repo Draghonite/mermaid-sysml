@@ -95,6 +95,12 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
   - `exhibit state` uses the `«exhibit»` arrow in every form; the specification's example (page 148) joins it to its part with a hollow diamond.
   - In `dev/models/rover-system.sysml`, the `extPowerIn` and `extCmdIn` port labels on `Rover` run into the neighboring box. The overlap tests compare boxes only, so they do not catch it.
   - In the same model, `satisfy … by rover` and `allocate` inside `part rover` draw no arrows (cause not investigated).
+  - `assert constraint` inside an action, item, or requirement definition is dropped. Inside a part shown only as a row, its box has no `«assert»` arrow and its unnamed or negated forms do not appear.
+  - An `«assert»` arrow from a nested part can run along its outer part's border, with its label on the package edge (see `lever` in `dev/models/assert-forms.sysml`).
+  - Two asserted constraints with the same name in different owners share one box id, so both boxes show the contents of the last one.
+  - A `calc` inside an `action def` is dropped, and action steps inside a `calc` are not drawn.
+  - Role names, multiplicities, and `ordered` at connection ends are not drawn, and neither are attributes of a connection usage drawn as a line.
+  - `interface i : I { end a ::> p.o; end b ::> q.i; }` draws no line; only `interface … connect` does.
   - Part compounds still use 18–20px padding, not the 16/14/16 in `AGENTS.md`.
 - **Do not repeat:**
   - Moving nodes after routing (state reordering, lane alignment) left arrows cutting through blocks. Resize and move before `settlePackages`.

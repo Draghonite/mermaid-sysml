@@ -51,7 +51,7 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **PDF Reference:** Clause 7.12 (p. 93), Clause 7.13 (p. 95), Clause 7.14 (p. 106), Clause 8.2.2.12 (p. 207), Clause 8.2.2.13 (p. 208), Clause 8.2.2.14 (p. 209), Clause 8.2.3.12 (p. 242), Clause 8.2.3.13 (p. 246), Clause 8.2.3.14 (p. 249), Clause 8.3.12 (p. 323), Clause 8.3.13 (p. 328), Clause 8.3.14 (p. 332), Table 10 (p. 94), Table 11 (p. 97), Table 12 (p. 107).
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`portDefinition`, `connectionDefinition`, `connectionUsage`, `interfaceDefinition`, `interfaceUsage`, `bindingConnectorAsUsage`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectPortDefinition`, `collectConnectionDefinition`, `collectInterfaceDefinition`, `connectionFrom`, `interfaceConnectionFrom`, `bindingFrom`).
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectPortDefinition`, `collectConnectionDefinition`, `collectInterfaceDefinition`, `readConnectionBody`, `connectionFrom`, `collectConnectionNode`, `interfaceConnectionFrom`, `bindingFrom`).
   - Database: `src/sysmlDb.ts` (`getPortDefs`, `getConnectionDefs`, `getInterfaceDefs`, `getConnections`, `getPartDefInteriors`, `getBindings`).
   - Renderer: `src/sysmlRenderer.ts` (Port boxes on boundaries, solid connection edges, a filled dot for n-ary connections, interface nodes).
   - Tests: `tests/connections.test.ts`, `tests/parser.test.ts`, `tests/models.test.ts`.
@@ -90,11 +90,11 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **Summary:** Parameterized computations returning results (`calc`) and logical predicates evaluating to boolean truth (`constraint`).
 - **PDF Reference:** Clause 7.19 (p. 154), Clause 7.20 (p. 157), Clause 8.2.2.19 (p. 219), Clause 8.2.2.20 (p. 219), Clause 8.2.3.19 (p. 268), Clause 8.2.3.20 (p. 270), Clause 8.3.19 (p. 377), Clause 8.3.20 (p. 379), Table 18 (p. 155), Table 19 (p. 158).
 - **Application Handling:**
-  - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`calculationDefinition`, `constraintDefinition`, `assertConstraintUsage`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectCalculationDefinition`, `collectConstraintDefinition`, `collectAssert`).
+  - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`calculationDefinition`, `calculationUsage`, `constraintDefinition`, `constraintUsage`, `assertConstraintUsage`).
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectCalculationDefinition`, `collectConstraintDefinition`, `readCalculationBody`, `collectAssert`, `assertLines`).
   - Database: `src/sysmlDb.ts` (`getConstructDefs`, `getConstructUsages`, `getAssertions`).
-  - Renderer: `src/sysmlRenderer.ts` (Calculation and constraint compartments/nodes).
-  - Tests: `tests/constructs.test.ts`, `tests/models.test.ts`.
+  - Renderer: `src/sysmlRenderer.ts` (Calculation and constraint compartments/nodes, `assert constraints` rows, `«assert»` arrows).
+  - Tests: `tests/constructs.test.ts`, `tests/modelDetails.test.ts`, `tests/models.test.ts`.
 
 ## 10. Requirements, Concerns & Cases
 - **Summary:** Stakeholder requirements (`requirement`), concerns (`concern`), analysis cases (`analysis`), verification cases (`verification`), and use cases (`use case`).

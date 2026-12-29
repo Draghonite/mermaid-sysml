@@ -40,6 +40,8 @@ export interface SysmlPartDef extends SysmlPrefixed {
   variants?: string[];
   /** `state` members, drawn in a `states` compartment (8.2.3.18). */
   states?: string[];
+  /** Unnamed and negated assertions, drawn in an `assert constraints` compartment (8.2.3.20). */
+  assertConstraints?: string[];
 }
 
 /** `alias Name for Element`. Drawn as `«alias» Name` under that element's name (8.2.3.6). */
@@ -82,15 +84,18 @@ export interface SysmlInterfaceEnd {
 export interface SysmlConnectionEnd {
   name: string;
   typeName: string;
+  /** Feature the end references, written `::> mainSwitch` (7.13.2). */
+  references?: string;
 }
 
-/** A `connection def`, including its `end part` features. */
+/** A `connection def`, including its `end` features. */
 export interface SysmlConnectionDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
   packageName?: string;
   ends: SysmlConnectionEnd[];
+  attributes?: SysmlAttributeUsage[];
 }
 
 export interface SysmlRequirementConstraint {
@@ -180,9 +185,11 @@ export interface SysmlSatisfaction {
 /** An `in` / `out` / `inout item` parameter of an action definition. */
 export interface SysmlActionParameter {
   direction?: 'in' | 'out' | 'inout';
+  /** Empty for an unnamed `return` (7.19.2). */
   name: string;
   typeName?: string;
   multiplicity?: string;
+  value?: string;
 }
 
 /** One part head in a sequence view, with the event occurrences on its lifeline (8.2.3.9). */
@@ -250,7 +257,8 @@ export interface SysmlConstructUsage extends SysmlPrefixed {
     | 'analysis'
     | 'verification'
     | 'use case'
-    | 'viewpoint';
+    | 'viewpoint'
+    | 'connection';
   name: string;
   /** Usage keyword when it is not the kind word, such as `assert constraint` (8.2.3.20). */
   keyword?: string;
@@ -269,6 +277,13 @@ export interface SysmlConstructUsage extends SysmlPrefixed {
   verifies?: string[];
   includes?: string[];
   calcs?: string[];
+  attributes?: SysmlAttributeUsage[];
+  /** Parameters of a calculation or constraint usage (8.2.3.19, 8.2.3.20). */
+  parameters?: SysmlActionParameter[];
+  /** Final expression of a calculation or constraint usage (8.2.3.19). */
+  result?: string;
+  /** Ends of a connection usage that is drawn as a node (8.2.3.13). */
+  ends?: SysmlConnectionEnd[];
   /** Action flow of a case body (8.2.3.22 through 8.2.3.25). */
   actions?: string[];
   successions?: SysmlSuccession[];
@@ -507,6 +522,8 @@ export interface SysmlPartUsage extends SysmlFeature, SysmlPrefixed {
   variants?: string[];
   /** `state` members, drawn in a `states` compartment (8.2.3.18). */
   states?: string[];
+  /** Unnamed and negated assertions, drawn in an `assert constraints` compartment (8.2.3.20). */
+  assertConstraints?: string[];
   packageName?: string;
   children?: SysmlPartUsage[];
   attributes?: SysmlAttributeUsage[];
@@ -1357,6 +1374,7 @@ function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
     shortName: definition.shortName,
     variants: present(definition.variants),
     states: present(definition.states),
+    assertConstraints: present(definition.assertConstraints),
   });
 }
 
@@ -1388,6 +1406,7 @@ function copyConnectionDef(definition: SysmlConnectionDef): SysmlConnectionDef {
     doc: definition.doc,
     packageName: definition.packageName,
     ends: definition.ends.map((end) => ({ ...end })),
+    attributes: present(definition.attributes?.map(copyAttribute)),
   });
 }
 
@@ -1584,6 +1603,7 @@ function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
     shortName: usage.shortName,
     variants: present(usage.variants),
     states: present(usage.states),
+    assertConstraints: present(usage.assertConstraints),
     owner: usage.owner,
     multiplicity: usage.multiplicity,
     packageName: usage.packageName,

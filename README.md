@@ -28,7 +28,7 @@ The notation conforms to [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Pa
 ### Layout, Connectors & Relationships
 - **Unified Diagrams (`sysml` / `sysml-beta`):** Definitions, internal compartments, specialization hierarchies, and package boundaries render harmoniously within one view.
 - **Composition & Subsetting:** Nested parts of a `part def` stay within its `parts` compartment, except parts joined by a `connect` in that definition, which are boxes inside its frame. Composition diamonds appear for unresolved placeholder types. Subsetting (`:>`) renders with a hollow triangle, and redefinition (`:>>`) adds a bar behind the triangle.
-- **Orthogonal Connector Routing:** `connect`, `connection ... connect`, and `interface ... connect` edges route orthogonally between ports and parts without overlapping obstacles. `connect (a, b, c)` joins its ends at a filled dot.
+- **Orthogonal Connector Routing:** `connect`, `connection ... connect`, and `interface ... connect` edges route orthogonally between ports and parts without overlapping obstacles. `connect (a, b, c)` joins its ends at a filled dot. A connection that names its ends in its body, as in `end part hub ::> h;`, renders the same way.
 - **Dependencies & Allocations:** `dependency` renders as a dashed arrow from client to supplier (multiple clients/suppliers join at a filled dot). `allocate Source to Target` renders as a solid arrow labeled `«allocate»`.
 - **Performed Actions & Requirements:** `perform`, `frame`, `assume`, and `require` of an element declared elsewhere render as solid arrows labeled `«perform»`, `«frame»`, `«assume»`, and `«require»`.
 - **Flows & Messages:** Items and succession flows render as solid or dashed directed arrows attaching to nested boundary ports.
@@ -59,14 +59,15 @@ The project includes a companion utility for VS Code (`extensions/vscode-sysml`)
 | Category | Syntax & Features |
 | :--- | :--- |
 | **Packages & Metadata** | `package Name { ... }` (tabbed boundary containers, nested packages), `doc /* ... */` (displayed in `doc` compartments with the top-level `docs` directive), and `private` / `public` `import` with `::*` and `::**` wildcards |
-| **Definitions** | `part def`, `port def` (`in` / `out` / `inout` flow features), `interface def` (`end` roles and flow bindings), `connection def` (`end part` features), `enum def` (enumeration literals), `item def`, `allocation def`, `metadata def`, `calc def`, `analysis def`, `requirement def`, `constraint def`, `case def`, `verification def`, `use case def`, `view def`, `viewpoint def`, `rendering def`, `concern def`, `occurrence def` (`timeslice`, `snapshot`, `event occurrence`), `flow def`, `individual def`, `attribute def`, and metadata prefixes (`#Prefix def`) |
+| **Definitions** | `part def`, `port def` (`in` / `out` / `inout` flow features), `interface def` (`end` roles and flow bindings), `connection def` (`end` features and attributes), `enum def` (enumeration literals), `item def`, `allocation def`, `metadata def`, `calc def`, `analysis def`, `requirement def`, `constraint def`, `case def`, `verification def`, `use case def`, `view def`, `viewpoint def`, `rendering def`, `concern def`, `occurrence def` (`timeslice`, `snapshot`, `event occurrence`), `flow def`, `individual def`, `attribute def`, and metadata prefixes (`#Prefix def`) |
 | **Actions & States** | `action def` (steps, succession `first`/`then`, perform actions, control nodes: fork, join, decide, merge, send, accept, assign, terminate, if, while, for), and `state def` (`entry`/`do`/`exit`, nested states, `parallel`, `exhibit state`, transitions with triggers/guards/effects) |
 | **Specialization** | Single and comma-separated multiple inheritance using `:>` or `specializes` across definitions, including qualified package references (`Pkg::Base`) |
 | **Dependencies & Allocations** | `dependency Name from Client to Supplier`, multi-endpoint junction dots, and `allocate Source to Target` |
 | **Comments & Representations** | Folded notes with `comment Name about Element /* ... */` and `rep Name language "..." /* ... */` |
 | **Attributes & Multiplicities** | Typing (`:`), subsetting (`:>`), redefinition (`:>>`), defaults (`= 1750`), units (`[kg]`), and multiplicities (`[1]`, `[0..1]`, `[2]`, `[1..*]`, `[*]`) |
 | **Requirements** | `requirement <'id'> name` with `subject`, `frame`, `require`/`assume` constraints, `frame`/`assume`/`require` references to other elements, and `satisfy ... by` edges |
-| **Connectors & Ports** | Hierarchical part usages, conjugated ports (`~PortIF`), boundary port synthesis, `connect a to b`, `connect (a, b, c)`, and `bind a = b` |
+| **Calculations & Constraints** | `calc` and `constraint` definitions and usages with parameters, values, `return`, and a result expression; `assert constraint`, `assert name`, and `assert not` |
+| **Connectors & Ports** | Hierarchical part usages, conjugated ports (`~PortIF`), boundary port synthesis, `connect a to b`, `connect (a, b, c)`, `connection c { end a ::> x; end b ::> y; }`, and `bind a = b` |
 
 ---
 

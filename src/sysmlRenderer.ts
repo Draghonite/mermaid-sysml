@@ -10,6 +10,7 @@ import {
   type SysmlFlowFeature,
   type SysmlConnection,
   type SysmlConnectionDef,
+  type SysmlConnectionEnd,
   type SysmlConnectionUsage,
   type SysmlInterfaceDef,
   type SysmlPackage,
@@ -504,6 +505,7 @@ function buildBoxes(
           },
           ...attributeCompartments(owned(attributeUsages)),
           ...(definition.states ? [{ caption: 'states', lines: definition.states }] : []),
+          ...assertCompartment(definition.assertConstraints),
           ...(definition.variants && definition.variants.length > 0
             ? [{ caption: 'variants', lines: definition.variants }]
             : []),
@@ -577,7 +579,10 @@ function buildBoxes(
         definition.name,
         definition.specializes,
         definition.packageName,
-        [{ caption: 'ends', lines: definition.ends.map((end) => `${end.name} : ${end.typeName}`) }],
+        [
+          { caption: 'ends', lines: definition.ends.map(connectionEndLine) },
+          ...attributeCompartments(definition.attributes ?? []),
+        ],
         [],
         undefined,
         false,
@@ -639,6 +644,17 @@ function attributeLine(attribute: SysmlAttributeUsage): string {
   return withPrefixes(attribute, `${attribute.name}${type}${redefines}${value}${unit}${multiplicity}`);
 }
 
+/** An end reads `name : Type`, or `name ::> feature` when it references one (Table 11). */
+function connectionEndLine(end: SysmlConnectionEnd): string {
+  const type = end.typeName ? `: ${end.typeName}` : '';
+  const references = end.references ? `::> ${end.references}` : '';
+  return [end.name, type, references].filter((word) => word.length > 0).join(' ');
+}
+
+function assertCompartment(lines: string[] | undefined): BoxCompartment[] {
+  return lines && lines.length > 0 ? [{ caption: 'assert constraints', lines }] : [];
+}
+
 /** Attributes and enumeration usages have separate compartments (8.2.3.7, 8.2.3.8). */
 function attributeCompartments(usages: SysmlAttributeUsage[]): { caption: string; lines: string[] }[] {
   return [
@@ -678,6 +694,7 @@ function usageBox(usage: SysmlPartUsage, id: string): BoxModel {
   const compartments = clampCompartments([
     ...attributeCompartments(usage.attributes ?? []),
     ...(usage.states && usage.states.length > 0 ? [{ caption: 'states', lines: usage.states }] : []),
+    ...assertCompartment(usage.assertConstraints),
     ...(usage.variants && usage.variants.length > 0 ? [{ caption: 'variants', lines: usage.variants }] : []),
   ]);
   const ports = usage.ports ?? [];
@@ -1472,10 +1489,15 @@ function elkEdge(edge: LayoutEdge): ElkExtendedEdge {
 }
 
 function parameterLine(parameter: SysmlActionParameter): string {
-  const direction = parameter.direction ? `${parameter.direction} ` : '';
-  const typeName = parameter.typeName ? ` : ${parameter.typeName}` : '';
-  const multiplicity = parameter.multiplicity ? ` [${parameter.multiplicity}]` : '';
-  return `${direction}${parameter.name}${typeName}${multiplicity}`;
+  return [
+    parameter.direction ?? '',
+    parameter.name,
+    parameter.typeName ? `: ${parameter.typeName}` : '',
+    parameter.multiplicity ? `[${parameter.multiplicity}]` : '',
+    parameter.value ? `= ${parameter.value}` : '',
+  ]
+    .filter((word) => word.length > 0)
+    .join(' ');
 }
 
 function occurrenceMemberBoxes(definition: SysmlConstructDef): BoxModel[] {
@@ -1906,6 +1928,12 @@ function isDirectChild(parentId: string, childId: string): boolean {
 
 function caseUsageCompartments(usage: SysmlConstructUsage): BoxCompartment[] {
   return [
+    ...(usage.ends && usage.ends.length > 0 ? [{ caption: 'ends', lines: usage.ends.map(connectionEndLine) }] : []),
+    ...attributeCompartments(usage.attributes ?? []),
+    ...(usage.parameters && usage.parameters.length > 0
+      ? [{ caption: 'parameters', lines: usage.parameters.map(parameterLine) }]
+      : []),
+    ...(usage.result ? [{ caption: 'result', lines: [usage.result] }] : []),
     ...(usage.subject
       ? [{ caption: 'subject', lines: [featureText(usage.subject.name, usage.subject.typeName, undefined)] }]
       : []),
@@ -2715,13 +2743,14 @@ function assertGraphics(assertions: SysmlAssertion[], boxes: BoxModel[]): Layout
   const nodes = new Set(boxes.map((box) => box.id));
   const edges: LayoutEdge[] = [];
   assertions.forEach((assertion, index) => {
+    const source = referenceSource(assertion.source, boxes);
     const target = endpointId(assertion.target);
-    if (nodes.has(assertion.source) && nodes.has(target)) {
+    if (source && nodes.has(target)) {
       edges.push({
         id: `assert-${index}`,
         kind: 'assert',
         label: guillemet('assert'),
-        sources: [assertion.source],
+        sources: [source],
         targets: [target],
       });
     }

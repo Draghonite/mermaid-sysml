@@ -1,6 +1,7 @@
 import { ParserRuleContext, TerminalNode } from 'antlr4ng';
 import type {
   SysmlActionControl,
+  SysmlActionParameter,
   SysmlStateMember,
   SysmlStateTransition,
   SysmlExpose,
@@ -23,7 +24,8 @@ import { SysmlDB } from '../sysmlDb.js';
 import type { SysMLv2Parser } from './generated/SysMLv2Parser.js';
 import { SysMLv2Lexer } from './generated/SysMLv2Lexer.js';
 
-const NESTED_BODY = new Set(['usageBody', 'definitionBody', 'interfaceBody', 'enumerationBody']);
+const NESTED_BODY = new Set(['usageBody', 'definitionBody', 'interfaceBody', 'enumerationBody', 'calculationBody']);
+const STEP_BODY = new Set([...NESTED_BODY, 'actionBody']);
 
 interface FeatureInfo {
   name: string;
@@ -906,10 +908,103 @@ function collectConstraintDefinition(
   collectCalculationLike(parser, ctx, db, packageName, 'constraint');
 }
 
+interface CalculationBody {
+  attributes: SysmlAttributeUsage[];
+  parameters: SysmlActionParameter[];
+  calcs: string[];
+  docs: string[];
+  result?: string;
+}
+
 /**
- * `calc def` and `constraint def` share a calculation body (8.2.3.19, 8.2.3.20).
- * A constraint's result compartment is the Boolean result expression.
+ * Body shared by calculations and constraints. The result is the final expression (8.2.3.19).
+ * A `return` feature is an `out` parameter (7.19.2).
  */
+function readCalculationBody(parser: SysMLv2Parser, ctx: ParserRuleContext): CalculationBody {
+  const collected: CalculationBody = { attributes: [], parameters: [], calcs: [], docs: [] };
+  const body = childNamed(parser, ctx, 'calculationBody');
+  const part = body ? childNamed(parser, body, 'calculationBodyPart') : undefined;
+  if (!part) {
+    return collected;
+  }
+  for (const item of childrenNamed(parser, part, 'calculationBodyItem')) {
+    const doc = documentationText(parser, item);
+    if (doc) {
+      collected.docs.push(doc);
+    }
+    const returned = childNamed(parser, item, 'returnParameterMember');
+    const direction = returned ? 'out' : directionOf(parser, item, STEP_BODY);
+    if (direction) {
+      const parameter = calculationParameter(parser, item, direction);
+      if (parameter) {
+        collected.parameters.push(parameter);
+      }
+      continue;
+    }
+    if (descendant(parser, item, 'actionBehaviorMember', NESTED_BODY)) {
+      const calculation = descendant(parser, item, 'calculationUsage', STEP_BODY);
+      const feature = calculation ? featureOf(parser, calculation) : undefined;
+      if (feature?.name) {
+        collected.calcs.push(feature.typeName ? `${feature.name} : ${feature.typeName}` : feature.name);
+      }
+      continue;
+    }
+    const attribute = descendant(parser, item, 'attributeUsage', NESTED_BODY);
+    if (attribute) {
+      collected.attributes.push(buildAttribute(parser, attribute));
+      continue;
+    }
+    const parameter = calculationParameter(parser, item);
+    if (parameter) {
+      collected.parameters.push(parameter);
+    }
+  }
+  const expression = childNamed(parser, part, 'resultExpressionMember');
+  const owned = expression ? childNamed(parser, expression, 'ownedExpression') : undefined;
+  const result = owned ? spacedText(parser, owned) : '';
+  return { ...collected, ...(result ? { result } : {}) };
+}
+
+/** An unnamed parameter is kept when it is a return, or when it redefines another one. */
+function calculationParameter(
+  parser: SysMLv2Parser,
+  item: ParserRuleContext,
+  direction?: SysmlActionParameter['direction'],
+): SysmlActionParameter | undefined {
+  const feature = featureOf(parser, item);
+  const name = feature.name || (feature.redefines ? `:>> ${feature.redefines}` : '');
+  const valuePart = descendant(parser, item, 'valuePart', NESTED_BODY);
+  const expression = valuePart ? descendant(parser, valuePart, 'ownedExpression') : undefined;
+  const value = expression ? spacedText(parser, expression) : '';
+  if (!name && !(direction === 'out' && (feature.typeName || value))) {
+    return undefined;
+  }
+  return {
+    ...(direction ? { direction } : {}),
+    name,
+    ...(feature.typeName ? { typeName: feature.typeName } : {}),
+    ...(feature.multiplicity ? { multiplicity: feature.multiplicity } : {}),
+    ...(value ? { value } : {}),
+  };
+}
+
+/** Compartments of a `calc`, `constraint`, or `assert constraint` usage (8.2.3.19, 8.2.3.20). */
+function calculationUsageBody(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+): Pick<SysmlConstructUsage, 'attributes' | 'parameters' | 'calcs' | 'result' | 'doc'> {
+  const { attributes, parameters, calcs, docs, result } = readCalculationBody(parser, ctx);
+  const doc = joinDocs(docs);
+  return {
+    ...(attributes.length > 0 ? { attributes } : {}),
+    ...(parameters.length > 0 ? { parameters } : {}),
+    ...(calcs.length > 0 ? { calcs } : {}),
+    ...(result ? { result } : {}),
+    ...(doc ? { doc } : {}),
+  };
+}
+
+/** `calc def` and `constraint def` share a calculation body (8.2.3.19, 8.2.3.20). */
 function collectCalculationLike(
   parser: SysMLv2Parser,
   ctx: ParserRuleContext,
@@ -920,51 +1015,12 @@ function collectCalculationLike(
   const declaration = childNamed(parser, ctx, 'definitionDeclaration');
   const name = identificationName(parser, declaration);
   const specializes = specializesOf(parser, declaration);
-  const body = childNamed(parser, ctx, 'calculationBody');
-  const part = body ? childNamed(parser, body, 'calculationBodyPart') : undefined;
-  const parameters: { direction?: 'in' | 'out' | 'inout'; name: string; typeName?: string; multiplicity?: string }[] = [];
-  let result: string | undefined;
-  const docs: string[] = [];
-  if (part) {
-    for (const item of childrenNamed(parser, part, 'calculationBodyItem')) {
-      const doc = documentationText(parser, item);
-      if (doc) {
-        docs.push(doc);
-      }
-      const returned = descendant(parser, item, 'returnParameterMember');
-      if (returned) {
-        const feature = featureOf(parser, returned);
-        if (feature.name) {
-          const typeName = feature.typeName ? ` : ${feature.typeName}` : '';
-          const multiplicity = feature.multiplicity ? ` [${feature.multiplicity}]` : '';
-          result = `${feature.name}${typeName}${multiplicity}`;
-        }
-        continue;
-      }
-      const feature = featureOf(parser, item);
-      const direction = directionOf(parser, item);
-      if (!feature.name) {
-        continue;
-      }
-      parameters.push({
-        name: feature.name,
-        ...(direction ? { direction } : {}),
-        ...(feature.typeName ? { typeName: feature.typeName } : {}),
-        ...(feature.multiplicity ? { multiplicity: feature.multiplicity } : {}),
-      });
-    }
-    const expression = childNamed(parser, part, 'resultExpressionMember');
-    const owned = expression ? childNamed(parser, expression, 'ownedExpression') : undefined;
-    const text = owned ? spacedText(parser, owned) : '';
-    if (kind === 'constraint' && text) {
-      result = text;
-    }
-  }
+  const { attributes, parameters, calcs, docs, result } = readCalculationBody(parser, ctx);
   const doc = joinDocs(docs);
   db.addConstructDef({
     kind,
     name,
-    attributes: [],
+    attributes,
     parameters,
     objectives: [],
     actors: [],
@@ -973,7 +1029,7 @@ function collectCalculationLike(
     filters: [],
     renderings: [],
     stakeholders: [],
-    calcs: [],
+    calcs,
     requirements: [],
     constraints: [],
     ...(result ? { result } : {}),
@@ -1651,6 +1707,7 @@ function collectConstructUsage(
     ...(collected && collected.includes.length > 0 ? { includes: collected.includes } : {}),
     ...(collected && collected.calcs.length > 0 ? { calcs: collected.calcs } : {}),
     ...(collected ? actionFlowOf(collected) : {}),
+    ...(kind === 'calc' || kind === 'constraint' ? calculationUsageBody(parser, ctx) : {}),
   });
 }
 
@@ -1837,7 +1894,10 @@ function bodyStatement(parser: SysMLv2Parser, item: ParserRuleContext): ParserRu
   return node;
 }
 
-/** `assert constraint` is a dashed `«assert»` edge from the owner to the constraint (8.2.3.20). */
+/**
+ * `assert constraint` is a solid `«assert»` edge from the owner to the constraint (8.2.3.20).
+ * An owned assertion that is unnamed or negated is a row of its owner instead; see `assertLines`.
+ */
 function collectAssert(
   parser: SysMLv2Parser,
   ctx: ParserRuleContext,
@@ -1850,7 +1910,8 @@ function collectAssert(
   const specialization = childNamed(parser, ctx, 'featureSpecializationPart');
   const feature = featureOf(parser, declared ?? specialization ?? ctx);
   const name = (declared ? feature.name : '') || simpleName(reference);
-  if (!name) {
+  const negated = hasKeyword(ctx, SysMLv2Lexer.NOT);
+  if (!name || (negated && owner)) {
     return;
   }
   const typed = Boolean(declared) || Boolean(feature.typeName && reference);
@@ -1867,8 +1928,9 @@ function collectAssert(
   db.addConstructUsage({
     kind: 'constraint',
     name,
-    keyword: 'assert constraint',
+    keyword: negated ? 'assert not constraint' : 'assert constraint',
     ...(feature.typeName ? { typeName: feature.typeName } : {}),
+    ...calculationUsageBody(parser, ctx),
     ...prefixesOf(parser, ctx),
     ...(packageName ? { packageName } : {}),
   });
@@ -1935,6 +1997,7 @@ function collectPartDefinition(
   const doc = joinDocs(docs);
   const variants = body ? variantLines(parser, body) : [];
   const states = body ? stateLines(parser, body) : [];
+  const assertConstraints = body ? assertLines(parser, body) : [];
   const shortName = shortNameOf(parser, declaration);
   db.addPartDef({
     name,
@@ -1945,6 +2008,7 @@ function collectPartDefinition(
     ...(shortName ? { shortName } : {}),
     ...(variants.length > 0 ? { variants } : {}),
     ...(states.length > 0 ? { states } : {}),
+    ...(assertConstraints.length > 0 ? { assertConstraints } : {}),
   });
 }
 
@@ -2057,6 +2121,52 @@ function collectInterfaceDefinition(
   db.addInterfaceDef(definition);
 }
 
+interface ConnectionBody {
+  ends: SysmlConnectionEnd[];
+  attributes: SysmlAttributeUsage[];
+  docs: string[];
+}
+
+function readConnectionBody(parser: SysMLv2Parser, body: ParserRuleContext | undefined): ConnectionBody {
+  const collected: ConnectionBody = { ends: [], attributes: [], docs: [] };
+  for (const item of body ? childrenNamed(parser, body, 'definitionBodyItem') : []) {
+    const doc = documentationText(parser, item);
+    if (doc) {
+      collected.docs.push(doc);
+    }
+    const end = connectionEnd(parser, item);
+    if (end) {
+      collected.ends.push(end);
+      continue;
+    }
+    const usage = bodyStatement(parser, item);
+    if (usage && ruleName(parser, usage) === 'attributeUsage') {
+      collected.attributes.push(buildAttribute(parser, usage));
+    }
+  }
+  return collected;
+}
+
+/** An `end` feature with a kind keyword, with `ref`, or with neither (7.13.2). */
+function connectionEnd(parser: SysMLv2Parser, item: ParserRuleContext): SysmlConnectionEnd | undefined {
+  const statement = bodyStatement(parser, item);
+  const end =
+    childNamed(parser, item, 'endOccurrenceUsageElement') ??
+    (statement && childNamed(parser, statement, 'endUsagePrefix') ? statement : undefined);
+  if (!end) {
+    return undefined;
+  }
+  const feature = featureOf(parser, end);
+  const identified = descendant(parser, end, 'featureIdentification', NESTED_BODY);
+  const kindless = identified ? stripQuotes(childrenNamed(parser, identified, 'name').at(-1)?.getText() ?? '') : '';
+  const references = descendant(parser, end, 'ownedReferenceSubsetting', NESTED_BODY)?.getText();
+  return {
+    name: feature.name || kindless || (feature.redefines ?? ''),
+    typeName: feature.typeName ?? '',
+    ...(references ? { references } : {}),
+  };
+}
+
 function collectConnectionDefinition(
   parser: SysMLv2Parser,
   ctx: ParserRuleContext,
@@ -2068,26 +2178,12 @@ function collectConnectionDefinition(
   const name = identificationName(parser, declaration);
   const specializes = specializesOf(parser, declaration);
   const body = definition ? childNamed(parser, definition, 'definitionBody') : undefined;
-  const ends: SysmlConnectionEnd[] = [];
-  const docs: string[] = [];
-  if (body) {
-    for (const item of childrenNamed(parser, body, 'definitionBodyItem')) {
-      const doc = documentationText(parser, item);
-      if (doc) {
-        docs.push(doc);
-      }
-      const end = childNamed(parser, item, 'endOccurrenceUsageElement');
-      if (!end) {
-        continue;
-      }
-      const feature = featureOf(parser, end);
-      ends.push({ name: feature.name, typeName: feature.typeName ?? '' });
-    }
-  }
+  const { ends, attributes, docs } = readConnectionBody(parser, body);
   const doc = joinDocs(docs);
   db.addConnectionDef({
     name,
     ends,
+    ...(attributes.length > 0 ? { attributes } : {}),
     ...(specializes ? { specializes } : {}),
     ...(doc ? { doc } : {}),
     ...prefixesOf(parser, ctx),
@@ -2289,6 +2385,8 @@ function dispatchUsage(
       const connection = connectionFrom(parser, ctx, 'connectorPart', 'connectorEndMember');
       if (connection) {
         sink.addConnection(connection);
+      } else {
+        collectConnectionNode(parser, ctx, db, packageName);
       }
       return;
     }
@@ -2396,6 +2494,10 @@ function buildPartUsage(
     if (states.length > 0) {
       usage.states = states;
     }
+    const assertConstraints = assertLines(parser, body);
+    if (assertConstraints.length > 0) {
+      usage.assertConstraints = assertConstraints;
+    }
   }
   return usage;
 }
@@ -2485,6 +2587,35 @@ function variantLines(parser: SysMLv2Parser, body: ParserRuleContext): string[] 
     const { prefixes = [], metadataKeyword } = prefixesOf(parser, usageElement(parser, variant));
     const typed = feature.typeName ? `${feature.name} : ${feature.typeName}` : feature.name;
     lines.push([...prefixes, ...(metadataKeyword ? [metadataKeyword] : []), typed].join(' '));
+  }
+  return lines;
+}
+
+/** Unnamed and negated assertions, which the `«assert»` node and arrow cannot express (8.2.3.20). */
+function assertLines(parser: SysMLv2Parser, body: ParserRuleContext): string[] {
+  const lines: string[] = [];
+  for (const item of childrenNamed(parser, body, 'definitionBodyItem')) {
+    const usage = bodyStatement(parser, item);
+    if (!usage || ruleName(parser, usage) !== 'assertConstraintUsage') {
+      continue;
+    }
+    const negated = hasKeyword(usage, SysMLv2Lexer.NOT);
+    const reference = bareQualifiedName(childNamed(parser, usage, 'ownedReferenceSubsetting')?.getText() ?? '');
+    const feature = featureOf(parser, usage);
+    const name = reference || feature.name;
+    if (name && !negated) {
+      continue;
+    }
+    const { result } = readCalculationBody(parser, usage);
+    const words = [
+      negated ? 'not' : '',
+      name,
+      feature.typeName ? `: ${feature.typeName}` : '',
+      result ? `{${result}}` : '',
+    ].filter((word) => word.length > 0);
+    if (words.length > (negated ? 1 : 0)) {
+      lines.push(words.join(' '));
+    }
   }
   return lines;
 }
@@ -2675,6 +2806,50 @@ function bindingFrom(
   };
 }
 
+function connectorPartEnds(
+  parser: SysMLv2Parser,
+  part: ParserRuleContext,
+  partRule: 'connectorPart' | 'interfacePart',
+  endRule: 'connectorEndMember' | 'interfaceEndMember',
+): string[] {
+  const binaryName = partRule === 'connectorPart' ? 'binaryConnectorPart' : 'binaryInterfacePart';
+  const naryName = partRule === 'connectorPart' ? 'naryConnectorPart' : 'naryInterfacePart';
+  const host = childNamed(parser, part, binaryName) ?? childNamed(parser, part, naryName) ?? part;
+  return childrenNamed(parser, host, endRule)
+    .map((member) => referenceText(parser, member))
+    .filter((endpoint) => endpoint.length > 0);
+}
+
+/** `end a ::> x;` members of a connection usage name what `connect` would (7.13.2). */
+function connectionBodyEnds(parser: SysMLv2Parser, ctx: ParserRuleContext): string[] {
+  return readConnectionBody(parser, usageDefinitionBody(parser, ctx)).ends.flatMap((end) => end.references ?? []);
+}
+
+/** A connection usage that joins nothing is a rounded `«connection»` node (8.2.3.13). */
+function collectConnectionNode(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+  db: SysmlDB,
+  packageName: string | undefined,
+): void {
+  const feature = featureOf(parser, ctx);
+  if (!feature.name) {
+    return;
+  }
+  const { ends, attributes, docs } = readConnectionBody(parser, usageDefinitionBody(parser, ctx));
+  const doc = joinDocs(docs);
+  db.addConstructUsage({
+    kind: 'connection',
+    name: feature.name,
+    ...prefixesOf(parser, ctx),
+    ...(feature.typeName ? { typeName: feature.typeName } : {}),
+    ...(packageName ? { packageName } : {}),
+    ...(doc ? { doc } : {}),
+    ...(ends.length > 0 ? { ends } : {}),
+    ...(attributes.length > 0 ? { attributes } : {}),
+  });
+}
+
 function connectionFrom(
   parser: SysMLv2Parser,
   ctx: ParserRuleContext,
@@ -2682,15 +2857,11 @@ function connectionFrom(
   endRule: 'connectorEndMember' | 'interfaceEndMember',
 ): SysmlConnection | undefined {
   const part = descendant(parser, ctx, partRule, NESTED_BODY);
-  if (!part) {
-    return undefined;
-  }
-  const binaryName = partRule === 'connectorPart' ? 'binaryConnectorPart' : 'binaryInterfacePart';
-  const naryName = partRule === 'connectorPart' ? 'naryConnectorPart' : 'naryInterfacePart';
-  const host = childNamed(parser, part, binaryName) ?? childNamed(parser, part, naryName) ?? part;
-  const ends = childrenNamed(parser, host, endRule)
-    .map((member) => referenceText(parser, member))
-    .filter((endpoint) => endpoint.length > 0);
+  const ends = part
+    ? connectorPartEnds(parser, part, partRule, endRule)
+    : partRule === 'connectorPart'
+      ? connectionBodyEnds(parser, ctx)
+      : [];
   if (!ends[0] || !ends[1]) {
     return undefined;
   }
@@ -2884,8 +3055,12 @@ function specializesOf(parser: SysMLv2Parser, declaration: ParserRuleContext | u
   return names.length > 0 ? names : undefined;
 }
 
-function directionOf(parser: SysMLv2Parser, ctx: ParserRuleContext): 'in' | 'out' | 'inout' | undefined {
-  const text = descendant(parser, ctx, 'featureDirection', NESTED_BODY)?.getText();
+function directionOf(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+  stop: ReadonlySet<string> = NESTED_BODY,
+): 'in' | 'out' | 'inout' | undefined {
+  const text = descendant(parser, ctx, 'featureDirection', stop)?.getText();
   if (text === 'in' || text === 'out' || text === 'inout') {
     return text;
   }

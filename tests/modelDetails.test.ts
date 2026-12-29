@@ -93,11 +93,41 @@ describe('constraints, requirements, and cases', () => {
       calc def Empty;
     }`).getConstructDefs();
     expect(definitions[0]).toMatchObject({
-      parameters: [{ name: 'a', direction: 'in', typeName: 'Real', multiplicity: '2' }, { name: 'b' }],
-      result: 'm : Real [1]',
+      parameters: [
+        { name: 'a', direction: 'in', typeName: 'Real', multiplicity: '2' },
+        { name: 'b' },
+        { name: 'm', direction: 'out', typeName: 'Real', multiplicity: '1' },
+      ],
     });
-    expect(definitions[1]).toMatchObject({ result: 'm', parameters: [] });
-    expect(definitions[2]?.result).toBeUndefined();
+    expect(definitions[1]).toMatchObject({ parameters: [{ name: 'm', direction: 'out' }] });
+    expect(definitions.map((definition) => definition.result)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it.each([
+    ['an unnamed return', 'return : Real;', [{ direction: 'out', name: '', typeName: 'Real' }], undefined],
+    ['a return with a value', 'return r : Real = s * 2;', [{ direction: 'out', name: 'r', typeName: 'Real', value: 's * 2' }], undefined],
+    ['a result expression', 'in s : Real; s * 2', [{ direction: 'in', name: 's', typeName: 'Real' }], 's * 2'],
+    ['a redefined parameter', 'in :>> s = 3;', [{ direction: 'in', name: ':>> s', value: '3' }], undefined],
+  ])('reads %s in a definition and a usage', (_form, body, parameters, result) => {
+    const db = parse(`package Calc { calc def D { ${body} } calc u { ${body} } constraint c { ${body} } }`);
+    for (const calculation of [...db.getConstructDefs(), ...db.getConstructUsages()]) {
+      expect(calculation.parameters).toEqual(parameters);
+      expect(calculation.result).toBe(result);
+    }
+    expect(db.getConstructUsages()).toHaveLength(2);
+  });
+
+  it('keeps attributes, nested calculations, and steps out of the parameters', () => {
+    const [definition] = parse(`package Calc {
+      calc def D { doc /* Mean. */ in s : Real; attribute t : Real; calc sub : W; calc bare; action step { in x; } return r; }
+    }`).getConstructDefs();
+    expect(definition).toMatchObject({ calcs: ['sub : W', 'bare'], doc: 'Mean.', attributes: [{ name: 't', typeName: 'Real' }] });
+    expect(definition?.parameters.map((parameter) => parameter.name)).toEqual(['s', 'r']);
+  });
+
+  it('does not name a nameless calculation or constraint after its parameter', () => {
+    const db = parse('package Calc { calc { in a : Real; return m; } constraint { in x : Real; x < 1 } }');
+    expect(db.getConstructUsages()).toEqual([]);
   });
 
   it('separates assumed from required constraints of a concern and a viewpoint', () => {
@@ -171,6 +201,34 @@ describe('constraints, requirements, and cases', () => {
     expect(db.getAssertions().map(({ source, target }) => `${source} -> ${target}`)).toEqual(['Toaster -> cool', 'Toaster -> warm']);
     expect(db.getConstructUsages()).toHaveLength(1);
     expect(db.getConstructUsages()[0]).toMatchObject({ name: 'warm', typeName: 'Warm', keyword: 'assert constraint' });
+  });
+
+  it('lists unnamed and negated assertions on their owner', () => {
+    const body = `
+      assert constraint { t < 1 }
+      assert constraint : C;
+      assert constraint;
+      assert not constraint { t > 9 }
+      assert not constraint cold : C;
+      assert not Limits::k;
+      assert constraint warm : C { in a = 3; }`;
+    const rows = [
+      '{t < 1}',
+      ': C',
+      'not {t > 9}',
+      'not cold : C',
+      'not Limits::k',
+    ];
+    const db = parse(`package Rules { part def P { ${body} } part p { ${body} } assert not constraint alone : C; }`);
+    expect(db.getPartDefs()[0]?.assertConstraints).toEqual(rows);
+    expect(db.getUsages()[0]).toMatchObject({ name: 'p', assertConstraints: rows });
+    expect(db.getAssertions().map(({ source, target }) => `${source} -> ${target}`)).toEqual(['P -> warm', 'p -> warm']);
+    expect(db.getConstructUsages().map(({ name, keyword }) => `${keyword} ${name}`)).toEqual([
+      'assert constraint warm',
+      'assert constraint warm',
+      'assert not constraint alone',
+    ]);
+    expect(db.getConstructUsages()[0]?.parameters).toEqual([{ direction: 'in', name: 'a', value: '3' }]);
   });
 });
 
