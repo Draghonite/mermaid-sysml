@@ -295,3 +295,40 @@ describe('assertions of a nested part', () => {
     expect(drawn.rows).toContain('x < 1');
   });
 });
+
+describe('edges between a container and its content', () => {
+  it.each([
+    ['allocate', 'part a { part b; } allocate a to b;'],
+    ['allocate to the container', 'part a { part b; } allocate b to a;'],
+    ['flow', 'part a { part b; } flow a to b;'],
+    ['message', 'part a { part b; } message m from a to b;'],
+    ['bind', 'part a { part b; } bind a = b;'],
+    ['subset', 'part a { part b :> a; }'],
+    ['redefine', 'part a { part b :>> a; }'],
+    ['a nested port', 'part a { part b { port y; } } flow from a to a.b.y;'],
+    ['a port two levels down', 'part a { port x; part b { part c { port z; } } } flow from a.x to a.b.c.z;'],
+    ['actions', 'action a { action b { action c; } } allocate a to b;'],
+    ['states', 'state def S { state a { state b; } } allocate S to a;'],
+  ])('draws the blocks without the line: %s', async (_name, source) => {
+    const drawn = await draw(source);
+    expect(drawn.frames.length).toBeGreaterThan(1);
+    expect(drawn.kinds).toEqual([]);
+  });
+
+  it('keeps the line from a port of the container to a direct child', async () => {
+    const drawn = await draw('part a { port x; part b { port y; } } bind a.x = b.y;');
+    expect(drawn.kinds).toHaveLength(1);
+  });
+
+  it('keeps the line from an occurrence to its portion', async () => {
+    const drawn = await draw('occurrence def O { timeslice t; }');
+    expect(drawn.kinds.filter((kind) => kind.includes('portion'))).toHaveLength(1);
+  });
+
+  it('joins parts and ports that are named by what they redefine', async () => {
+    const drawn = await draw('part a { part :>> x; part y; connect x to y; }');
+    expect(drawn.lines).toHaveLength(1);
+    expect(drawn.frames.map((frame) => frame.name)).toContain('x');
+    expect(drawn.kinds.filter((kind) => kind.includes('redefine'))).toEqual([]);
+  });
+});

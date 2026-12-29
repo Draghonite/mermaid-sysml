@@ -180,6 +180,8 @@ export interface SysmlDependency {
 export interface SysmlSatisfaction {
   requirement: string;
   by: string;
+  /** Set by `not satisfy` (7.21.4). */
+  negated?: boolean;
 }
 
 /** An `in` / `out` / `inout item` parameter of an action definition. */
@@ -592,6 +594,8 @@ export interface SysmlRelationship {
   target: string;
   label?: string;
   multiplicity?: string;
+  /** Set on a `satisfy` that is asserted to be false. */
+  negated?: boolean;
 }
 
 /**
@@ -1114,6 +1118,7 @@ export class SysmlDB implements DiagramDB {
         source,
         target: satisfaction.requirement,
         ...(feature ? { label: feature } : {}),
+        ...(satisfaction.negated ? { negated: true } : {}),
       });
     }
 

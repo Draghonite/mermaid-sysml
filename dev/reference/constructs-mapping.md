@@ -103,7 +103,7 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`requirementDefinition`, `concernDefinition`, `caseDefinition`, `useCaseDefinition`, `verificationCaseDefinition`, `analysisCaseDefinition`).
   - Model Builder: `src/parser/modelBuilder.ts` (`collectRequirement`, `collectRequirementLike`, `collectRequirementReferences`, `collectCaseLike`, `collectSatisfaction`).
   - Database: `src/sysmlDb.ts` (`getRequirements`, `getConstructDefs`, `getConstructUsages`, `getSatisfactions`, `getUsageReferences`).
-  - Renderer: `src/sysmlRenderer.ts` (`«requirement»`, `«concern»`, and case nodes; `«satisfy»`, `«verify»`, `«include»`, `«frame»`, `«assume»`, and `«require»` edges).
+  - Renderer: `src/sysmlRenderer.ts` (`«requirement»`, `«concern»`, and case nodes; `«satisfy»`, `«not satisfy»`, `«verify»`, `«include»`, `«frame»`, `«assume»`, and `«require»` edges).
   - Tests: `tests/requirements.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`.
 
 ## 11. Views, Viewpoints & Renderings

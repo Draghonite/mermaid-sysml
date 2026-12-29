@@ -95,6 +95,10 @@ A rule marked **Project choice** is a decision of this repository, not a require
 - `flow of Item from part.port to part.port` attaches to those nested ports (8.2.3.16).
 - `bind a = b` is a solid edge labeled `=` between the two usages (8.2.3.13).
 - `assert constraint` is an `«assert»` arrow from the asserting usage or definition to the constraint. The asserted constraint is a rounded `«assert constraint»` usage (8.2.3.20).
+- `not satisfy` and `assert not satisfy` state that the requirement is not satisfied (7.21.4, page 168). **Project choice:** the arrow is labeled `«not satisfy»`, because the figure has no mark for negation (8.2.3.21, page 277), and Grid View gives it no `×`.
+- A nameless nested part or port takes the name of the feature it redefines (7.6.5, page 74), so `part :>> x;` is drawn as `x`. It draws no redefinition arrow to itself. A nameless one in a package stays blank.
+- `send`, `accept`, `assign`, and transition triggers are drawn as written, with each gap as one space (8.2.3.17, pages 260 and 263; 8.2.3.18, page 268).
+- **Project choice:** an edge between an element and a box nested in it draws no line, except from a port of the element to a direct child or that child's port.
 - An unnamed or negated assertion in a `part def` or `part` is a row in its `assert constraints` compartment, as `{t < 1}` or `not c : C` (8.2.3.20, page 272). The node and arrow have no mark for negation, so they never show a negated assertion of an owner. **Project choice:** a named one in a package has no owner, so it is an `«assert not constraint»` node.
 - The `result` compartment of a calculation or constraint is its final expression (8.2.3.19, page 270). A `return` feature is an `out` row in `parameters`, even when unnamed (7.19.2, page 156; 8.2.3.17, page 256).
 - A connection usage whose `end` features reference at least two elements is drawn like `connect` (7.13.2, page 103). **Project choice:** Table 11 (page 98) shows that form as a node; the line is used because it shows what is joined. One that references fewer is a rounded `«connection»` node with an `ends` compartment (8.2.3.13, page 247).

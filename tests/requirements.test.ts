@@ -148,3 +148,57 @@ describe('connection definitions and requirements', () => {
     }
   });
 });
+
+describe('negated satisfy', () => {
+  const source = `sysml-beta
+    requirement r; requirement ok; part p { part q; } viewpoint v;
+    not satisfy r by p;
+    assert not satisfy r by p.q;
+    assert satisfy ok by p;
+    view w { not satisfy v; }
+    view g { expose r; expose ok; expose p; render asElementTable; }`;
+
+  it('labels the arrow and leaves the statement out of the relationship matrix', async () => {
+    const db = new SysmlDB();
+    parseSysml(source, db);
+    expect(db.getSatisfactions()).toEqual([
+      { requirement: 'r', by: 'p', negated: true },
+      { requirement: 'r', by: 'p.q', negated: true },
+      { requirement: 'ok', by: 'p' },
+      { requirement: 'v', by: 'w', negated: true },
+    ]);
+    const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    host.id = 'negated-satisfy';
+    document.body.append(host);
+    try {
+      await renderer.draw(source, host.id, '11.0.0', { db } as never);
+      const labels = [...host.querySelectorAll('.sysml-edge-label')].map((label) => label.textContent);
+      expect(labels.filter((label) => label?.includes('satisfy')).sort()).toEqual([
+        '«not satisfy»',
+        '«not satisfy»',
+        '«not satisfy» q',
+        '«satisfy»',
+      ]);
+      expect([...host.querySelectorAll('text')].filter((text) => text.textContent === '×')).toHaveLength(1);
+    } finally {
+      host.remove();
+    }
+  });
+});
+
+describe('a requirement nested in a requirement', () => {
+  const nested = 'requirement inner { doc /* Inner. */ subject s : S; require constraint { x > 1 } frame c; }';
+
+  it('keeps its contents out of the outer usage', () => {
+    const db = new SysmlDB();
+    parseSysml(`sysml-beta\nrequirement outer { doc /* Outer. */ ${nested} }`, db);
+    expect(db.getRequirements()).toEqual([{ name: 'outer', constraints: [], doc: 'Outer.' }]);
+  });
+
+  it('keeps its documentation out of the outer definition', () => {
+    const db = new SysmlDB();
+    parseSysml(`sysml-beta\nrequirement def Outer { ${nested} }`, db);
+    expect(db.getRequirements()).toMatchObject([{ name: 'inner', doc: 'Inner.' }]);
+    expect(db.getConstructDefs()[0]?.doc).toBeUndefined();
+  });
+});

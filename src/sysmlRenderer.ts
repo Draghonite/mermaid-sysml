@@ -1425,7 +1425,7 @@ function layoutEdges(
       edges.push({
         id: `satisfy-${index}`,
         kind: 'satisfy',
-        label: `${guillemet('satisfy')}${feature}`,
+        label: `${guillemet(relationship.negated ? 'not satisfy' : 'satisfy')}${feature}`,
         sources: [relationship.source],
         targets: [relationship.target],
       });
@@ -1832,7 +1832,7 @@ function featureEdges(usages: SysmlPartUsage[], boxes: BoxModel[]): LayoutEdge[]
       edges.push({ id: `subset-${id}`, kind: 'subset', sources: [id], targets: [subset] });
     }
     const redefined = resolve(usage.redefines);
-    if (redefined && nodes.has(id)) {
+    if (redefined && redefined !== id && nodes.has(id)) {
       edges.push({ id: `redefine-${id}`, kind: 'redefine', sources: [id], targets: [redefined] });
     }
     for (const child of usage.children ?? []) {
@@ -1843,6 +1843,24 @@ function featureEdges(usages: SysmlPartUsage[], boxes: BoxModel[]): LayoutEdge[]
     walk(usage, usage.name, usage.owner);
   }
   return edges;
+}
+
+/** ELK cannot join a box to what is nested in it. From a port of the box it reaches only the box's direct children. */
+function withoutContainerEdges(edges: LayoutEdge[], boxes: BoxModel[]): LayoutEdge[] {
+  const nestedIds = new Set(boxes.filter((box) => box.usage).map((box) => box.id));
+  const portOwners = new Map(
+    boxes.flatMap((box) => box.ports.map((port) => [portElementId(box.id, port.name), box.id] as const)),
+  );
+  const holds = (outer: string, inner: string): boolean => {
+    const outerBox = portOwners.get(outer) ?? outer;
+    const innerBox = portOwners.get(inner) ?? inner;
+    const nested = nestedIds.has(innerBox) && innerBox.startsWith(`${outerBox}/`);
+    return nested && !(portOwners.has(outer) && isDirectChild(outerBox, innerBox));
+  };
+  return edges.filter((edge) => {
+    const [source = '', target = ''] = [edge.sources[0], edge.targets[0]];
+    return !holds(source, target) && !holds(target, source);
+  });
 }
 
 function markParallel(box: BoxModel): void {
@@ -2311,7 +2329,7 @@ function gridBoxes(db: SysmlDB): BoxModel[] {
       return { name: simple, ...gridElement(db, simple) };
     });
     const names = new Set(elements.map((element) => element.name));
-    const marks = db.getSatisfactions().filter((link) => names.has(link.requirement) && names.has(link.by));
+    const marks = db.getSatisfactions().filter((link) => !link.negated && names.has(link.requirement) && names.has(link.by));
     const rowHeaders = [...new Set(marks.map((link) => link.requirement))];
     const columnHeaders = [...new Set(marks.map((link) => link.by))];
     const table = gridTable(
@@ -4413,6 +4431,7 @@ export const renderer: DiagramRenderer = {
     rootUsages = rootUsages.filter((usage) => keptIds.has(usage.name));
     attachAliases(boxes, db.getAliases());
     edges.push(...featureEdges(rootUsages, boxes));
+    edges = withoutContainerEdges(edges, boxes);
     const usageEdges: LayoutEdge[] = [];
     const usageNodes = new Map(
       [...interiors.filter((interior) => keptIds.has(interior.name)), ...rootUsages].map(

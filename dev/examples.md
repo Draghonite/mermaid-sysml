@@ -682,6 +682,17 @@ title Toaster calculations
 %% include: ./models/calculation.sysml
 ```
 
+## Redefinitions, triggers, and negated satisfy
+
+Reference model `dev/models/corrected-output.sysml`. A nameless `part :>> lever` takes the name of what it redefines (7.6.5). `send`, `accept`, `assign`, and transition triggers keep the author's spacing (8.2.3.17, 8.2.3.18). `not satisfy` is a `«not satisfy»` arrow (7.21.4). The `allocate` from `kitchen` to its own `shelf` draws no line.
+
+```mermaid
+sysml-beta
+title Toaster corrections
+
+%% include: ./models/corrected-output.sysml
+```
+
 ## Package imports
 
 Reference model `dev/models/package-import.sysml`. An import is a dashed arrow between packages labeled `«import»`, `«import»*`, or `«import»**` (8.2.3.5). A namespace that is imported and not declared here is a dashed package.

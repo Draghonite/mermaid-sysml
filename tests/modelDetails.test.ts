@@ -427,3 +427,64 @@ describe('connections, flows, and views', () => {
     expect(definition).toMatchObject({ variants: ['red : Red', 'ref blue'], states: ['#fresh glow : Glow :> base [2]'] });
   });
 });
+
+describe('text as the author wrote it', () => {
+  it('names the receiver and the port of send and accept actions', () => {
+    const texts = run(`
+      action a send S(1, 2) via p to q; action b send s to q; action c send s via p; action d send x;
+      action e accept m : M via a.p; action f accept when x > 5; action g accept after 5 [s];
+      action h accept m   :
+        M;
+    `)?.controls?.map((control) => control.text);
+    expect(texts).toEqual([
+      'S(1, 2) via p to q',
+      's to q',
+      's via p',
+      'x',
+      'm : M via a.p',
+      'when x > 5',
+      'after 5 [s]',
+      'm : M',
+    ]);
+  });
+
+  it('keeps the whole path and value of an assignment', () => {
+    const texts = run('assign x := y + 1; assign a.b.c := f(1, 2); assign x:=y+1;')?.controls?.map((control) => control.text);
+    expect(texts).toEqual(['x := y + 1', 'a.b.c := f(1, 2)', 'x := y+1']);
+  });
+
+  it('keeps the spacing of a transition trigger', () => {
+    const definition = parse(`state def S { state a; state b;
+      transition first a accept m : M via p then b;
+      transition first b accept when x > 5 then a;
+    }`).getStateDefs()[0];
+    expect(definition?.transitions.map((transition) => transition.trigger)).toEqual(['m : M via p', 'when x > 5']);
+  });
+});
+
+describe('a nameless redefinition', () => {
+  it('takes the name of what it redefines when it is nested', () => {
+    const db = parse(`
+      part def B :> A { part :>> A::w { part :>> u; } port :>> q; }
+      part b : B { part :>> w; part named :>> w; port :>> q : ~Q; }
+      part :>> b;
+    `);
+    const nested = db.getUsages().filter((usage) => usage.owner === 'B');
+    expect(nested.map((usage) => usage.name)).toEqual(['w', 'q']);
+    expect(nested[0]).toMatchObject({ redefines: 'A::w', children: [{ name: 'u', owner: 'w' }] });
+    const [first, second] = db.getRootPartUsages();
+    expect(first?.children?.map((child) => child.name)).toEqual(['w', 'named']);
+    expect(first?.ports?.map((port) => port.name)).toEqual(['q']);
+    expect(second?.name).toBe('');
+  });
+});
+
+describe('bodies that are not drawn yet', () => {
+  it.each(['state s { BODY }', '#Safety k { BODY }', 'part a { ref r { BODY } }', 'part a { timeslice t { BODY } }'])(
+    'keeps the content of %s out of its owner',
+    (source) => {
+      const db = parse(source.replace('BODY', 'part leak; attribute leak2; port leak3;'));
+      expect(JSON.stringify([db.getUsages(), db.getRootPartUsages()])).not.toContain('leak');
+    },
+  );
+});

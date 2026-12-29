@@ -587,19 +587,22 @@ function controlFrom(
     return { kind: 'terminate', name: claim('terminate') };
   }
   if (kind === 'sendNode') {
-    const params = descendants(parser, node, 'nodeParameter')
-      .map((parameter) => parameter.getText())
-      .filter((text) => text.length > 0);
-    const text = params.length > 1 ? `${params[0]} to ${params[1]}` : params[0];
+    const text = ['nodeParameterMember', 'senderReceiverPart']
+      .map((part) => writtenText(parser, childNamed(parser, node, part)))
+      .filter((part) => part.length > 0)
+      .join(' ');
     return { kind: 'send', name: claim('send'), ...(text ? { text } : {}) };
   }
   if (kind === 'acceptNode') {
-    const text = descendant(parser, node, 'acceptParameterPart', NESTED_BODY)?.getText();
+    const text = writtenText(parser, descendant(parser, node, 'acceptParameterPart', NESTED_BODY));
     return { kind: 'accept', name: claim('accept'), ...(text ? { text } : {}) };
   }
   if (kind === 'assignmentNode') {
-    const target = descendant(parser, node, 'featureChainMember', NESTED_BODY)?.getText() ?? '';
-    const value = descendants(parser, node, 'nodeParameter')[0]?.getText() ?? '';
+    const declaration = childNamed(parser, node, 'assignmentNodeDeclaration') ?? node;
+    const target = ['assignmentTargetMember', 'featureChainMember']
+      .map((part) => writtenText(parser, childNamed(parser, declaration, part)))
+      .join('');
+    const value = writtenText(parser, childNamed(parser, declaration, 'nodeParameterMember'));
     const text = target && value ? `${target} := ${value}` : target || value;
     return { kind: 'assign', name: claim('assign'), ...(text ? { text } : {}) };
   }
@@ -1053,7 +1056,7 @@ function readRequirementUsageBody(parser: SysMLv2Parser, body: ParserRuleContext
   const collected: RequirementUsageBody = { docs: [], stakeholders: [], frames: [], constraints: [] };
   const stop = new Set(['requirementBody']);
   for (const item of childrenNamed(parser, body, 'requirementBodyItem')) {
-    const doc = documentationText(parser, item);
+    const doc = documentationText(parser, item, stop);
     if (doc) {
       collected.docs.push(doc);
     }
@@ -1136,6 +1139,7 @@ function collectRequirementLike(
   const name = identificationName(parser, declaration);
   const specializes = specializesOf(parser, declaration);
   const body = childNamed(parser, ctx, 'requirementBody');
+  const stop = new Set(['requirementBody']);
   const docs: string[] = [];
   const requirements: string[] = [];
   const stakeholders: string[] = [];
@@ -1144,7 +1148,7 @@ function collectRequirementLike(
   if (body) {
     collectRequirementReferences(parser, body, db, packageName, name, kind);
     for (const item of childrenNamed(parser, body, 'requirementBodyItem')) {
-      const doc = documentationText(parser, item);
+      const doc = documentationText(parser, item, stop);
       if (doc) {
         docs.push(doc);
       }
@@ -1157,19 +1161,19 @@ function collectRequirementLike(
         }
         continue;
       }
-      const subjectUsage = descendant(parser, item, 'subjectUsage');
+      const subjectUsage = descendant(parser, item, 'subjectUsage', stop);
       if (subjectUsage) {
         const feature = featureOf(parser, subjectUsage);
         subject = { name: feature.name, ...(feature.typeName ? { typeName: feature.typeName } : {}) };
       }
-      const stakeholder = descendant(parser, item, 'stakeholderUsage');
+      const stakeholder = descendant(parser, item, 'stakeholderUsage', stop);
       if (stakeholder && (kind === 'viewpoint' || kind === 'concern')) {
         const feature = featureOf(parser, stakeholder);
         if (feature.name) {
           stakeholders.push(feature.typeName ? `${feature.name} : ${feature.typeName}` : feature.name);
         }
       }
-      const constraint = descendant(parser, item, 'requirementConstraintMember');
+      const constraint = descendant(parser, item, 'requirementConstraintMember', stop);
       if (constraint) {
         const kindText = descendant(parser, constraint, 'requirementKind')?.getText();
         const expression = descendant(parser, constraint, 'ownedExpression');
@@ -1537,7 +1541,7 @@ function stateMemberFrom(parser: SysMLv2Parser, usage: ParserRuleContext, exhibi
 function transitionFrom(parser: SysMLv2Parser, transition: ParserRuleContext): SysmlStateTransition | undefined {
   const source = descendant(parser, transition, 'featureChainMember')?.getText();
   const target = descendant(parser, transition, 'transitionSuccession')?.getText();
-  const trigger = descendant(parser, transition, 'acceptParameterPart')?.getText();
+  const trigger = writtenText(parser, descendant(parser, transition, 'acceptParameterPart'));
   const guardNode = descendant(parser, transition, 'guardExpressionMember');
   const expression = guardNode ? descendant(parser, guardNode, 'ownedExpression') : undefined;
   const guard = expression ? spacedText(parser, expression) : undefined;
@@ -1572,7 +1576,7 @@ function collectViewUsage(
         const requirement = bareQualifiedName(descendant(parser, satisfy, 'ownedReferenceSubsetting', NESTED_BODY)?.getText() ?? '');
         const by = descendant(parser, satisfy, 'featureChainMember', NESTED_BODY)?.getText() ?? '';
         if (requirement) {
-          db.addSatisfaction({ requirement, by: by || feature.name });
+          db.addSatisfaction({ requirement, by: by || feature.name, ...negationOf(satisfy) });
         }
       }
       const rendering = descendant(parser, item, 'viewRenderingUsage');
@@ -2205,14 +2209,15 @@ function collectRequirement(
   let subject: { name: string; typeName?: string } | undefined;
   let frame: string | undefined;
   const constraints: SysmlRequirementConstraint[] = [];
+  const stop = new Set(['requirementBody']);
   if (body) {
     collectRequirementReferences(parser, body, db, packageName, name, 'requirement');
     for (const item of childrenNamed(parser, body, 'requirementBodyItem')) {
-      const doc = documentationText(parser, item);
+      const doc = documentationText(parser, item, stop);
       if (doc) {
         docs.push(doc);
       }
-      const subjectUsage = descendant(parser, item, 'subjectUsage');
+      const subjectUsage = descendant(parser, item, 'subjectUsage', stop);
       if (subjectUsage) {
         const feature = featureOf(parser, subjectUsage);
         subject = {
@@ -2220,11 +2225,11 @@ function collectRequirement(
           ...(feature.typeName ? { typeName: feature.typeName } : {}),
         };
       }
-      const framed = descendant(parser, item, 'framedConcernUsage');
+      const framed = descendant(parser, item, 'framedConcernUsage', stop);
       if (framed) {
         frame = nonempty(descendant(parser, framed, 'ownedReferenceSubsetting')?.getText());
       }
-      const constraint = descendant(parser, item, 'requirementConstraintMember');
+      const constraint = descendant(parser, item, 'requirementConstraintMember', stop);
       if (constraint) {
         const kindText = descendant(parser, constraint, 'requirementKind')?.getText();
         const expression = descendant(parser, constraint, 'ownedExpression');
@@ -2254,7 +2259,12 @@ function collectSatisfaction(parser: SysMLv2Parser, ctx: ParserRuleContext, db: 
   if (!requirement) {
     return;
   }
-  db.addSatisfaction({ requirement, by });
+  db.addSatisfaction({ requirement, by, ...negationOf(ctx) });
+}
+
+/** `not satisfy` and `assert not satisfy` state that the requirement is not satisfied (7.21.4). */
+function negationOf(satisfy: ParserRuleContext): { negated?: true } {
+  return hasKeyword(satisfy, SysMLv2Lexer.NOT) ? { negated: true } : {};
 }
 
 function collectEnumerationDefinition(
@@ -2367,10 +2377,10 @@ function dispatchUsage(
   }
   switch (ruleName(parser, ctx)) {
     case 'partUsage':
-      sink.addPart(buildPartUsage(parser, ctx, db, packageName));
+      sink.addPart(buildPartUsage(parser, ctx, db, packageName, owner));
       return;
     case 'portUsage':
-      sink.addPort(buildPortUsage(parser, ctx));
+      sink.addPort(buildPortUsage(parser, ctx, owner));
       return;
     case 'attributeUsage':
       sink.addAttribute(owner === undefined ? buildRootAttribute(parser, ctx) : buildAttribute(parser, ctx));
@@ -2451,9 +2461,16 @@ function dispatchUsage(
       return;
     default:
       for (const child of childRules(ctx)) {
-        dispatchUsage(parser, child, sink, db, packageName, owner);
+        if (!/Body$/.test(ruleName(parser, child))) {
+          dispatchUsage(parser, child, sink, db, packageName, owner);
+        }
       }
   }
+}
+
+/** A nameless nested feature takes the name of the one it redefines (7.6.5). */
+function effectiveName(feature: FeatureInfo, owner: string | undefined): string {
+  return feature.name || (owner && feature.redefines ? simpleName(feature.redefines) : '');
 }
 
 function buildPartUsage(
@@ -2461,11 +2478,12 @@ function buildPartUsage(
   ctx: ParserRuleContext,
   db: SysmlDB,
   packageName: string | undefined,
+  owner: string | undefined,
 ): SysmlPartUsage {
   const feature = featureOf(parser, ctx);
   const usage: SysmlPartUsage = {
     kind: 'part',
-    name: feature.name,
+    name: effectiveName(feature, owner),
     typeName: feature.typeName ?? '',
     ...prefixesOf(parser, ctx),
   };
@@ -2643,11 +2661,11 @@ function stateLines(parser: SysMLv2Parser, body: ParserRuleContext): string[] {
   return lines;
 }
 
-function buildPortUsage(parser: SysMLv2Parser, ctx: ParserRuleContext): SysmlPortUsage {
+function buildPortUsage(parser: SysMLv2Parser, ctx: ParserRuleContext, owner: string | undefined): SysmlPortUsage {
   const feature = featureOf(parser, ctx);
   const usage: SysmlPortUsage = {
     kind: 'port',
-    name: feature.name,
+    name: effectiveName(feature, owner),
     conjugate: feature.conjugate,
   };
   if (feature.typeName) {
@@ -3021,6 +3039,25 @@ function collectPerform(
   }
 }
 
+/** Source text on one line, with a space only where the author left a gap. */
+function writtenText(parser: SysMLv2Parser, ctx: ParserRuleContext | undefined): string {
+  if (!ctx) {
+    return '';
+  }
+  const interval = ctx.getSourceInterval();
+  let text = '';
+  let end = 0;
+  for (let index = interval.start; index <= interval.stop; index += 1) {
+    const token = parser.tokenStream.get(index);
+    if (!token.text || token.channel !== 0) {
+      continue;
+    }
+    text += text && token.start > end + 1 ? ` ${token.text}` : token.text;
+    end = token.stop;
+  }
+  return text;
+}
+
 function spacedText(parser: SysMLv2Parser, ctx: ParserRuleContext): string {
   const interval = ctx.getSourceInterval();
   let text = '';
@@ -3067,8 +3104,12 @@ function directionOf(
   return undefined;
 }
 
-function documentationText(parser: SysMLv2Parser, ctx: ParserRuleContext): string | undefined {
-  const doc = ruleName(parser, ctx) === 'documentation' ? ctx : descendant(parser, ctx, 'documentation');
+function documentationText(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+  stop?: ReadonlySet<string>,
+): string | undefined {
+  const doc = ruleName(parser, ctx) === 'documentation' ? ctx : descendant(parser, ctx, 'documentation', stop);
   if (!doc) {
     return undefined;
   }
