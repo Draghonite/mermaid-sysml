@@ -51,10 +51,10 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **PDF Reference:** Clause 7.12 (p. 93), Clause 7.13 (p. 95), Clause 7.14 (p. 106), Clause 8.2.2.12 (p. 207), Clause 8.2.2.13 (p. 208), Clause 8.2.2.14 (p. 209), Clause 8.2.3.12 (p. 242), Clause 8.2.3.13 (p. 246), Clause 8.2.3.14 (p. 249), Clause 8.3.12 (p. 323), Clause 8.3.13 (p. 328), Clause 8.3.14 (p. 332), Table 10 (p. 94), Table 11 (p. 97), Table 12 (p. 107).
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`portDefinition`, `connectionDefinition`, `connectionUsage`, `interfaceDefinition`, `interfaceUsage`, `bindingConnectorAsUsage`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectPortDefinition`, `collectConnectionDefinition`, `collectInterfaceDefinition`, `readConnectionBody`, `connectionFrom`, `collectConnectionNode`, `interfaceConnectionFrom`, `bindingFrom`).
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectPortDefinition`, `collectPortBody`, `collectConnectionDefinition`, `collectInterfaceDefinition`, `readConnectionBody`, `connectionFrom`, `collectConnectionNode`, `interfaceConnectionFrom`, `bindingFrom`).
   - Database: `src/sysmlDb.ts` (`getPortDefs`, `getConnectionDefs`, `getInterfaceDefs`, `getConnections`, `getPartDefInteriors`, `getBindings`).
   - Renderer: `src/sysmlRenderer.ts` (Port boxes on boundaries, solid connection edges, a filled dot for n-ary connections, interface nodes).
-  - Tests: `tests/connections.test.ts`, `tests/parser.test.ts`, `tests/models.test.ts`.
+  - Tests: `tests/connections.test.ts`, `tests/parser.test.ts`, `tests/models.test.ts`, `tests/missingRows.test.ts`.
 
 ## 6. Allocations & Flows
 - **Summary:** Mappings across system structures (`allocation`) and transfers of payloads between interacting occurrences (`flow`, `message`, `succession flow`).
@@ -71,10 +71,10 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **PDF Reference:** Clause 7.17 (p. 117), Clause 8.2.2.17 (p. 211), Clause 8.2.3.17 (p. 254), Clause 8.3.17 (p. 338), Table 15 (p. 119), Table 16 (p. 133).
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`actionDefinition`, `actionUsage`, `controlNode`, `successionAsUsage`, `actionTargetSuccession`, `guardedSuccession`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectActionDefinition`, `collectActionUsage`, `collectActionFlows`, `controlFrom`, `collectPerform`).
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectActionDefinition`, `collectActionUsage`, `readActionBodyItem`, `collectActionFlows`, `controlFrom`, `collectPerform`).
   - Database: `src/sysmlDb.ts` (`getActionDefs`, `getActionUsages`, `getPerforms`, `getUsageReferences`).
   - Renderer: `src/sysmlRenderer.ts` (Action flow view, swimlanes, control node symbols, `«if»` and `«loop»` compartments, `«perform»` edges).
-  - Tests: `tests/actions.test.ts`, `tests/specGaps.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`.
+  - Tests: `tests/actions.test.ts`, `tests/specGaps.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`, `tests/missingRows.test.ts`.
 
 ## 8. States & Transitions
 - **Summary:** State-based behavior (`state`), entry/do/exit actions, parallel states, and transition usages with triggers, guards, and effects, with or without `first`.
@@ -101,10 +101,10 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
 - **PDF Reference:** Clause 7.21 (p. 161), Clause 7.22 (p. 169), Clause 7.23 (p. 170), Clause 7.24 (p. 173), Clause 7.25 (p. 177), Clause 8.2.2.21 (p. 220), Clause 8.2.2.22 (p. 221), Clause 8.2.2.23 (p. 222), Clause 8.2.2.24 (p. 222), Clause 8.2.2.25 (p. 222), Clause 8.2.3.21 (p. 272), Clause 8.2.3.22 (p. 278), Clause 8.2.3.23 (p. 278), Clause 8.2.3.24 (p. 280), Clause 8.2.3.25 (p. 281), Clause 8.3.21 (p. 383), Clause 8.3.22 (p. 398), Clause 8.3.23 (p. 403), Clause 8.3.24 (p. 406), Clause 8.3.25 (p. 410), Table 20 (p. 163), Table 21 (p. 171), Table 22 (p. 174), Table 23 (p. 178).
 - **Application Handling:**
   - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`requirementDefinition`, `concernDefinition`, `caseDefinition`, `useCaseDefinition`, `verificationCaseDefinition`, `analysisCaseDefinition`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectRequirement`, `collectRequirementLike`, `collectRequirementReferences`, `collectCaseLike`, `collectSatisfaction`).
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectRequirement`, `collectRequirementLike`, `readRequirementBody`, `collectRequirementReferences`, `collectCaseLike`, `collectSatisfaction`).
   - Database: `src/sysmlDb.ts` (`getRequirements`, `getConstructDefs`, `getConstructUsages`, `getSatisfactions`, `getUsageReferences`).
-  - Renderer: `src/sysmlRenderer.ts` (`«requirement»`, `«concern»`, and case nodes; `«satisfy»`, `«not satisfy»`, `«verify»`, `«include»`, `«frame»`, `«assume»`, and `«require»` edges).
-  - Tests: `tests/requirements.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`.
+  - Renderer: `src/sysmlRenderer.ts` (`«requirement»`, `«satisfy requirement»`, `«concern»`, and case nodes; `«satisfy»`, `«not satisfy»`, `«verify»`, `«include»`, `«frame»`, `«assume»`, and `«require»` edges).
+  - Tests: `tests/requirements.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`, `tests/missingRows.test.ts`.
 
 ## 11. Views, Viewpoints & Renderings
 - **Summary:** Specification of view artifacts (`view`), stakeholder perspectives (`viewpoint`), and formatting/rendering (`rendering`), supporting the 8 standard views (Table 34).

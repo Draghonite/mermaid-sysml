@@ -704,6 +704,17 @@ title Toaster states
 %% include: ./models/state-forms.sysml
 ```
 
+## Parameters, requirement contents, and satisfy
+
+Reference model `dev/models/missing-rows.sysml`. Every `in`, `out`, or `inout` feature is a row with its type, multiplicity, and value, under `parameters` for an action or a case (8.2.3.17) and under `directed features` for a port definition (8.2.3.12). The arrow on `feed` is reversed, because `~TrayPort` is conjugated (7.12.3). A requirement lists its attributes, subject, actors, stakeholders, frames, and constraints (8.2.3.21). `satisfy requirement quickToast : TouchSafety` declares a requirement of its own, and `satisfy` without `by` starts at the enclosing part (7.21.4).
+
+```mermaid
+sysml-beta
+title Toaster requirements
+
+%% include: ./models/missing-rows.sysml
+```
+
 ## Package imports
 
 Reference model `dev/models/package-import.sysml`. An import is a dashed arrow between packages labeled `«import»`, `«import»*`, or `«import»**` (8.2.3.5). A namespace that is imported and not declared here is a dashed package.

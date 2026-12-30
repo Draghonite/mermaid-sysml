@@ -80,7 +80,7 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 
 ## Current State & Known Gotchas (Update Before Compacting)
 
-- **Active focus:** `feat/additional-constructs`: closing gaps against Clause 8.2.3. Wrong or failing output and states are done. Next are missing rows (action parameters other than `item`, `port def` features, requirement usage members) and the remaining `satisfy` forms.
+- **Active focus:** `feat/additional-constructs`: closing gaps against Clause 8.2.3. Wrong or failing output, states, missing rows, and `satisfy` forms are done. What remains is the list below.
 - **Open:**
   - An `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
   - `bestPacking` weighs connector length against area (`LINK_WEIGHT`), which cut All view crossings on the primary layout model from 203 to 103 (top package hidden) and 214 to 176 (shown). It shortens connectors and does not count crossings, so a small size change can still raise them in one view; compare several views before blaming a change.
@@ -100,7 +100,13 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
   - Two parts that exhibit states with bodies and the same name produce two boxes with mixed contents. So do a package-level `state` and an exhibited one with a body.
   - `exhibit state` uses the `«exhibit»` arrow in every form; the specification's example (page 148) joins it to its part with a hollow diamond.
   - In `dev/models/rover-system.sysml`, the `extPowerIn` and `extCmdIn` port labels on `Rover` run into the neighboring box. The overlap tests compare boxes only, so they do not catch it.
-  - In the same model, `satisfy requirement x : R by rover` draws no arrow, because `collectSatisfaction` reads only a referenced requirement. `satisfy r;` without `by` also draws none. `allocate` inside `part rover` draws no arrow (cause not investigated).
+  - Several arrows from one part that has ports can start at its rounded corners, slightly off the outline (see `toaster` in `dev/models/missing-rows.sysml`).
+  - `satisfy g.r1` draws no arrow, because a requirement nested in a requirement usage has no box. `satisfy r;` inside an action, item, port, requirement, or `view def` draws none either, and neither does one in a part shown only as a row.
+  - The body of `satisfy requirement x : R { … }` is shown, but its `frame`, `assume`, and `require` references draw no arrows.
+  - An `assume` or `require` constraint with neither a name nor an expression, such as one with only a `doc`, is not shown.
+  - A value written with `default` or `:=` is shown with `=`.
+  - An undirected `item` in an action body is still listed in `parameters`.
+  - In `dev/models/rover-system.sysml`, `allocate` inside `part rover` draws no arrow (cause not investigated).
   - `assert constraint` inside an action, item, or requirement definition is dropped. Inside a part shown only as a row, its box has no `«assert»` arrow and its unnamed or negated forms do not appear.
   - An `«assert»` arrow from a nested part can run along its outer part's border, with its label on the package edge (see `lever` in `dev/models/assert-forms.sysml`).
   - Two asserted constraints with the same name in different owners share one box id, so both boxes show the contents of the last one.

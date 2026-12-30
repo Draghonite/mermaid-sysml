@@ -84,7 +84,7 @@ describe('connection definitions and requirements', () => {
         shortName: 'R01',
         doc: 'A sensor that is reporting on schedule is never shown as weak.',
         subject: { name: 'link', typeName: 'StatusLink' },
-        frame: 'trustTheStatus',
+        frames: ['trustTheStatus'],
         constraints: [{ kind: 'require', text: 'link.monitor.weakAfter > link.sensor.heartbeatInterval' }],
       },
     ]);
