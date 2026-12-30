@@ -77,6 +77,7 @@ export function standardViews(db: SysmlDB): StandardViewId[] {
     db.getConnectionDefs().length > 0 ||
     db.getEnumDefs().length > 0 ||
     db.getRequirements().length > 0 ||
+    db.getSatisfactions().some((satisfaction) => satisfaction.usage) ||
     db.getActionDefs().length > 0 ||
     db.getActionUsages().length > 0 ||
     db.getStateDefs().length > 0 ||

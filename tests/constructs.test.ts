@@ -223,9 +223,12 @@ describe('additional definition nodes', () => {
     ]);
     expect(db.getConstructDefs()[0]?.attributes[0]).toMatchObject({ name: 'slices', typeName: 'Integer' });
     expect(db.getConstructDefs()[1]).toMatchObject({
-      parameters: [{ direction: 'in', name: 'elementPower', typeName: 'Real', multiplicity: '2' }],
-      result: 'totalPower : Real',
+      parameters: [
+        { direction: 'in', name: 'elementPower', typeName: 'Real', multiplicity: '2' },
+        { direction: 'out', name: 'totalPower', typeName: 'Real' },
+      ],
     });
+    expect(db.getConstructDefs()[1]).not.toHaveProperty('result');
     expect(db.getConstructDefs()[2]).toMatchObject({
       subject: { name: 'toaster', typeName: 'Toaster' },
       objectives: ['heatDistribution'],

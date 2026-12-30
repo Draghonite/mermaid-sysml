@@ -1137,7 +1137,7 @@ nonOccurrenceUsageElement
 // The END keyword marks a feature as a connection/interface/flow endpoint.
 // The optional multiplicity constrains the end feature cardinality.
 endOccurrenceUsageElement
-    : END (name)? (ownedCrossMultiplicityMember)? (NONUNIQUE)? occurrenceUsageElement
+    : END (name)? (ownedCrossMultiplicityMember)? (ORDERED (NONUNIQUE)? | NONUNIQUE (ORDERED)?)? occurrenceUsageElement
     ;
 
 occurrenceUsageElement
