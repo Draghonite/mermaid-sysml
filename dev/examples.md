@@ -693,6 +693,17 @@ title Toaster corrections
 %% include: ./models/corrected-output.sysml
 ```
 
+## Package states and shorthand transitions
+
+Reference model `dev/models/state-forms.sysml`. A `state` in a package is a rounded `«state»` node (8.2.3.18). A transition without `first` starts at the state just before it (7.18.3), and `then done` ends at the ringed dot. `entry`, `do`, `exit`, and effects show a reference, `send`, `accept`, or `assign` as written. `exhibit operating;` is an `«exhibit»` arrow to the declared state (7.18.4).
+
+```mermaid
+sysml-beta
+title Toaster states
+
+%% include: ./models/state-forms.sysml
+```
+
 ## Package imports
 
 Reference model `dev/models/package-import.sysml`. An import is a dashed arrow between packages labeled `«import»`, `«import»*`, or `«import»**` (8.2.3.5). A namespace that is imported and not declared here is a dashed package.

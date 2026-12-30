@@ -77,11 +77,11 @@ Page numbers are PDF pages, which are the printed page plus 32. Each reference l
   - Tests: `tests/actions.test.ts`, `tests/specGaps.test.ts`, `tests/usageReferences.test.ts`, `tests/models.test.ts`.
 
 ## 8. States & Transitions
-- **Summary:** State-based behavior (`state`), entry/do/exit actions, parallel states, and transition usages with triggers, guards, and effects.
+- **Summary:** State-based behavior (`state`), entry/do/exit actions, parallel states, and transition usages with triggers, guards, and effects, with or without `first`.
 - **PDF Reference:** Clause 7.18 (p. 145), Clause 8.2.2.18 (p. 216), Clause 8.2.3.18 (p. 264), Clause 8.3.18 (p. 363), Table 17 (p. 146).
 - **Application Handling:**
-  - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`stateDefinition`, `transitionUsage`, `exhibitStateUsage`).
-  - Model Builder: `src/parser/modelBuilder.ts` (`collectStateDefinition`, `collectStateContents`, `collectExhibit`, `stateLines`).
+  - Parser Grammar: `src/grammars/SysMLv2Parser.g4` (`stateDefinition`, `transitionUsage`, `targetTransitionUsage`, `stateActionUsage`, `exhibitStateUsage`).
+  - Model Builder: `src/parser/modelBuilder.ts` (`collectStateDefinition`, `collectStateContents`, `collectStateUsage`, `transitionFrom`, `subactionText`, `collectExhibit`, `stateLines`).
   - Database: `src/sysmlDb.ts` (`getStateDefs`, `getStateUsages`, `getExhibits`).
   - Renderer: `src/sysmlRenderer.ts` (State transition view, state compartments, `states` rows of a `part def` or `part`, transition arrows).
   - Tests: `tests/models.test.ts`, `tests/specGaps.test.ts`.

@@ -1443,8 +1443,9 @@ function collectStateDefinition(
 }
 
 const STATE_NEST = new Set(['stateDefBody', 'stateUsageBody']);
+const STATE_SUCCESSION_STOP = new Set([...STATE_NEST, ...STEP_BODY]);
 
-function collectStateContents(parser: SysMLv2Parser, body: ParserRuleContext): {
+interface StateContents {
   parallel: boolean;
   entry?: string;
   do?: string;
@@ -1452,70 +1453,114 @@ function collectStateContents(parser: SysMLv2Parser, body: ParserRuleContext): {
   states: SysmlStateMember[];
   transitions: SysmlStateTransition[];
   docs: string[];
-} {
+}
+
+function collectStateContents(parser: SysMLv2Parser, body: ParserRuleContext): StateContents {
   const states: SysmlStateMember[] = [];
   const transitions: SysmlStateTransition[] = [];
   const docs: string[] = [];
   let entry: string | undefined;
+  let entryName: string | undefined;
   let doAction: string | undefined;
   let exit: string | undefined;
-  const actionName = (member: ParserRuleContext | undefined): string | undefined => {
-    if (!member) {
-      return undefined;
-    }
-    const action = identificationName(parser, descendant(parser, member, 'usageDeclaration', NESTED_BODY));
-    return action.length > 0 ? action : undefined;
-  };
+  let previous: string | undefined;
+  let previousState: string | undefined;
   for (const item of childrenNamed(parser, body, 'stateBodyItem')) {
     const doc = documentationText(parser, item);
     if (doc) {
       docs.push(doc);
     }
-    entry = actionName(childNamed(parser, item, 'entryActionMember')) ?? entry;
-    doAction = actionName(childNamed(parser, item, 'doActionMember')) ?? doAction;
-    exit = actionName(childNamed(parser, item, 'exitActionMember')) ?? exit;
+    const entryMember = childNamed(parser, item, 'entryActionMember');
+    if (entryMember) {
+      entry = subactionText(parser, entryMember) ?? entry;
+      entryName = subactionName(parser, entryMember) || entryName;
+      previous = 'entry';
+    }
+    doAction = subactionText(parser, childNamed(parser, item, 'doActionMember')) ?? doAction;
+    exit = subactionText(parser, childNamed(parser, item, 'exitActionMember')) ?? exit;
     for (const step of childrenNamed(parser, item, 'entryTransitionMember')) {
-      const target = successionEnd(
-        descendant(parser, step, 'transitionSuccessionMember')?.getText() ??
-          descendant(parser, step, 'qualifiedName')?.getText() ??
-          '',
-      );
+      const guarded = childNamed(parser, step, 'guardedTargetSuccession');
+      const target = successionEnd(descendant(parser, step, 'transitionSuccessionMember')?.getText() ?? '');
+      const guard = guarded ? guardText(parser, guarded) : undefined;
       if (target) {
-        transitions.push({ source: 'entry', target });
+        transitions.push({ source: 'entry', target, ...(guard ? { guard } : {}) });
       }
     }
     const stateUsage = descendant(parser, item, 'stateUsage', STATE_NEST);
-    if (stateUsage) {
-      const member = stateMemberFrom(parser, stateUsage, false);
-      if (member && !states.some((state) => state.name === member.name)) {
-        states.push(member);
+    const exhibit = descendant(parser, item, 'exhibitStateUsage', STATE_NEST);
+    const usage = stateUsage ?? exhibit;
+    const member = usage ? stateMemberFrom(parser, usage, !stateUsage) : undefined;
+    if (member && !states.some((state) => state.name === member.name)) {
+      states.push(member);
+    }
+    if (usage || childNamed(parser, item, 'behaviorUsageMember')) {
+      if (member && previous && childNamed(parser, item, 'sourceSuccessionMember')) {
+        transitions.push({ source: previous, target: member.name });
+      }
+      previous = member?.name;
+      previousState = usage ? member?.name : previousState;
+    }
+    for (const next of childrenNamed(parser, item, 'targetTransitionUsageMember')) {
+      const shorthand = childNamed(parser, next, 'targetTransitionUsage');
+      const collected = shorthand ? transitionFrom(parser, shorthand, previousState) : undefined;
+      if (collected) {
+        transitions.push(collected);
       }
     }
-    const exhibit = descendant(parser, item, 'exhibitStateUsage', STATE_NEST);
-    if (exhibit) {
-      const member = stateMemberFrom(parser, exhibit, true);
-      if (member && !states.some((state) => state.name === member.name)) {
-        states.push(member);
-      }
+    const succession = descendant(parser, item, 'successionAsUsage', STATE_SUCCESSION_STOP);
+    const [source, target] = succession
+      ? childrenNamed(parser, succession, 'connectorEndMember').map((end) => stateEnd(descendant(parser, end, 'ownedReferenceSubsetting')))
+      : [];
+    if (source && target) {
+      transitions.push({ source, target });
     }
     const transition = descendant(parser, item, 'transitionUsage', STATE_NEST);
-    if (!transition) {
-      continue;
-    }
-    const collected = transitionFrom(parser, transition);
+    const collected = transition
+      ? transitionFrom(parser, transition, stateEnd(childNamed(parser, transition, 'featureChainMember')))
+      : undefined;
     if (collected) {
       transitions.push(collected);
     }
   }
+  const fromEntry = (source: string): boolean => source === entryName && !states.some((state) => state.name === source);
   return {
     parallel: (body.children ?? []).some((child) => child instanceof TerminalNode && child.symbol.type === SysMLv2Lexer.PARALLEL),
     ...(entry ? { entry } : {}),
     ...(doAction ? { do: doAction } : {}),
     ...(exit ? { exit } : {}),
     states,
-    transitions,
+    transitions: transitions.map((step) => (fromEntry(step.source) ? { ...step, source: 'entry' } : step)),
     docs,
   };
+}
+
+function stateEnd(end: ParserRuleContext | undefined): string {
+  return bareQualifiedName(end?.getText() ?? '');
+}
+
+/** An `entry`, `do`, `exit`, or effect action as written, with its body shortened to `…` only when it has no declaration (8.2.3.18). */
+function subactionText(parser: SysMLv2Parser, member: ParserRuleContext | undefined): string | undefined {
+  const usage = member && childRules(member).find((child) => /^(stateActionUsage|effectBehaviorUsage)$/.test(ruleName(parser, child)));
+  const action = usage && childRules(usage)[0];
+  const declaration = action && childRules(action)[0];
+  if (!declaration) {
+    return undefined;
+  }
+  const text = writtenText(parser, declaration).replace(/^action\b\s*/, '');
+  return text || '…';
+}
+
+function subactionName(parser: SysMLv2Parser, member: ParserRuleContext): string {
+  return (
+    identificationName(parser, descendant(parser, member, 'usageDeclaration', STEP_BODY)) ||
+    simpleName(bareQualifiedName(descendant(parser, member, 'ownedReferenceSubsetting', STEP_BODY)?.getText() ?? ''))
+  );
+}
+
+function guardText(parser: SysMLv2Parser, ctx: ParserRuleContext): string | undefined {
+  const guard = childNamed(parser, ctx, 'guardExpressionMember');
+  const expression = guard ? descendant(parser, guard, 'ownedExpression') : undefined;
+  return expression ? spacedText(parser, expression) : undefined;
 }
 
 function stateMemberFrom(parser: SysMLv2Parser, usage: ParserRuleContext, exhibit: boolean): SysmlStateMember | undefined {
@@ -1538,15 +1583,16 @@ function stateMemberFrom(parser: SysMLv2Parser, usage: ParserRuleContext, exhibi
   };
 }
 
-function transitionFrom(parser: SysMLv2Parser, transition: ParserRuleContext): SysmlStateTransition | undefined {
-  const source = descendant(parser, transition, 'featureChainMember')?.getText();
-  const target = descendant(parser, transition, 'transitionSuccession')?.getText();
-  const trigger = writtenText(parser, descendant(parser, transition, 'acceptParameterPart'));
-  const guardNode = descendant(parser, transition, 'guardExpressionMember');
-  const expression = guardNode ? descendant(parser, guardNode, 'ownedExpression') : undefined;
-  const guard = expression ? spacedText(parser, expression) : undefined;
-  const effectNode = descendant(parser, transition, 'effectBehaviorMember');
-  const effectName = effectNode ? identificationName(parser, descendant(parser, effectNode, 'usageDeclaration', NESTED_BODY)) : '';
+function transitionFrom(
+  parser: SysMLv2Parser,
+  transition: ParserRuleContext,
+  source: string | undefined,
+): SysmlStateTransition | undefined {
+  const target = stateEnd(childNamed(parser, transition, 'transitionSuccessionMember'));
+  const accepter = childNamed(parser, transition, 'triggerActionMember');
+  const trigger = writtenText(parser, accepter && descendant(parser, accepter, 'acceptParameterPart'));
+  const guard = guardText(parser, transition);
+  const effect = subactionText(parser, childNamed(parser, transition, 'effectBehaviorMember'));
   if (!source || !target) {
     return undefined;
   }
@@ -1555,7 +1601,7 @@ function transitionFrom(parser: SysMLv2Parser, transition: ParserRuleContext): S
     target,
     ...(trigger ? { trigger } : {}),
     ...(guard ? { guard } : {}),
-    ...(effectName ? { effect: effectName } : {}),
+    ...(effect ? { effect } : {}),
   };
 }
 
@@ -1947,6 +1993,13 @@ function collectExhibit(
   packageName: string | undefined,
   owner: string | undefined,
 ): void {
+  const reference = bareQualifiedName(childNamed(parser, ctx, 'ownedReferenceSubsetting')?.getText() ?? '');
+  if (reference) {
+    if (owner && !reference.includes('.')) {
+      db.addExhibit({ source: owner, target: simpleName(reference), ...(packageName ? { packageName } : {}) });
+    }
+    return;
+  }
   const feature = featureOf(parser, ctx);
   const body = childNamed(parser, ctx, 'stateUsageBody');
   const contents = body ? collectStateContents(parser, body) : undefined;
@@ -1965,13 +2018,34 @@ function collectExhibit(
   if (!feature.name || (!owned && feature.typeName)) {
     return;
   }
+  addStateUsage(parser, ctx, db, packageName, feature, contents, true);
+}
+
+function collectStateUsage(parser: SysMLv2Parser, ctx: ParserRuleContext, db: SysmlDB, packageName: string | undefined): void {
+  const feature = featureOf(parser, ctx);
+  if (!feature.name) {
+    return;
+  }
+  const body = childNamed(parser, ctx, 'stateUsageBody');
+  addStateUsage(parser, ctx, db, packageName, feature, body ? collectStateContents(parser, body) : undefined, false);
+}
+
+function addStateUsage(
+  parser: SysMLv2Parser,
+  ctx: ParserRuleContext,
+  db: SysmlDB,
+  packageName: string | undefined,
+  feature: FeatureInfo,
+  contents: StateContents | undefined,
+  exhibit: boolean,
+): void {
   const doc = joinDocs(contents?.docs ?? []);
   db.addStateUsage({
     name: feature.name,
     states: contents?.states ?? [],
     transitions: contents?.transitions ?? [],
     usage: true,
-    exhibit: true,
+    ...(exhibit ? { exhibit: true } : {}),
     ...(contents?.parallel ? { parallel: true } : {}),
     ...(contents?.entry ? { entry: contents.entry } : {}),
     ...(contents?.do ? { do: contents.do } : {}),
@@ -2440,6 +2514,11 @@ function dispatchUsage(
       return;
     case 'exhibitStateUsage':
       collectExhibit(parser, ctx, db, packageName, owner);
+      return;
+    case 'stateUsage':
+      if (owner === undefined) {
+        collectStateUsage(parser, ctx, db, packageName);
+      }
       return;
     case 'performActionUsage':
       collectPerform(parser, ctx, db, packageName, owner);

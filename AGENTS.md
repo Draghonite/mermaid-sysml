@@ -86,6 +86,12 @@ A rule marked **Project choice** is a decision of this repository, not a require
 - An `action` usage is a rounded action flow labeled `«action»` (8.2.3.17).
 - A `state` in a `part def` or `part` is a row in its `states` compartment (8.2.3.18, page 267). **Project choice:** its own nested states and transitions are not drawn.
 - An `attribute` or `enum` usage declared in a package is a rounded `«attribute»` or `«enum»` node (8.2.3.7, page 234; 8.2.3.8, page 235). A type that is not in the model gets no `«unresolved»` placeholder there. An `enum` usage in a `part def` or `part` is a row in its `enums` compartment, apart from `attributes` (page 235).
+- A `state` usage declared in a package is a rounded `«state»` node with its entry, do, and exit actions, nested states, and transitions (8.2.3.18, pages 264 and 265).
+- A transition without `first` starts at the nearest earlier state in the body, so consecutive ones share one source; after `entry` it starts at the entry dot. A transition from the named entry action starts at that dot too (7.18.3, pages 152 and 153).
+- A succession between states is drawn like a transition. **Project choice:** the solid line, where the figure also allows a dashed one (8.2.3.18, page 268).
+- In a state, `start` and `done` are the dots of an action flow, unless a state is declared with that name (7.18.3, page 154; 8.2.3.18, page 268).
+- `entry`, `do`, `exit`, and transition effects show the declaration as written, without the keyword `action` and without the body: `p : P`, `V::run`, `send Sig() to p` (8.2.3.18, pages 265 and 268). **Project choice:** an action with only a body is `…`.
+- `exhibit s;` is an `«exhibit»` arrow to the state it names (7.18.4, page 154; 8.2.3.18, page 268).
 - `exhibit state` owns its nested states and transitions and is labeled `«exhibit-state»` (8.2.3.18). Without a type or a body it exhibits itself, so it is still that node (7.18.4, page 154), unless another element already has its name; then the arrow points to that element.
 - `then`, `if … then`, and `else` start at the nearest earlier occurrence in the body, so consecutive ones share one source: `first a; then b; then c;` is a→b and a→c (7.17.4, 7.17.5). A guarded branch is labeled `[guard]`, the other branch `else` (8.2.3.17, page 264).
 - A case, analysis, verification, or use case, both definition and usage, draws its action flow like an action does. Included use cases are not steps of that flow yet, so a `then` to or from one draws no arrow (8.2.3.22 to 8.2.3.25).

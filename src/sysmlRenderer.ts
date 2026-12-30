@@ -1334,6 +1334,11 @@ function referencedNames(db: SysmlDB): { name: string; packageName?: string }[] 
   return found;
 }
 
+/** Declared name in a compartment row such as `ref mode : Mode [1]`. */
+function rowName(row: string): string {
+  return row.split(/ (?::|\[)/)[0]?.split(' ').pop() ?? row;
+}
+
 /** Dotted placeholder for each referenced name that has no node (unresolved reference). */
 function addUnresolvedPlaceholders(db: SysmlDB, boxes: BoxModel[]): void {
   const known = new Set(boxes.map((box) => box.id));
@@ -1352,6 +1357,11 @@ function addUnresolvedPlaceholders(db: SysmlDB, boxes: BoxModel[]): void {
   for (const usage of db.getUsages()) {
     if (usage.kind === 'port' || usage.kind === 'part') {
       known.add(usage.name);
+    }
+  }
+  for (const owner of [...db.getPartDefs(), ...db.getUsages()]) {
+    for (const row of ('states' in owner ? owner.states : undefined) ?? []) {
+      known.add(rowName(row));
     }
   }
   const undrawn = db
@@ -1895,10 +1905,7 @@ function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageN
       markParallel(box);
     }
     const children = stateMemberBoxes(id, member.states ?? [], packageName);
-    const entry = entryBox(id, member.transitions ?? [], packageName);
-    if (entry) {
-      children.unshift(entry);
-    }
+    addStateEndpoints(id, member.transitions ?? [], children, packageName);
     const childIds = new Set(children.filter((child) => isDirectChild(id, child.id)).map((child) => child.id));
     box.compound = childIds.size > 0;
     box.successions = (member.transitions ?? [])
@@ -1914,6 +1921,21 @@ function stateMemberBoxes(ownerId: string, members: SysmlStateMember[], packageN
     boxes.push(box, ...children);
   });
   return boxes;
+}
+
+/** The dots a transition can start or end at: entry and `start` first, `done` last. A state declared with the name wins. */
+function addStateEndpoints(ownerId: string, transitions: SysmlStateTransition[], states: BoxModel[], packageName: string | undefined): void {
+  const named = (name: string): BoxModel | undefined =>
+    transitions.some(({ source, target }) => (name === 'start' ? source : target) === name) &&
+    !states.some((state) => state.id === `${ownerId}/${name}`)
+      ? flowEndpointBox(ownerId, name)
+      : undefined;
+  const first = [entryBox(ownerId, transitions, packageName), named('start')];
+  const done = named('done');
+  states.unshift(...first.filter((box): box is BoxModel => box !== undefined));
+  if (done) {
+    states.push(done);
+  }
 }
 
 function entryBox(ownerId: string, transitions: SysmlStateTransition[], packageName: string | undefined): BoxModel | undefined {
@@ -2678,10 +2700,7 @@ function buildStateBoxes(definitions: SysmlStateDef[]): BoxModel[] {
       markParallel(parent);
     }
     const states = stateMemberBoxes(definition.name, definition.states, definition.packageName);
-    const entry = entryBox(definition.name, definition.transitions, definition.packageName);
-    if (entry) {
-      states.unshift(entry);
-    }
+    addStateEndpoints(definition.name, definition.transitions, states, definition.packageName);
     const childIds = new Set(states.filter((state) => isDirectChild(definition.name, state.id)).map((state) => state.id));
     parent.compound = childIds.size > 0;
     parent.successions = definition.transitions
