@@ -80,21 +80,39 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 
 ## Current State & Known Gotchas (Update Before Compacting)
 
-- **Active focus:** `chore/node-placement-and-routing`: ELK-first routing, `EdgeRouter`, 2D package packing, and the preview's Top package checkbox (off by default).
+- **Active focus:** `feat/additional-constructs`: closing gaps against Clause 8.2.3. Wrong or failing output, states, missing rows, and `satisfy` forms are done. What remains is the list below.
 - **Open:**
   - An `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
   - `bestPacking` weighs connector length against area (`LINK_WEIGHT`), which cut All view crossings on the primary layout model from 203 to 103 (top package hidden) and 214 to 176 (shown). It shortens connectors and does not count crossings, so a small size change can still raise them in one view; compare several views before blaming a change.
   - A `perform` inside a nested part draws no edge when another nested part has the same name, because the model records only the part's name, not its path.
   - A connector that ends on a frame can attach right at one of that frame's ports, because `EdgeRouter` does not reserve port positions on the frame.
   - `include` inside a use-case flow is not drawn as a step, so a `then` to or from it draws no arrow.
-  - A `connect` that ends on the enclosing part's or definition's own port, or one from a part to its own content, draws no line. Parts of a `part def` are boxes only when a `connect` joins them to another of its parts (`getPartDefInteriors`).
+  - A `connect` that ends on the enclosing part's or definition's own port, or one from a part to its own content, draws no line. `withoutContainerEdges` does the same for every other edge kind, because ELK throws on them; only a port of the element to a direct child still draws. Parts of a `part def` are boxes only when a `connect` joins them to another of its parts (`getPartDefInteriors`).
+  - A package-level `flow` or `message` whose ends resolve to the same outer part, such as `flow from a to a.b;` or one that names an undeclared port, draws a loop on that part.
+  - The default branch of `dispatchUsage` skips every `*Body`, so a package-level `#Keyword x { … }` and the bodies of `ref r { … }` and `timeslice t { … }` draw nothing.
+  - A requirement nested in a requirement usage is not drawn. One nested in a requirement definition is.
+  - Two nameless parts without a redefinition in one owner (`part : T;`) share one box id.
   - `exhibit state e references V::operating;` draws `e` as its own box and does not show the reference.
-  - The shorthand `exhibit s;` draws nothing.
+  - `exhibit s;` draws no arrow to a state shown only as a row or nested in another state, and none for a path such as `exhibit a.s;`.
+  - A transition to or from a nested state (`then a.c`) draws no arrow, and neither does one to an action declared in the state. A state nested in a state shows no type.
+  - The parser rejects two examples of 7.18.3 (page 153): `;` after an effect and `if` before `accept`. The formal grammar (8.2.2.18.3) does not allow them either.
   - An `exhibit state` in a nested part, or in a part shown only as a row, draws its box but no `«exhibit»` arrow.
-  - Two parts that exhibit states with bodies and the same name produce two boxes with mixed contents.
+  - Two parts that exhibit states with bodies and the same name produce two boxes with mixed contents. So do a package-level `state` and an exhibited one with a body.
   - `exhibit state` uses the `«exhibit»` arrow in every form; the specification's example (page 148) joins it to its part with a hollow diamond.
   - In `dev/models/rover-system.sysml`, the `extPowerIn` and `extCmdIn` port labels on `Rover` run into the neighboring box. The overlap tests compare boxes only, so they do not catch it.
-  - In the same model, `satisfy … by rover` and `allocate` inside `part rover` draw no arrows (cause not investigated).
+  - Several arrows from one part that has ports can start at its rounded corners, slightly off the outline (see `toaster` in `dev/models/missing-rows.sysml`).
+  - `satisfy g.r1` draws no arrow, because a requirement nested in a requirement usage has no box. `satisfy r;` inside an action, item, port, requirement, or `view def` draws none either, and neither does one in a part shown only as a row.
+  - The body of `satisfy requirement x : R { … }` is shown, but its `frame`, `assume`, and `require` references draw no arrows.
+  - An `assume` or `require` constraint with neither a name nor an expression, such as one with only a `doc`, is not shown.
+  - A value written with `default` or `:=` is shown with `=`.
+  - An undirected `item` in an action body is still listed in `parameters`.
+  - In `dev/models/rover-system.sysml`, `allocate` inside `part rover` draws no arrow (cause not investigated).
+  - `assert constraint` inside an action, item, or requirement definition is dropped. Inside a part shown only as a row, its box has no `«assert»` arrow and its unnamed or negated forms do not appear.
+  - An `«assert»` arrow from a nested part can run along its outer part's border, with its label on the package edge (see `lever` in `dev/models/assert-forms.sysml`).
+  - Two asserted constraints with the same name in different owners share one box id, so both boxes show the contents of the last one.
+  - A `calc` inside an `action def` is dropped, and action steps inside a `calc` are not drawn.
+  - Role names, multiplicities, and `ordered` at connection ends are not drawn, and neither are attributes of a connection usage drawn as a line.
+  - `interface i : I { end a ::> p.o; end b ::> q.i; }` draws no line; only `interface … connect` does.
   - Part compounds still use 18–20px padding, not the 16/14/16 in `AGENTS.md`.
 - **Do not repeat:**
   - Moving nodes after routing (state reordering, lane alignment) left arrows cutting through blocks. Resize and move before `settlePackages`.

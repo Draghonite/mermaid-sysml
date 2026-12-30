@@ -616,6 +616,17 @@ title Bracket connections
 %% include: ./models/connection.sysml
 ```
 
+## Connection ends
+
+Reference model `dev/models/connection-ends.sysml`. A connection whose `end` features reference parts with `::>` or `references` is drawn like `connect`: a line for two ends, a filled dot for more. One that references nothing is a rounded `«connection»` node with an `ends` compartment (8.2.3.13).
+
+```mermaid
+sysml-beta
+title Toaster wiring
+
+%% include: ./models/connection-ends.sysml
+```
+
 ## Perform, frame, assume, and require
 
 Reference model `dev/models/usage-references.sysml`. `perform`, `frame`, `assume`, and `require` of an element declared elsewhere are solid arrows to that element, labeled with the keyword (8.2.3.17, 8.2.3.20, 8.2.3.21).
@@ -647,6 +658,61 @@ sysml-beta
 title Heating element limit
 
 %% include: ./models/assert-constraint.sysml
+```
+
+## Asserted constraint forms
+
+Reference model `dev/models/assert-forms.sysml`. An asserted constraint shows its parameters and its expression. An unnamed or negated assertion is a row in the `assert constraints` compartment of its owner (8.2.3.20).
+
+```mermaid
+sysml-beta
+title Toaster safety
+
+%% include: ./models/assert-forms.sysml
+```
+
+## Calculations
+
+Reference model `dev/models/calculation.sysml`. Parameters keep their direction and value, and `return` is an `out` parameter. The `result` compartment holds the final expression (8.2.3.19).
+
+```mermaid
+sysml-beta
+title Toaster calculations
+
+%% include: ./models/calculation.sysml
+```
+
+## Redefinitions, triggers, and negated satisfy
+
+Reference model `dev/models/corrected-output.sysml`. A nameless `part :>> lever` takes the name of what it redefines (7.6.5). `send`, `accept`, `assign`, and transition triggers keep the author's spacing (8.2.3.17, 8.2.3.18). `not satisfy` is a `«not satisfy»` arrow (7.21.4). The `allocate` from `kitchen` to its own `shelf` draws no line.
+
+```mermaid
+sysml-beta
+title Toaster corrections
+
+%% include: ./models/corrected-output.sysml
+```
+
+## Package states and shorthand transitions
+
+Reference model `dev/models/state-forms.sysml`. A `state` in a package is a rounded `«state»` node (8.2.3.18). A transition without `first` starts at the state just before it (7.18.3), and `then done` ends at the ringed dot. `entry`, `do`, `exit`, and effects show a reference, `send`, `accept`, or `assign` as written. `exhibit operating;` is an `«exhibit»` arrow to the declared state (7.18.4).
+
+```mermaid
+sysml-beta
+title Toaster states
+
+%% include: ./models/state-forms.sysml
+```
+
+## Parameters, requirement contents, and satisfy
+
+Reference model `dev/models/missing-rows.sysml`. Every `in`, `out`, or `inout` feature is a row with its type, multiplicity, and value, under `parameters` for an action or a case (8.2.3.17) and under `directed features` for a port definition (8.2.3.12). The arrow on `feed` is reversed, because `~TrayPort` is conjugated (7.12.3). A requirement lists its attributes, subject, actors, stakeholders, frames, and constraints (8.2.3.21). `satisfy requirement quickToast : TouchSafety` declares a requirement of its own, and `satisfy` without `by` starts at the enclosing part (7.21.4).
+
+```mermaid
+sysml-beta
+title Toaster requirements
+
+%% include: ./models/missing-rows.sysml
 ```
 
 ## Package imports

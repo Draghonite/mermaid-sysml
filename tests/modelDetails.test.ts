@@ -93,11 +93,41 @@ describe('constraints, requirements, and cases', () => {
       calc def Empty;
     }`).getConstructDefs();
     expect(definitions[0]).toMatchObject({
-      parameters: [{ name: 'a', direction: 'in', typeName: 'Real', multiplicity: '2' }, { name: 'b' }],
-      result: 'm : Real [1]',
+      parameters: [
+        { name: 'a', direction: 'in', typeName: 'Real', multiplicity: '2' },
+        { name: 'b' },
+        { name: 'm', direction: 'out', typeName: 'Real', multiplicity: '1' },
+      ],
     });
-    expect(definitions[1]).toMatchObject({ result: 'm', parameters: [] });
-    expect(definitions[2]?.result).toBeUndefined();
+    expect(definitions[1]).toMatchObject({ parameters: [{ name: 'm', direction: 'out' }] });
+    expect(definitions.map((definition) => definition.result)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it.each([
+    ['an unnamed return', 'return : Real;', [{ direction: 'out', name: '', typeName: 'Real' }], undefined],
+    ['a return with a value', 'return r : Real = s * 2;', [{ direction: 'out', name: 'r', typeName: 'Real', value: 's * 2' }], undefined],
+    ['a result expression', 'in s : Real; s * 2', [{ direction: 'in', name: 's', typeName: 'Real' }], 's * 2'],
+    ['a redefined parameter', 'in :>> s = 3;', [{ direction: 'in', name: ':>> s', value: '3' }], undefined],
+  ])('reads %s in a definition and a usage', (_form, body, parameters, result) => {
+    const db = parse(`package Calc { calc def D { ${body} } calc u { ${body} } constraint c { ${body} } }`);
+    for (const calculation of [...db.getConstructDefs(), ...db.getConstructUsages()]) {
+      expect(calculation.parameters).toEqual(parameters);
+      expect(calculation.result).toBe(result);
+    }
+    expect(db.getConstructUsages()).toHaveLength(2);
+  });
+
+  it('keeps attributes, nested calculations, and steps out of the parameters', () => {
+    const [definition] = parse(`package Calc {
+      calc def D { doc /* Mean. */ in s : Real; attribute t : Real; calc sub : W; calc bare; action step { in x; } return r; }
+    }`).getConstructDefs();
+    expect(definition).toMatchObject({ calcs: ['sub : W', 'bare'], doc: 'Mean.', attributes: [{ name: 't', typeName: 'Real' }] });
+    expect(definition?.parameters.map((parameter) => parameter.name)).toEqual(['s', 'r']);
+  });
+
+  it('does not name a nameless calculation or constraint after its parameter', () => {
+    const db = parse('package Calc { calc { in a : Real; return m; } constraint { in x : Real; x < 1 } }');
+    expect(db.getConstructUsages()).toEqual([]);
   });
 
   it('separates assumed from required constraints of a concern and a viewpoint', () => {
@@ -171,6 +201,34 @@ describe('constraints, requirements, and cases', () => {
     expect(db.getAssertions().map(({ source, target }) => `${source} -> ${target}`)).toEqual(['Toaster -> cool', 'Toaster -> warm']);
     expect(db.getConstructUsages()).toHaveLength(1);
     expect(db.getConstructUsages()[0]).toMatchObject({ name: 'warm', typeName: 'Warm', keyword: 'assert constraint' });
+  });
+
+  it('lists unnamed and negated assertions on their owner', () => {
+    const body = `
+      assert constraint { t < 1 }
+      assert constraint : C;
+      assert constraint;
+      assert not constraint { t > 9 }
+      assert not constraint cold : C;
+      assert not Limits::k;
+      assert constraint warm : C { in a = 3; }`;
+    const rows = [
+      '{t < 1}',
+      ': C',
+      'not {t > 9}',
+      'not cold : C',
+      'not Limits::k',
+    ];
+    const db = parse(`package Rules { part def P { ${body} } part p { ${body} } assert not constraint alone : C; }`);
+    expect(db.getPartDefs()[0]?.assertConstraints).toEqual(rows);
+    expect(db.getUsages()[0]).toMatchObject({ name: 'p', assertConstraints: rows });
+    expect(db.getAssertions().map(({ source, target }) => `${source} -> ${target}`)).toEqual(['P -> warm', 'p -> warm']);
+    expect(db.getConstructUsages().map(({ name, keyword }) => `${keyword} ${name}`)).toEqual([
+      'assert constraint warm',
+      'assert constraint warm',
+      'assert not constraint alone',
+    ]);
+    expect(db.getConstructUsages()[0]?.parameters).toEqual([{ direction: 'in', name: 'a', value: '3' }]);
   });
 });
 
@@ -368,4 +426,65 @@ describe('connections, flows, and views', () => {
     }`).getPartDefs()[0];
     expect(definition).toMatchObject({ variants: ['red : Red', 'ref blue'], states: ['#fresh glow : Glow :> base [2]'] });
   });
+});
+
+describe('text as the author wrote it', () => {
+  it('names the receiver and the port of send and accept actions', () => {
+    const texts = run(`
+      action a send S(1, 2) via p to q; action b send s to q; action c send s via p; action d send x;
+      action e accept m : M via a.p; action f accept when x > 5; action g accept after 5 [s];
+      action h accept m   :
+        M;
+    `)?.controls?.map((control) => control.text);
+    expect(texts).toEqual([
+      'S(1, 2) via p to q',
+      's to q',
+      's via p',
+      'x',
+      'm : M via a.p',
+      'when x > 5',
+      'after 5 [s]',
+      'm : M',
+    ]);
+  });
+
+  it('keeps the whole path and value of an assignment', () => {
+    const texts = run('assign x := y + 1; assign a.b.c := f(1, 2); assign x:=y+1;')?.controls?.map((control) => control.text);
+    expect(texts).toEqual(['x := y + 1', 'a.b.c := f(1, 2)', 'x := y+1']);
+  });
+
+  it('keeps the spacing of a transition trigger', () => {
+    const definition = parse(`state def S { state a; state b;
+      transition first a accept m : M via p then b;
+      transition first b accept when x > 5 then a;
+    }`).getStateDefs()[0];
+    expect(definition?.transitions.map((transition) => transition.trigger)).toEqual(['m : M via p', 'when x > 5']);
+  });
+});
+
+describe('a nameless redefinition', () => {
+  it('takes the name of what it redefines when it is nested', () => {
+    const db = parse(`
+      part def B :> A { part :>> A::w { part :>> u; } port :>> q; }
+      part b : B { part :>> w; part named :>> w; port :>> q : ~Q; }
+      part :>> b;
+    `);
+    const nested = db.getUsages().filter((usage) => usage.owner === 'B');
+    expect(nested.map((usage) => usage.name)).toEqual(['w', 'q']);
+    expect(nested[0]).toMatchObject({ redefines: 'A::w', children: [{ name: 'u', owner: 'w' }] });
+    const [first, second] = db.getRootPartUsages();
+    expect(first?.children?.map((child) => child.name)).toEqual(['w', 'named']);
+    expect(first?.ports?.map((port) => port.name)).toEqual(['q']);
+    expect(second?.name).toBe('');
+  });
+});
+
+describe('bodies that are not drawn yet', () => {
+  it.each(['state s { BODY }', '#Safety k { BODY }', 'part a { ref r { BODY } }', 'part a { timeslice t { BODY } }'])(
+    'keeps the content of %s out of its owner',
+    (source) => {
+      const db = parse(source.replace('BODY', 'part leak; attribute leak2; port leak3;'));
+      expect(JSON.stringify([db.getUsages(), db.getRootPartUsages()])).not.toContain('leak');
+    },
+  );
 });

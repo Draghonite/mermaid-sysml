@@ -40,6 +40,8 @@ export interface SysmlPartDef extends SysmlPrefixed {
   variants?: string[];
   /** `state` members, drawn in a `states` compartment (8.2.3.18). */
   states?: string[];
+  /** Unnamed and negated assertions, drawn in an `assert constraints` compartment (8.2.3.20). */
+  assertConstraints?: string[];
 }
 
 /** `alias Name for Element`. Drawn as `«alias» Name` under that element's name (8.2.3.6). */
@@ -54,6 +56,8 @@ export interface SysmlFlowFeature {
   name: string;
   typeName?: string;
   subsets?: string;
+  multiplicity?: string;
+  value?: string;
 }
 
 export interface SysmlPortDef extends SysmlPrefixed {
@@ -82,15 +86,18 @@ export interface SysmlInterfaceEnd {
 export interface SysmlConnectionEnd {
   name: string;
   typeName: string;
+  /** Feature the end references, written `::> mainSwitch` (7.13.2). */
+  references?: string;
 }
 
-/** A `connection def`, including its `end part` features. */
+/** A `connection def`, including its `end` features. */
 export interface SysmlConnectionDef extends SysmlPrefixed {
   name: string;
   specializes?: string[];
   doc?: string;
   packageName?: string;
   ends: SysmlConnectionEnd[];
+  attributes?: SysmlAttributeUsage[];
 }
 
 export interface SysmlRequirementConstraint {
@@ -98,14 +105,29 @@ export interface SysmlRequirementConstraint {
   text: string;
 }
 
-/** A `requirement` usage, including its short name, subject, frame, and constraints. */
+/** The `subject` parameter of a requirement or case (7.21.2). */
+export interface SysmlSubject {
+  /** Declared name, or `:>> name` when the subject only redefines another one. */
+  name: string;
+  typeName?: string;
+  multiplicity?: string;
+  value?: string;
+}
+
+/** A `requirement` usage, including its short name, type, parameters, frames, and constraints. */
 export interface SysmlRequirement extends SysmlPrefixed {
   name: string;
   shortName?: string;
   doc?: string;
   packageName?: string;
-  subject?: { name: string; typeName?: string };
-  frame?: string;
+  typeName?: string;
+  subsets?: string;
+  subject?: SysmlSubject;
+  attributes?: SysmlAttributeUsage[];
+  actors?: string[];
+  stakeholders?: string[];
+  /** Concerns named or declared by `frame` (8.2.3.21). */
+  frames?: string[];
   constraints: SysmlRequirementConstraint[];
 }
 
@@ -174,15 +196,22 @@ export interface SysmlDependency {
 /** A `satisfy Requirement by feature` dependency. */
 export interface SysmlSatisfaction {
   requirement: string;
+  /** Satisfying feature. Empty when a package-level usage names none. */
   by: string;
+  /** Set by `not satisfy` (7.21.4). */
+  negated?: boolean;
+  /** Usage declared by `satisfy requirement name : Type`, which is a requirement of its own (7.21.4). */
+  usage?: SysmlRequirement;
 }
 
 /** An `in` / `out` / `inout item` parameter of an action definition. */
 export interface SysmlActionParameter {
   direction?: 'in' | 'out' | 'inout';
+  /** Empty for an unnamed `return` (7.19.2). */
   name: string;
   typeName?: string;
   multiplicity?: string;
+  value?: string;
 }
 
 /** One part head in a sequence view, with the event occurrences on its lifeline (8.2.3.9). */
@@ -250,7 +279,8 @@ export interface SysmlConstructUsage extends SysmlPrefixed {
     | 'analysis'
     | 'verification'
     | 'use case'
-    | 'viewpoint';
+    | 'viewpoint'
+    | 'connection';
   name: string;
   /** Usage keyword when it is not the kind word, such as `assert constraint` (8.2.3.20). */
   keyword?: string;
@@ -258,7 +288,7 @@ export interface SysmlConstructUsage extends SysmlPrefixed {
   packageName?: string;
   doc?: string;
   /** Subject of an analysis, verification, use-case, concern, or viewpoint usage. */
-  subject?: { name: string; typeName?: string };
+  subject?: SysmlSubject;
   /** Stakeholders of a concern or viewpoint usage (8.2.3.21, 8.2.3.26). */
   stakeholders?: string[];
   /** Concerns named by `frame` (8.2.3.21). */
@@ -269,6 +299,13 @@ export interface SysmlConstructUsage extends SysmlPrefixed {
   verifies?: string[];
   includes?: string[];
   calcs?: string[];
+  attributes?: SysmlAttributeUsage[];
+  /** Parameters of a calculation or constraint usage (8.2.3.19, 8.2.3.20). */
+  parameters?: SysmlActionParameter[];
+  /** Final expression of a calculation or constraint usage (8.2.3.19). */
+  result?: string;
+  /** Ends of a connection usage that is drawn as a node (8.2.3.13). */
+  ends?: SysmlConnectionEnd[];
   /** Action flow of a case body (8.2.3.22 through 8.2.3.25). */
   actions?: string[];
   successions?: SysmlSuccession[];
@@ -290,7 +327,7 @@ export interface SysmlConstructDef extends SysmlPrefixed {
   attributes: SysmlAttributeUsage[];
   parameters: SysmlActionParameter[];
   result?: string;
-  subject?: { name: string; typeName?: string };
+  subject?: SysmlSubject;
   objectives: string[];
   actors: string[];
   /** Requirement definitions named by `verify` inside a verification objective. */
@@ -303,6 +340,8 @@ export interface SysmlConstructDef extends SysmlPrefixed {
   renderings: string[];
   /** `stakeholder` features of a `viewpoint def`. */
   stakeholders: string[];
+  /** Concerns named or declared by `frame` (8.2.3.21). */
+  frames?: string[];
   calcs: string[];
   requirements: string[];
   constraints: SysmlRequirementConstraint[];
@@ -507,6 +546,8 @@ export interface SysmlPartUsage extends SysmlFeature, SysmlPrefixed {
   variants?: string[];
   /** `state` members, drawn in a `states` compartment (8.2.3.18). */
   states?: string[];
+  /** Unnamed and negated assertions, drawn in an `assert constraints` compartment (8.2.3.20). */
+  assertConstraints?: string[];
   packageName?: string;
   children?: SysmlPartUsage[];
   attributes?: SysmlAttributeUsage[];
@@ -575,6 +616,10 @@ export interface SysmlRelationship {
   target: string;
   label?: string;
   multiplicity?: string;
+  /** Set on a `satisfy` that is asserted to be false. */
+  negated?: boolean;
+  /** Index of the satisfaction that declares the target, which may share its name with another element. */
+  satisfaction?: number;
 }
 
 /**
@@ -803,11 +848,11 @@ export class SysmlDB implements DiagramDB {
   }
 
   addSatisfaction(satisfaction: SysmlSatisfaction): void {
-    this.satisfactions.push({ ...satisfaction });
+    this.satisfactions.push(copySatisfaction(satisfaction));
   }
 
   getSatisfactions(): SysmlSatisfaction[] {
-    return this.satisfactions.map((satisfaction) => ({ ...satisfaction }));
+    return this.satisfactions.map(copySatisfaction);
   }
 
   addEnumDef(definition: SysmlEnumDef): void {
@@ -1084,10 +1129,10 @@ export class SysmlDB implements DiagramDB {
       }
     }
 
-    for (const satisfaction of this.satisfactions) {
+    this.satisfactions.forEach((satisfaction, index) => {
       const source = satisfaction.by.split('.')[0];
-      if (!source || !satisfaction.requirement) {
-        continue;
+      if (!source || !(satisfaction.requirement || satisfaction.usage)) {
+        return;
       }
       const feature = satisfaction.by.includes('.')
         ? satisfaction.by.slice(satisfaction.by.indexOf('.') + 1)
@@ -1097,8 +1142,10 @@ export class SysmlDB implements DiagramDB {
         source,
         target: satisfaction.requirement,
         ...(feature ? { label: feature } : {}),
+        ...(satisfaction.negated ? { negated: true } : {}),
+        ...(satisfaction.usage ? { satisfaction: index } : {}),
       });
-    }
+    });
 
     return relationships;
   }
@@ -1357,6 +1404,7 @@ function copyPartDef(definition: SysmlPartDef): SysmlPartDef {
     shortName: definition.shortName,
     variants: present(definition.variants),
     states: present(definition.states),
+    assertConstraints: present(definition.assertConstraints),
   });
 }
 
@@ -1366,6 +1414,8 @@ function copyFlow(flow: SysmlFlowFeature): SysmlFlowFeature {
     name: flow.name,
     typeName: flow.typeName,
     subsets: flow.subsets,
+    multiplicity: flow.multiplicity,
+    value: flow.value,
   });
 }
 
@@ -1388,7 +1438,12 @@ function copyConnectionDef(definition: SysmlConnectionDef): SysmlConnectionDef {
     doc: definition.doc,
     packageName: definition.packageName,
     ends: definition.ends.map((end) => ({ ...end })),
+    attributes: present(definition.attributes?.map(copyAttribute)),
   });
+}
+
+function copySatisfaction(satisfaction: SysmlSatisfaction): SysmlSatisfaction {
+  return { ...satisfaction, ...(satisfaction.usage ? { usage: copyRequirement(satisfaction.usage) } : {}) };
 }
 
 function copyRequirement(requirement: SysmlRequirement): SysmlRequirement {
@@ -1398,8 +1453,13 @@ function copyRequirement(requirement: SysmlRequirement): SysmlRequirement {
     shortName: requirement.shortName,
     doc: requirement.doc,
     packageName: requirement.packageName,
+    typeName: requirement.typeName,
+    subsets: requirement.subsets,
     subject: requirement.subject ? { ...requirement.subject } : undefined,
-    frame: requirement.frame,
+    attributes: requirement.attributes?.map(copyAttribute),
+    actors: requirement.actors ? [...requirement.actors] : undefined,
+    stakeholders: requirement.stakeholders ? [...requirement.stakeholders] : undefined,
+    frames: requirement.frames ? [...requirement.frames] : undefined,
     constraints: requirement.constraints.map((constraint) => ({ ...constraint })),
   });
 }
@@ -1447,6 +1507,7 @@ function copyConstructDef(definition: SysmlConstructDef): SysmlConstructDef {
     filters: [...definition.filters],
     renderings: [...definition.renderings],
     stakeholders: [...definition.stakeholders],
+    frames: definition.frames ? [...definition.frames] : undefined,
     calcs: [...definition.calcs],
     requirements: [...definition.requirements],
     constraints: definition.constraints.map((constraint) => ({ ...constraint })),
@@ -1584,6 +1645,7 @@ function copyPartUsage(usage: SysmlPartUsage): SysmlPartUsage {
     shortName: usage.shortName,
     variants: present(usage.variants),
     states: present(usage.states),
+    assertConstraints: present(usage.assertConstraints),
     owner: usage.owner,
     multiplicity: usage.multiplicity,
     packageName: usage.packageName,
