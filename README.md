@@ -151,6 +151,29 @@ await mermaid.registerExternalDiagrams([sysmlDiagram]);
 await mermaid.run();
 ```
 
+### 3. Building in an Air-Gapped Environment
+
+For networks whose file scanner blocks source files or the `.vsix`, [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases) after 0.5.0 also include the source code as six `.zip` files: `dev`, `extensions`, `scripts`, `src`, `tests`, and `root` (the files at the top level). Every file inside is renamed to a single `.txt` extension, and `__manifest-tsv.txt` lists the original names. The specification PDF and the images are left out, because the build does not need them.
+
+1. Transfer all six files, named `mermaid-sysml-<version>-<name>.zip`, into one empty folder.
+2. In that folder, restore the source. This needs `bash` and `unzip`; on Windows, use Git Bash.
+
+   ```bash
+   unzip mermaid-sysml-*-root.zip restore-sh.txt
+   bash restore-sh.txt mermaid-sysml
+   ```
+
+   The script lists each `.zip` it restored, so check that all six appear. It stops if a file is missing or was changed in transit.
+3. Build the extension. npm needs access to a registry mirror for the dependencies.
+
+   ```bash
+   cd mermaid-sysml
+   npm ci
+   npm run package:vsix
+   ```
+
+To create the six files from a local commit, run `npm run bundle:source`. It writes them to `dist/source/`.
+
 ---
 
 ## Examples

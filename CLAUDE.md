@@ -31,6 +31,7 @@ npm run typecheck        # src/ only (tests and extensions are not type-checked)
 npm run lint             # src/ and tests/
 npm run build            # tsc to dist/
 npm run package:vsix     # build VS Code extension into dist/mermaid-sysml-preview.vsix
+npm run bundle:source    # textified source .zips of HEAD into dist/source (air-gapped transfer)
 ```
 
 Single file / test (run `npm run generate:parser` first after a `.g4` change or fresh clone):

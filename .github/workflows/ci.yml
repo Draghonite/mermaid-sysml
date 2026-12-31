@@ -51,3 +51,6 @@ jobs:
 
       - name: Run tests
         run: npm run test:coverage
+
+      - name: Check source bundles
+        run: npm run bundle:source
