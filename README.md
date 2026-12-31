@@ -4,7 +4,7 @@
 [![CodeQL](https://github.com/Draghonite/mermaid-sysml/actions/workflows/codeql.yml/badge.svg)](https://github.com/Draghonite/mermaid-sysml/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-An external [Mermaid](https://mermaid.js.org/) diagram plugin (`mermaid.registerExternalDiagrams`) providing comprehensive **SysML v2** (`sysml` / `sysml-beta`) diagramming support. Compatible with **Mermaid 12.x**.
+Comprehensive **SysML v2** diagrams for web pages and VS Code. Use it as an external [Mermaid](https://mermaid.js.org/) diagram plugin (`sysml` / `sysml-beta`, compatible with **Mermaid 12.x**), or draw diagrams directly without Mermaid.
 
 Diagram text is parsed using [ANTLR](https://www.antlr.org/) (`antlr4ng`) against the SysML v2 grammar in `src/grammars`, then placed and routed with [ELK](https://github.com/kieler/elkjs).
 
@@ -94,13 +94,50 @@ This activates:
 - The **SysML: Open Preview to the Side** command for standalone `.sysml` files.
 - Native rendering of `sysml` / `sysml-beta` code blocks in VS Code's Markdown preview.
 
-### 2. Integrating with Mermaid 12.x in Web Applications
+### 2. Adding SysML Diagrams to Your Own Web Page
 
-To use the diagram plugin in a web application using **Mermaid 12.x**, install the packaged tarball from GitHub Releases or build it locally:
+This section is for developers building a web page or application. To view `.sysml` files, the VS Code extension above is all you need.
+
+| | Choose it when |
+| :--- | :--- |
+| **[Without Mermaid](#without-mermaid)** | The page only needs SysML diagrams |
+| **[With Mermaid 12.x](#with-mermaid-12x)** | The page already draws Mermaid diagrams, and `sysml-beta` blocks should work next to flowcharts and the rest |
+
+Both use the same package and need a bundler such as Vite. Install the tarball from [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases), replacing both `<version>` placeholders with the latest release:
 
 ```bash
-# Install the release tarball alongside Mermaid 12.x
-npm install ./mermaid-sysml-0.3.0.tgz mermaid@^12
+npm install "https://github.com/Draghonite/mermaid-sysml/releases/download/v<version>/mermaid-sysml-<version>.tgz"
+```
+
+To use the current source instead, build the tarball in this repository, then install that file in your application:
+
+```bash
+npm ci && npm run build && npm pack
+```
+
+#### Without Mermaid
+
+> `renderSysml` is available in releases after 0.5.0.
+
+```ts
+import { renderSysml } from 'mermaid-sysml';
+
+const container = document.querySelector('#diagram');
+
+await renderSysml(container, `
+  part def Vehicle;
+  part rover : Vehicle;
+`);
+```
+
+`renderSysml(container, text)` replaces the content of `container` with the diagram and returns its `<svg>` element. The container must already be in the page. Text with a syntax error rejects with a message that gives the line and column, and leaves the container unchanged. The `sysml-beta` line is optional, and `title`, `docs`, `constraints`, and `metadata` lines work as they do in a Mermaid block. The diagram uses the page's font.
+
+#### With Mermaid 12.x
+
+Install Mermaid as well:
+
+```bash
+npm install mermaid@^12
 ```
 
 Register `sysmlDiagram` before rendering:
@@ -109,11 +146,8 @@ Register `sysmlDiagram` before rendering:
 import mermaid from 'mermaid';
 import { sysmlDiagram } from 'mermaid-sysml';
 
-// Initialize Mermaid 12.x and register the SysML v2 diagram definition
 mermaid.initialize({ startOnLoad: false });
 await mermaid.registerExternalDiagrams([sysmlDiagram]);
-
-// Run rendering
 await mermaid.run();
 ```
 

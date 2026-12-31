@@ -2,7 +2,6 @@ import type { MermaidConfig } from 'mermaid';
 import { sysmlDiagram } from '../../src/index.ts';
 import { setPreviewDocumentation } from '../../src/documentationOption.ts';
 import { setPreviewConstraints, setPreviewMetadata, setPreviewTopPackage } from '../../src/detailOptions.ts';
-import { parseSysml } from '../../src/parser/sysmlParser.ts';
 import {
   choiceForElement,
   defaultPreviewChoice,
@@ -12,9 +11,8 @@ import {
   setPreviewScope,
   type PreviewChoice,
 } from '../../src/previewView.ts';
-import { SysmlDB } from '../../src/sysmlDb.ts';
-import { renderer as sysmlRenderer } from '../../src/sysmlRenderer.ts';
-import { styles as sysmlStyles } from '../../src/styles.ts';
+import { drawModel, parseModel } from '../../src/standalone.ts';
+import type { SysmlDB } from '../../src/sysmlDb.ts';
 import { isSysmlSource } from './fence.js';
 import { toggleBrowserBranch } from '../../src/browserTree.ts';
 
@@ -673,29 +671,9 @@ function setStandaloneError(message: string | null): void {
   }
 }
 
-function parseModel(source: string): SysmlDB {
-  const db = new SysmlDB();
-  parseSysml(source, db);
-  return db;
-}
-
-async function drawModel(root: HTMLElement, db: SysmlDB): Promise<SVGSVGElement | null> {
-  const id = `sysml-file-${Math.random().toString(36).slice(2, 10)}`;
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.id = id;
-  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-  style.textContent = sysmlStyles();
-  svg.append(style);
-  root.replaceChildren(svg);
-  await sysmlRenderer.draw('', id, '12.0.0', { db } as never);
-  return svg;
-}
-
 function readModel(source: string): SysmlDB | undefined {
   try {
-    const db = new SysmlDB();
-    parseSysml(source, db);
-    return db;
+    return parseModel(source);
   } catch {
     return undefined;
   }
@@ -827,13 +805,9 @@ async function renderStandaloneNow(rawCode: string): Promise<void> {
     const svgEl = await drawModel(root, db);
     failedRenders = 0;
     setStandaloneError(null);
-    if (svgEl) {
-      measureSvg(svgEl);
-      applyZoom();
-      setExportEnabled(true);
-    } else {
-      setExportEnabled(false);
-    }
+    measureSvg(svgEl);
+    applyZoom();
+    setExportEnabled(true);
     if (viewport) {
       requestAnimationFrame(() => {
         viewport.scrollLeft = savedScrollLeft;

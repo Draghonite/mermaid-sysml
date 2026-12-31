@@ -23,9 +23,6 @@ function getNonce() {
  * @param {vscode.Uri} extensionUri
  */
 function buildWebviewHtml(webview, extensionUri) {
-  const mermaidUri = webview.asWebviewUri(
-    vscode.Uri.joinPath(extensionUri, 'media', 'mermaid.min.js')
-  );
   const scriptUri = webview.asWebviewUri(
     vscode.Uri.joinPath(extensionUri, 'media', 'preview.js')
   );
@@ -271,7 +268,6 @@ function buildWebviewHtml(webview, extensionUri) {
   <div id="sysml-viewport">
     <div id="sysml-preview-root"></div>
   </div>
-  <script nonce="${nonce}" src="${mermaidUri}"></script>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;

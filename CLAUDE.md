@@ -44,7 +44,7 @@ npx vitest run tests/parser.test.ts -t "part of the test name"
 
 ## Pipeline Architecture
 
-`src/index.ts` (Mermaid `ExternalDiagramDefinition`) lazy-loads `src/diagram.ts`:
+`src/index.ts` exports two entry points, each lazy-loaded: `sysmlDiagram` (Mermaid `ExternalDiagramDefinition`, `src/diagram.ts`) and `renderSysml` (no Mermaid, `src/standalone.ts`, also used by the standalone preview). `src/` may import only types from `mermaid`, and `dist/index.d.ts` none, because Mermaid is an optional peer. Both run the same pipeline:
 1. **Header** (`parser/diagramHeader.ts`): Mermaid-side syntax (`sysml-beta`, `%%`, frontmatter, top-level `title`/`docs`/`constraints`/`metadata`) is blanked with spaces to preserve ANTLR error positions.
 2. **Parse** (`parser/sysmlParser.ts`): SLL bail-out → error recovery → full LL (up to 256K chars). Throws only first error.
 3. **Model** (`parser/modelBuilder.ts`): Walks parse tree into `SysmlDB`. Accepted grammar constructs aren't drawn until copied here.
@@ -80,7 +80,7 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 
 ## Current State & Known Gotchas (Update Before Compacting)
 
-- **Active focus:** `feat/additional-constructs`: closing gaps against Clause 8.2.3. Wrong or failing output, states, missing rows, and `satisfy` forms are done. What remains is the list below.
+- **Active focus:** `feat/web-embedding`: drawing on a web page with or without Mermaid. `renderSysml` and the README section are done, with room for more fixes on this branch. The Clause 8.2.3 gaps that remain are listed below.
 - **Open:**
   - An `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
   - `bestPacking` weighs connector length against area (`LINK_WEIGHT`), which cut All view crossings on the primary layout model from 203 to 103 (top package hidden) and 214 to 176 (shown). It shortens connectors and does not count crossings, so a small size change can still raise them in one view; compare several views before blaming a change.
