@@ -42,6 +42,7 @@ jobs:
           subject-path: |
             mermaid-sysml-*.tgz
             dist/mermaid-sysml-preview.vsix
+            dist/mermaid-sysml.min.js
             dist/source/*.zip
 
       - name: Create GitHub Release
@@ -51,4 +52,5 @@ jobs:
           files: |
             mermaid-sysml-*.tgz
             dist/mermaid-sysml-preview.vsix
+            dist/mermaid-sysml.min.js
             dist/source/*.zip

@@ -73,7 +73,7 @@ The project includes a companion utility for VS Code (`extensions/vscode-sysml`)
 
 ## Distribution & Usage
 
-> **Note:** `mermaid-sysml` is not published to the public npm registry as a standalone package (there is no `npm install mermaid-sysml` from the registry). Instead, release artifacts (`.vsix` and `.tgz`) are published via [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases), and the project can be run or built directly from source.
+> **Note:** `mermaid-sysml` is not published to the public npm registry as a standalone package (there is no `npm install mermaid-sysml` from the registry). Instead, release artifacts (`.vsix`, `.tgz`, and `mermaid-sysml.min.js`) are published via [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases), and the project can be run or built directly from source.
 
 ### 1. VS Code Extension
 
@@ -103,7 +103,28 @@ This section is for developers building a web page or application. To view `.sys
 | **[Without Mermaid](#without-mermaid)** | The page only needs SysML diagrams |
 | **[With Mermaid 12.x](#with-mermaid-12x)** | The page already draws Mermaid diagrams, and `sysml-beta` blocks should work next to flowcharts and the rest |
 
-Both use the same package and need a bundler such as Vite. Install the tarball from [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases), replacing both `<version>` placeholders with the latest release:
+Each works from a `<script>` tag or as an npm package.
+
+#### From a Script Tag
+
+Download `mermaid-sysml.min.js` from [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases) (after 0.5.0) and place it next to your page. It is one file of about 2.5 MB (650 KB compressed) with everything included, so it needs no bundler and works offline:
+
+```html
+<div id="diagram"></div>
+<script src="mermaid-sysml.min.js"></script>
+<script>
+  MermaidSysml.renderSysml(document.getElementById('diagram'), `
+    part def Vehicle;
+    part rover : Vehicle;
+  `);
+</script>
+```
+
+`MermaidSysml` has the same exports as the npm package, including `renderSysml`, and `sysmlDiagram` for pages that load Mermaid themselves.
+
+#### As an npm Package
+
+This needs a bundler such as Vite. Install the tarball from [GitHub Releases](https://github.com/Draghonite/mermaid-sysml/releases), replacing both `<version>` placeholders with the latest release:
 
 ```bash
 npm install "https://github.com/Draghonite/mermaid-sysml/releases/download/v<version>/mermaid-sysml-<version>.tgz"
@@ -130,7 +151,7 @@ await renderSysml(container, `
 `);
 ```
 
-`renderSysml(container, text)` replaces the content of `container` with the diagram and returns its `<svg>` element. The container must already be in the page. Text with a syntax error rejects with a message that gives the line and column, and leaves the container unchanged. The `sysml-beta` line is optional, and `title`, `docs`, `constraints`, and `metadata` lines work as they do in a Mermaid block. The diagram uses the page's font.
+`renderSysml(container, text)` replaces the content of `container` with the diagram and returns its `<svg>` element. The container must already be in the page. Text with a syntax error rejects with a message that gives the line and column, and leaves the container unchanged. The `sysml-beta` line is optional, and `title`, `docs`, `constraints`, and `metadata` lines work as they do in a Mermaid block, as does a `title:` in frontmatter. Other Mermaid settings are ignored. The diagram uses the page's font.
 
 #### With Mermaid 12.x
 
@@ -250,7 +271,7 @@ npm test           # Runs Vitest test suite
 npm run test:coverage # Runs Vitest with coverage report
 npm run typecheck  # Runs strict TypeScript checks
 npm run lint       # Runs ESLint checks
-npm run build      # Compiles ESM bundle + .d.ts types into dist/
+npm run build      # Compiles the ESM package, .d.ts types, and mermaid-sysml.min.js into dist/
 npm run package:vsix # Builds and packages the VS Code .vsix extension
 ```
 

@@ -26,7 +26,8 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./mermaid-sysml.min.js": "./dist/mermaid-sysml.min.js"
   },
   "sideEffects": false,
   "files": [
@@ -37,7 +38,7 @@
   "scripts": {
     "generate:parser": "node scripts/generate-parser.mjs",
     "dev": "npm run generate:parser && vite",
-    "build": "npm run generate:parser && tsc -p tsconfig.json",
+    "build": "npm run generate:parser && tsc -p tsconfig.json && vite build --config vite.script.config.ts",
     "build:vscode": "npm run generate:parser && npm --prefix extensions/vscode-sysml run build",
     "install:local": "npm --prefix extensions/vscode-sysml run install:local",
     "test": "npm run generate:parser && vitest run",
