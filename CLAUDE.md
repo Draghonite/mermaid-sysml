@@ -66,11 +66,14 @@ Must be changed together:
 
 ## Releasing
 
-Bump versions only on `main`, never in a feature branch:
+`main` accepts changes only through pull requests, which are squash-merged. Bump versions only in a `release/v<x.y.z>` branch cut from `origin/main`, never in a feature branch:
 
 ```bash
-npm version <x.y.z>                  # updates both package.json files, commits, and tags v<x.y.z>
-git push origin main --follow-tags   # the v*.*.* tag triggers the release workflow
+git fetch origin && git switch -c release/v<x.y.z> --no-track origin/main
+npm version <x.y.z> --no-git-tag-version   # updates both package.json files and the lockfile
+git commit -am "chore(release): v<x.y.z>"  # push, open a pull request, and merge it
+git fetch origin && git tag v<x.y.z> origin/main
+git push origin v<x.y.z>                   # the v*.*.* tag triggers the release workflow
 ```
 
 ## Adding a Construct & Testing

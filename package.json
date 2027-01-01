@@ -1,6 +1,6 @@
 {
   "name": "mermaid-sysml",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "SysML v2 diagrams for web pages, as a Mermaid plugin (sysml-beta) or on their own.",
   "keywords": [
     "mermaid",
