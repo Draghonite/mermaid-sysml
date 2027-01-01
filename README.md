@@ -16,6 +16,16 @@ The notation conforms to [OMG SysML 2.0](https://www.omg.org/spec/SysML/2.0/) Pa
 
 ---
 
+## Project Status
+
+This project is in **maintenance mode**. It works and remains available, but no major new features are planned.
+
+- **Fixes:** Bug reports are welcome and are handled as time allows.
+- **Mermaid versions:** The plugin is developed and tested with Mermaid 12, and its package also accepts Mermaid 11. Mermaid 13 is not supported, and support is not planned.
+- **Without Mermaid:** The VS Code extension and [drawing without Mermaid](#without-mermaid) do not depend on any Mermaid version.
+
+---
+
 ## Capabilities
 
 ### SysML v2 Graphical Notation
