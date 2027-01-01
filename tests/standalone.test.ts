@@ -5,8 +5,33 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderSysml } from '../src/index.js';
+import { drawModel, parseModel } from '../src/standalone.js';
 
 const blocks = (root: Element) => root.querySelectorAll('.sysml-block').length;
+
+describe('Mermaid syntax read without Mermaid', () => {
+  it.each([
+    ['title: Brake test', 'Brake test'],
+    ['config:\n  theme: dark\ntitle: "Brakes: front"', 'Brakes: front'],
+    ["title: 'Brakes' # draft", 'Brakes'],
+    ['title: Brakes # draft', 'Brakes'],
+    ['title: # none', ''],
+    ['config:\n  title: Nested', ''],
+  ])('takes the title from frontmatter %j', (frontmatter, title) => {
+    expect(parseModel(`---\n${frontmatter}\n---\nsysml-beta\npart def A;`).getDiagramTitle()).toBe(title);
+  });
+
+  it('prefers a title line over the frontmatter title', () => {
+    expect(parseModel('---\ntitle: Front\n---\nsysml-beta\ntitle Body\npart def A;').getDiagramTitle()).toBe('Body');
+  });
+
+  it('ignores a directive that spans lines and keeps error positions', () => {
+    const directive = 'sysml-beta\n%%{init: {\n  "theme": "dark"\n}}%%\n';
+    expect(parseModel(`${directive}part def A;`).getPartDefs()).toHaveLength(1);
+    expect(() => parseModel(`${directive}part def {`)).toThrow(/error at 5:/);
+    expect(() => parseModel('sysml-beta\n%%{ open\npart def {')).toThrow(/error at 3:/);
+  });
+});
 
 describe('renderSysml', () => {
   let container: HTMLElement;
@@ -20,6 +45,12 @@ describe('renderSysml', () => {
   });
 
   afterEach(() => container.remove());
+
+  it('uses a given font', async () => {
+    const svg = await drawModel(container, parseModel('part def A;'), { fontFamily: 'Verdana' });
+    expect(svg.querySelector('style')?.textContent).toContain('font-family: Verdana');
+    expect(svg.getAttribute('aria-roledescription')).toBe('sysml');
+  });
 
   it.each(['', 'sysml-beta\n', 'sysml\n'])('draws text that starts with %j', async (header) => {
     const svg = await renderSysml(container, `${header}part def Vehicle; part rover : Vehicle;`);

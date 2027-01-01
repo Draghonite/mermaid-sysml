@@ -18,10 +18,10 @@ export function extractDiagramHeader(text: string): DiagramHeader {
   const chars = [...normalized];
   const frontmatter = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/.exec(normalized);
   if (frontmatter) {
-    blank(chars, 0, frontmatter[0].length);
+    blank(chars, 0, [...frontmatter[0]].length);
   }
 
-  let title: string | undefined;
+  let title = frontmatter ? frontmatterTitle(frontmatter[0]) : undefined;
   let docs = false;
   let constraints = false;
   let metadata = false;
@@ -55,7 +55,7 @@ export function extractDiagramHeader(text: string): DiagramHeader {
       continue;
     }
     if (current === '%' && chars[index + 1] === '%') {
-      const end = skipUntil(chars, index, (char) => char === '\n');
+      const end = directiveEnd(chars, index) ?? skipUntil(chars, index, (char) => char === '\n');
       blank(chars, index, end);
       index = end;
       continue;
@@ -130,6 +130,26 @@ export function extractDiagramHeader(text: string): DiagramHeader {
     ...(constraints ? { constraints } : {}),
     ...(metadata ? { metadata } : {}),
   };
+}
+
+/** The `title:` line of YAML frontmatter, without its quotes. */
+function frontmatterTitle(frontmatter: string): string | undefined {
+  const value = /^title:[ \t]+(\S.*)$/m.exec(frontmatter)?.[1]?.trim() ?? '';
+  const quoted = /^(["'])(.*?)\1(?:[ \t]+#.*)?$/.exec(value);
+  return (quoted?.[2] ?? value.replace(/(?:^|[ \t]+)#.*$/, '')) || undefined;
+}
+
+/** End index of a Mermaid `%%{ … }%%` directive, which can span lines. */
+function directiveEnd(chars: string[], index: number): number | undefined {
+  if (chars[index + 2] !== '{') {
+    return undefined;
+  }
+  for (let cursor = index + 3; cursor + 2 < chars.length; cursor += 1) {
+    if (chars[cursor] === '}' && chars[cursor + 1] === '%' && chars[cursor + 2] === '%') {
+      return cursor + 3;
+    }
+  }
+  return undefined;
 }
 
 /** End index of `sysml` / `sysml-beta`, if the keyword matches. */
