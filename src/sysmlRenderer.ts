@@ -1,4 +1,4 @@
-import { select, type Selection } from 'd3';
+import { select, type Selection } from 'd3-selection';
 import { toggleBrowserBranch } from './browserTree.js';
 import type { ElkEdgeSection, ElkExtendedEdge, ElkNode, ElkPoint, ElkPort } from 'elkjs';
 import Elk from 'elkjs/lib/elk.bundled.js';

@@ -60,11 +60,12 @@
   },
   "dependencies": {
     "antlr4ng": "^3.0.16",
-    "d3": "^7.9.0",
+    "d3-selection": "^3.0.1",
     "elkjs": "^0.12.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/d3-selection": "^3.0.14",
     "@vitest/coverage-v8": "^5.1.2",
     "antlr-ng": "^1.0.10",
     "eslint": "^10.17.0",
