@@ -29,8 +29,9 @@ npm test                 # all Vitest suites
 npm run test:coverage    # CI gate: fails below 90% lines/funcs/stmts, 80% branches
 npm run typecheck        # src/ only (tests and extensions are not type-checked)
 npm run lint             # src/ and tests/
-npm run build            # tsc to dist/
+npm run build            # tsc to dist/, plus the script-tag file mermaid-sysml.min.js (fails above its size limit)
 npm run package:vsix     # build VS Code extension into dist/mermaid-sysml-preview.vsix
+npm run bundle:source    # textified source .zips of HEAD into dist/source (air-gapped transfer)
 ```
 
 Single file / test (run `npm run generate:parser` first after a `.g4` change or fresh clone):
@@ -44,7 +45,7 @@ npx vitest run tests/parser.test.ts -t "part of the test name"
 
 ## Pipeline Architecture
 
-`src/index.ts` (Mermaid `ExternalDiagramDefinition`) lazy-loads `src/diagram.ts`:
+`src/index.ts` exports two entry points, each lazy-loaded: `sysmlDiagram` (Mermaid `ExternalDiagramDefinition`, `src/diagram.ts`) and `renderSysml` (no Mermaid, `src/standalone.ts`, also used by both VS Code previews). `src/` may import only types from `mermaid`, and `dist/index.d.ts` none, because Mermaid is an optional peer. Both run the same pipeline:
 1. **Header** (`parser/diagramHeader.ts`): Mermaid-side syntax (`sysml-beta`, `%%`, frontmatter, top-level `title`/`docs`/`constraints`/`metadata`) is blanked with spaces to preserve ANTLR error positions.
 2. **Parse** (`parser/sysmlParser.ts`): SLL bail-out → error recovery → full LL (up to 256K chars). Throws only first error.
 3. **Model** (`parser/modelBuilder.ts`): Walks parse tree into `SysmlDB`. Accepted grammar constructs aren't drawn until copied here.
@@ -55,7 +56,7 @@ Views (`layoutSequence`/`drawSequence`, `drawGeometry`, `drawGrid`, `drawBrowser
 
 ## VS Code Extension & Duplicated Logic
 
-`extensions/vscode-sysml` bundles from `../../src` (`preview-src.ts` → gitignored `media/`); run `npm run build:vscode` for renderer changes to take effect. `extension.js`, `fence.js`, and `completions.js` are plain JS.
+`extensions/vscode-sysml` bundles from `../../src` (`preview-src.ts` → gitignored `media/`); run `npm run build:vscode` for renderer changes to take effect. The extension does not ship Mermaid: `preview-src.ts` draws Markdown fences with `drawModel`, so Mermaid-side syntax must be read in `diagramHeader.ts` (`title:` in frontmatter, `%%{…}%%`), and other Mermaid config is ignored there. `extension.js`, `fence.js`, and `completions.js` are plain JS.
 
 Must be changed together:
 - Fence detection: `src/index.ts` & `extensions/vscode-sysml/fence.js`
@@ -80,7 +81,7 @@ Render tests use `@vitest-environment happy-dom` with stubbed `getBBox`—passin
 
 ## Current State & Known Gotchas (Update Before Compacting)
 
-- **Active focus:** `feat/additional-constructs`: closing gaps against Clause 8.2.3. Wrong or failing output, states, missing rows, and `satisfy` forms are done. What remains is the list below.
+- **Active focus:** `feat/web-embedding`: drawing on a web page with or without Mermaid. `renderSysml`, the script-tag file (`vite.script.config.ts`), the source bundles, and the Mermaid-free extension are done, with room for more fixes on this branch. The Clause 8.2.3 gaps that remain are listed below.
 - **Open:**
   - An `action def` keeps only the prefixes of its nested steps (`stepPrefixes`), so their inner flows are not drawn.
   - `bestPacking` weighs connector length against area (`LINK_WEIGHT`), which cut All view crossings on the primary layout model from 203 to 103 (top package hidden) and 214 to 176 (shown). It shortens connectors and does not count crossings, so a small size change can still raise them in one view; compare several views before blaming a change.

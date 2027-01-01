@@ -19,7 +19,7 @@
   "main": "./extension.js",
   "type": "module",
   "scripts": {
-    "build": "vite build && node -e \"const fs=require('fs'); const p=require.resolve('mermaid/dist/mermaid.min.js'); const s=fs.readFileSync(p,'utf8'); fs.writeFileSync('media/mermaid.min.js', s + '\\n;globalThis.mermaid = (__esbuild_esm_mermaid_nm && (__esbuild_esm_mermaid_nm.mermaid?.default || __esbuild_esm_mermaid_nm.mermaid)) || globalThis.mermaid;\\n');\"",
+    "build": "vite build",
     "watch": "npx vite build --watch",
     "package": "npm run build && npx @vscode/vsce package --no-dependencies -o mermaid-sysml-preview.vsix",
     "install:local": "npm run package && code --install-extension mermaid-sysml-preview.vsix --force"
@@ -66,7 +66,6 @@
     },
     "markdown.markdownItPlugins": true,
     "markdown.previewScripts": [
-      "./media/mermaid.min.js",
       {
         "path": "./media/preview.js",
         "type": "module"
