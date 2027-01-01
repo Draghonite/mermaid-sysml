@@ -2,7 +2,7 @@
   "name": "mermaid-sysml-preview",
   "displayName": "SysML Mermaid Preview",
   "description": "Renders sysml and sysml-beta fences in the VS Code Markdown preview and previews standalone .sysml files with mermaid-sysml.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "draghonite",
   "repository": {
     "type": "git",
